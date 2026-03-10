@@ -1,0 +1,126 @@
+﻿use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u16 = 1;
+pub const MIN_COMPATIBLE_VERSION: u16 = 1;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Codec {
+    Bincode,
+    Json,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Envelope {
+    pub msg_type: String,
+    pub protocol_version: u16,
+    pub seq: u64,
+    pub ts_ms: u64,
+    pub payload: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct DiscoveryPayload {
+    pub device_id: String,
+    pub device_name: String,
+    pub platform: String,
+    pub version: String,
+    pub pair_code_hash: String,
+    pub capabilities: u32,
+    pub listen_port: u16,
+    pub protocol_version: u16,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct HandshakePayload {
+    pub device_id: String,
+    pub device_name: String,
+    pub platform: String,
+    pub version: String,
+    pub capabilities: u32,
+    pub nonce: [u8; 16],
+    pub protocol_version: u16,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct AuthRequestPayload {
+    pub requester_id: String,
+    pub requester_name: String,
+    pub requested_caps: u32,
+    pub request_time: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct AuthResponsePayload {
+    pub accept: bool,
+    pub allowed_caps: u32,
+    pub reason: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct HeartbeatPayload {
+    pub device_id: String,
+    pub ts_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct GoodbyePayload {
+    pub device_id: String,
+    pub reason: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub enum Message {
+    Discovery(DiscoveryPayload),
+    Handshake(HandshakePayload),
+    AuthRequest(AuthRequestPayload),
+    AuthResponse(AuthResponsePayload),
+    Heartbeat(HeartbeatPayload),
+    Goodbye(GoodbyePayload),
+}
+
+pub fn encode_message(codec: Codec, msg: &Message) -> Vec<u8> {
+    match codec {
+        Codec::Bincode => bincode::serialize(msg).unwrap_or_default(),
+        Codec::Json => serde_json::to_vec(msg).unwrap_or_default(),
+    }
+}
+
+pub fn decode_message(codec: Codec, bytes: &[u8]) -> Option<Message> {
+    match codec {
+        Codec::Bincode => bincode::deserialize(bytes).ok(),
+        Codec::Json => serde_json::from_slice(bytes).ok(),
+    }
+}
+
+pub fn wrap_envelope(seq: u64, ts_ms: u64, msg: &Message, codec: Codec) -> Envelope {
+    let (msg_type, payload) = match msg {
+        Message::Discovery(_) => ("discovery", encode_message(codec, msg)),
+        Message::Handshake(_) => ("handshake", encode_message(codec, msg)),
+        Message::AuthRequest(_) => ("auth_request", encode_message(codec, msg)),
+        Message::AuthResponse(_) => ("auth_response", encode_message(codec, msg)),
+        Message::Heartbeat(_) => ("heartbeat", encode_message(codec, msg)),
+        Message::Goodbye(_) => ("goodbye", encode_message(codec, msg)),
+    };
+
+    Envelope {
+        msg_type: msg_type.to_string(),
+        protocol_version: PROTOCOL_VERSION,
+        seq,
+        ts_ms,
+        payload,
+    }
+}
+
+pub fn encode_envelope(codec: Codec, envelope: &Envelope) -> Vec<u8> {
+    match codec {
+        Codec::Bincode => bincode::serialize(envelope).unwrap_or_default(),
+        Codec::Json => serde_json::to_vec(envelope).unwrap_or_default(),
+    }
+}
+
+pub fn decode_envelope(codec: Codec, bytes: &[u8]) -> Option<Envelope> {
+    match codec {
+        Codec::Bincode => bincode::deserialize(bytes).ok(),
+        Codec::Json => serde_json::from_slice(bytes).ok(),
+    }
+}

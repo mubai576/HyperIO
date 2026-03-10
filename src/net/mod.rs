@@ -1,4 +1,5 @@
 ﻿pub mod discovery;
+pub mod protocol;
 pub mod quic;
 pub mod session;
 
