@@ -29,6 +29,8 @@ pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
     let env = protocol::wrap_envelope(1, now_ms(), &msg, Codec::Bincode);
     let bytes = protocol::encode_envelope(Codec::Bincode, &env);
 
+    send_broadcast(&bytes);
+
     println!(
         "[discovery] start device={} name={} port={} caps=0x{:x} packet={} bytes",
         config.device_id,
@@ -56,4 +58,23 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+fn send_broadcast(bytes: &[u8]) {
+    use std::net::UdpSocket;
+
+    const DISCOVERY_PORT: u16 = 38600;
+    let addr = format!("255.255.255.255:{DISCOVERY_PORT}");
+
+    match UdpSocket::bind("0.0.0.0:0") {
+        Ok(socket) => {
+            if socket.set_broadcast(true).is_err() {
+                println!("[discovery] warn: failed to enable broadcast");
+            }
+            if let Err(e) = socket.send_to(bytes, &addr) {
+                println!("[discovery] warn: send broadcast failed: {e}");
+            }
+        }
+        Err(e) => println!("[discovery] warn: bind udp socket failed: {e}"),
+    }
 }
