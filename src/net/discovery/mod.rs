@@ -1,4 +1,5 @@
 ﻿use crate::net::protocol::{self, Codec, Message};
+use crate::net::session;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -105,6 +106,15 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                         payload.device_name,
                                         payload.listen_port,
                                         payload.capabilities
+                                    );
+                                    session::initiate_handshake(
+                                        session::HandshakeIntent {
+                                            peer_id: payload.device_id.clone(),
+                                            peer_name: payload.device_name.clone(),
+                                            requested_caps: config.capabilities,
+                                        },
+                                        &config.device_id,
+                                        &config.device_name,
                                     );
                                 }
                             }
