@@ -1,6 +1,10 @@
-[package]
+﻿[package]
 name = "HyperIO"
 version = "0.1.0"
 edition = "2024"
+
+[lib]
+name = "hyperio"
+path = "src/lib.rs"
 
 [dependencies]
