@@ -1,4 +1,10 @@
 ﻿use crate::net::protocol::{self, Codec, Message};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+use std::thread;
+use std::time::Duration;
 
 #[derive(Clone, Debug)]
 pub struct DiscoveryConfig {
@@ -11,10 +17,113 @@ pub struct DiscoveryConfig {
 
 #[derive(Debug)]
 pub struct DiscoveryHandle {
-    running: bool,
+    running: Arc<AtomicBool>,
 }
 
 pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
+    let running = Arc::new(AtomicBool::new(true));
+
+    spawn_broadcast_loop(config.clone(), running.clone());
+    spawn_receive_loop(config.clone(), running.clone());
+
+    println!(
+        "[discovery] start device={} name={} port={} caps=0x{:x}",
+        config.device_id, config.device_name, config.listen_port, config.capabilities
+    );
+
+    DiscoveryHandle { running }
+}
+
+impl DiscoveryHandle {
+    pub fn stop(&mut self) {
+        self.running.store(false, Ordering::SeqCst);
+        println!("[discovery] stop");
+    }
+}
+
+fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
+    thread::spawn(move || {
+        use std::net::UdpSocket;
+
+        const DISCOVERY_PORT: u16 = 38600;
+        let addr = format!("255.255.255.255:{DISCOVERY_PORT}");
+
+        let socket = match UdpSocket::bind("0.0.0.0:0") {
+            Ok(s) => s,
+            Err(e) => {
+                println!("[discovery] warn: bind udp socket failed: {e}");
+                return;
+            }
+        };
+
+        if socket.set_broadcast(true).is_err() {
+            println!("[discovery] warn: failed to enable broadcast");
+        }
+
+        let mut seq: u64 = 1;
+        while running.load(Ordering::SeqCst) {
+            let bytes = build_discovery_packet(&config, seq, Codec::Bincode);
+            if let Err(e) = socket.send_to(&bytes, &addr) {
+                println!("[discovery] warn: send broadcast failed: {e}");
+            }
+            seq = seq.wrapping_add(1);
+            thread::sleep(Duration::from_secs(2));
+        }
+    });
+}
+
+fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
+    thread::spawn(move || {
+        use std::net::UdpSocket;
+
+        const DISCOVERY_PORT: u16 = 38600;
+        let socket = match UdpSocket::bind(format!("0.0.0.0:{DISCOVERY_PORT}")) {
+            Ok(s) => s,
+            Err(e) => {
+                println!("[discovery] warn: bind recv socket failed: {e}");
+                return;
+            }
+        };
+
+        if socket.set_nonblocking(true).is_err() {
+            println!("[discovery] warn: recv socket nonblocking failed");
+        }
+
+        let mut buf = [0u8; 2048];
+        while running.load(Ordering::SeqCst) {
+            match socket.recv_from(&mut buf) {
+                Ok((len, _src)) => {
+                    if let Some(env) = protocol::decode_envelope(Codec::Bincode, &buf[..len]) {
+                        if env.msg_type == "discovery" {
+                            if let Some(Message::Discovery(payload)) =
+                                protocol::decode_message(Codec::Bincode, &env.payload)
+                            {
+                                if payload.device_id != config.device_id {
+                                    println!(
+                                        "[discovery] found device={} name={} port={} caps=0x{:x}",
+                                        payload.device_id,
+                                        payload.device_name,
+                                        payload.listen_port,
+                                        payload.capabilities
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(100));
+                }
+                Err(e) => {
+                    println!("[discovery] warn: recv failed: {e}");
+                    thread::sleep(Duration::from_millis(200));
+                }
+            }
+        }
+    });
+}
+
+fn build_discovery_packet(config: &DiscoveryConfig, seq: u64, codec: Codec) -> Vec<u8> {
     let msg = Message::Discovery(protocol::DiscoveryPayload {
         device_id: config.device_id.clone(),
         device_name: config.device_name.clone(),
@@ -26,30 +135,8 @@ pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
         protocol_version: protocol::PROTOCOL_VERSION,
     });
 
-    let env = protocol::wrap_envelope(1, now_ms(), &msg, Codec::Bincode);
-    let bytes = protocol::encode_envelope(Codec::Bincode, &env);
-
-    send_broadcast(&bytes);
-
-    println!(
-        "[discovery] start device={} name={} port={} caps=0x{:x} packet={} bytes",
-        config.device_id,
-        config.device_name,
-        config.listen_port,
-        config.capabilities,
-        bytes.len()
-    );
-
-    DiscoveryHandle { running: true }
-}
-
-impl DiscoveryHandle {
-    pub fn stop(&mut self) {
-        if self.running {
-            println!("[discovery] stop");
-            self.running = false;
-        }
-    }
+    let env = protocol::wrap_envelope(seq, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
 }
 
 fn now_ms() -> u64 {
@@ -58,23 +145,4 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-
-fn send_broadcast(bytes: &[u8]) {
-    use std::net::UdpSocket;
-
-    const DISCOVERY_PORT: u16 = 38600;
-    let addr = format!("255.255.255.255:{DISCOVERY_PORT}");
-
-    match UdpSocket::bind("0.0.0.0:0") {
-        Ok(socket) => {
-            if socket.set_broadcast(true).is_err() {
-                println!("[discovery] warn: failed to enable broadcast");
-            }
-            if let Err(e) = socket.send_to(bytes, &addr) {
-                println!("[discovery] warn: send broadcast failed: {e}");
-            }
-        }
-        Err(e) => println!("[discovery] warn: bind udp socket failed: {e}"),
-    }
 }

@@ -12,7 +12,7 @@ pub fn run_daemon() {
     let config = core::Config::load();
     println!("[daemon] starting on port {}", config.listen_port);
 
-    let _discovery = net::discovery::start(net::discovery::DiscoveryConfig {
+    let mut discovery = net::discovery::start(net::discovery::DiscoveryConfig {
         device_id: config.device_id.clone(),
         device_name: config.device_name.clone(),
         pair_code_hash: config.pair_code_hash.clone(),
@@ -21,4 +21,11 @@ pub fn run_daemon() {
     });
 
     println!("[daemon] running (stub)");
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        if false {
+            discovery.stop();
+            break;
+        }
+    }
 }
