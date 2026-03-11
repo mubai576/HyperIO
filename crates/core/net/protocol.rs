@@ -64,6 +64,22 @@ pub struct AuthResponsePayload {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct InputPayload {
+    pub kind: String,
+    pub code: u32,
+    pub value: i32,
+    pub flags: u32,
+    pub ts_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ClipboardTextPayload {
+    pub text: String,
+    pub source_id: String,
+    pub ts_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct HeartbeatPayload {
     pub device_id: String,
     pub ts_ms: u64,
@@ -81,6 +97,8 @@ pub enum Message {
     Handshake(HandshakePayload),
     AuthRequest(AuthRequestPayload),
     AuthResponse(AuthResponsePayload),
+    Input(InputPayload),
+    ClipboardText(ClipboardTextPayload),
     Heartbeat(HeartbeatPayload),
     Goodbye(GoodbyePayload),
 }
@@ -105,6 +123,8 @@ pub fn wrap_envelope(seq: u64, ts_ms: u64, msg: &Message, codec: Codec) -> Envel
         Message::Handshake(_) => ("handshake", encode_message(codec, msg)),
         Message::AuthRequest(_) => ("auth_request", encode_message(codec, msg)),
         Message::AuthResponse(_) => ("auth_response", encode_message(codec, msg)),
+        Message::Input(_) => ("input", encode_message(codec, msg)),
+        Message::ClipboardText(_) => ("clipboard_text", encode_message(codec, msg)),
         Message::Heartbeat(_) => ("heartbeat", encode_message(codec, msg)),
         Message::Goodbye(_) => ("goodbye", encode_message(codec, msg)),
     };

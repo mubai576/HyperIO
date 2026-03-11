@@ -182,6 +182,14 @@ impl SessionManager {
         self.touch_peer(&payload.device_id, peer_addr);
     }
 
+    pub fn on_input_received(&self, payload: protocol::InputPayload) {
+        crate::input::apply_input(payload);
+    }
+
+    pub fn on_clipboard_received(&self, payload: protocol::ClipboardTextPayload) {
+        crate::clipboard::apply_clipboard(payload);
+    }
+
     pub fn handle_auth_response(&self, peer_id: &str, accept: bool, allowed_caps: u32) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
