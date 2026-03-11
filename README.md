@@ -32,8 +32,9 @@
 9. SHA256 + TLS
 
 **仓库结构（当前）**
-1. `src/main.rs`：程序入口
-2. `src/lib.rs`：核心库入口
+1. `crates/core`：Rust 核心库
+2. `apps/desktop`：Tauri 后端
+3. `apps/ui`：Vite 前端
 
 **里程碑概览**
 1. M0 需求冻结与架构设计
@@ -46,3 +47,4 @@
 **下一步**
 1. 详见 `doc/TODO.md`
 2. 命令与环境变量参见 `doc/COMMANDS_ENV.md`
+3. 架构梳理参见 `doc/architecture/overview.md`

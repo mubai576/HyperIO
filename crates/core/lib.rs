@@ -1,14 +1,55 @@
-﻿pub mod clipboard;
-pub mod core;
-pub mod fs;
-pub mod input;
-pub mod metrics;
+﻿pub mod core;
 pub mod net;
-pub mod storage;
+pub mod input;
+pub mod clipboard;
+pub mod fs;
 pub mod stream;
 pub mod ui;
+pub mod metrics;
+pub mod storage;
 
-pub fn run_daemon() {
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct PeerInfo {
+    pub id: String,
+    pub name: String,
+    pub addr: String,
+    pub state: String,
+    pub caps: u32,
+    pub online: bool,
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    sessions: std::sync::Arc<net::session::SessionManager>,
+    pair_code_hash: core::crypto::SharedString,
+}
+
+impl AppState {
+    pub fn set_pair_code(&self, code: &str) -> Result<(), &'static str> {
+        if core::crypto::update_pair_code_hash(&self.pair_code_hash, code) {
+            Ok(())
+        } else {
+            Err("invalid pair code")
+        }
+    }
+
+    pub fn peers(&self) -> Vec<PeerInfo> {
+        self.sessions
+            .list_peers()
+            .into_iter()
+            .map(|p| PeerInfo {
+                id: p.peer_id,
+                name: p.peer_name,
+                addr: p.peer_addr.to_string(),
+                state: format!("{:?}", p.state),
+                caps: p.caps,
+                online: p.online,
+            })
+            .collect()
+    }
+}
+
+pub fn start_backend() -> AppState {
     let storage = storage::Storage::new(std::path::PathBuf::from("data"));
     let device_id = storage.load_or_create_device_id();
     let config = core::Config::load_with_device_id(device_id);
@@ -28,8 +69,7 @@ pub fn run_daemon() {
         },
         sessions.clone(),
     );
-
-    let mut discovery = net::discovery::start(net::discovery::DiscoveryConfig {
+    let _discovery = net::discovery::start(net::discovery::DiscoveryConfig {
         device_id: config.device_id.clone(),
         device_name: config.device_name.clone(),
         pair_code_hash: pair_code_hash.clone(),
@@ -40,14 +80,20 @@ pub fn run_daemon() {
         sessions: sessions.clone(),
     });
 
+    AppState {
+        sessions,
+        pair_code_hash,
+    }
+}
+
+pub fn run_daemon() {
+    let state = start_backend();
+    let pair_code_hash = state.pair_code_hash.clone();
+
     crate::logln!("[daemon] running (stub)");
-    spawn_command_console(pair_code_hash, sessions);
+    spawn_command_console(pair_code_hash, state.sessions);
     loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        if false {
-            discovery.stop();
-            break;
-        }
     }
 }
 
@@ -114,6 +160,44 @@ fn spawn_command_console(
     });
 }
 
+fn simulate_rx(kind: &str, sessions: &std::sync::Arc<net::session::SessionManager>) {
+    let peer_id = "peer-sim-1";
+    let peer_name = "SimDevice";
+    let peer_addr: std::net::SocketAddr = "127.0.0.1:38601".parse().unwrap();
+    match kind {
+        "handshake" => {
+            let payload = net::protocol::HandshakePayload {
+                device_id: peer_id.to_string(),
+                device_name: peer_name.to_string(),
+                platform: "windows".to_string(),
+                version: "0.1.0".to_string(),
+                capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD,
+                nonce: [1u8; 16],
+                protocol_version: net::protocol::PROTOCOL_VERSION,
+            };
+            sessions.on_handshake_received(payload, peer_addr);
+        }
+        "auth_request" => {
+            let payload = net::protocol::AuthRequestPayload {
+                requester_id: peer_id.to_string(),
+                requester_name: peer_name.to_string(),
+                requested_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
+                request_time: 0,
+            };
+            sessions.on_auth_request_received(payload, peer_addr);
+        }
+        "auth_response" => {
+            let payload = net::protocol::AuthResponsePayload {
+                accept: true,
+                allowed_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
+                reason: None,
+            };
+            sessions.on_auth_response_received(payload, peer_id);
+        }
+        _ => crate::logln!("[daemon] unknown rx kind"),
+    }
+}
+
 fn send_unicast_discovery(ip: &str, pair_code_hash: &core::crypto::SharedString) {
     use std::net::UdpSocket;
 
@@ -159,43 +243,5 @@ fn print_peers(sessions: &std::sync::Arc<net::session::SessionManager>) {
             p.state,
             p.caps
         );
-    }
-}
-
-fn simulate_rx(kind: &str, sessions: &std::sync::Arc<net::session::SessionManager>) {
-    let peer_id = "peer-sim-1";
-    let peer_name = "SimDevice";
-    let peer_addr: std::net::SocketAddr = "127.0.0.1:38601".parse().unwrap();
-    match kind {
-        "handshake" => {
-            let payload = net::protocol::HandshakePayload {
-                device_id: peer_id.to_string(),
-                device_name: peer_name.to_string(),
-                platform: "windows".to_string(),
-                version: "0.1.0".to_string(),
-                capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD,
-                nonce: [1u8; 16],
-                protocol_version: net::protocol::PROTOCOL_VERSION,
-            };
-            sessions.on_handshake_received(payload, peer_addr);
-        }
-        "auth_request" => {
-            let payload = net::protocol::AuthRequestPayload {
-                requester_id: peer_id.to_string(),
-                requester_name: peer_name.to_string(),
-                requested_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
-                request_time: 0,
-            };
-            sessions.on_auth_request_received(payload, peer_addr);
-        }
-        "auth_response" => {
-            let payload = net::protocol::AuthResponsePayload {
-                accept: true,
-                allowed_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
-                reason: None,
-            };
-            sessions.on_auth_response_received(payload, peer_id);
-        }
-        _ => crate::logln!("[daemon] unknown rx kind"),
     }
 }

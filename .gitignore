@@ -1,4 +1,9 @@
-/.idea
+﻿/.idea/*
+!/.idea/.gitignore
+!/.idea/runConfigurations/
 /target
-/Cargo.lock
 /data/
+/apps/ui/node_modules
+/apps/ui/dist
+/apps/desktop/target
+/apps/desktop/gen/schemas

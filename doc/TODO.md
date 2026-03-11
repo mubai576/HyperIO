@@ -25,7 +25,7 @@
 - [ ] QUIC 连接与 TLS 证书策略（当前为 UDP stub）
 - [x] 设备信任列表与授权流程（支持持久化 `data/trust.json`）
 - [x] 自动重连与故障处理（心跳 + 超时降级）
-- [ ] 基础设备列表 UI 与状态展示（当前仅 CLI `peers`）
+- [ ] 基础设备列表 UI 与状态展示（Tauri UI 已接入，仍需完善交互）
 - [x] 手动单播发现（`discover <ip>`）
 - [x] 编码调试开关（`HYPERIO_CODEC`）
 

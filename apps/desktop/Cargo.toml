@@ -1,0 +1,12 @@
+﻿[package]
+name = "hyperio-tauri"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+HyperIO = { path = "../../crates/core", package = "HyperIO" }
+
+[build-dependencies]
+tauri-build = "2"
