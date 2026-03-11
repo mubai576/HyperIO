@@ -88,6 +88,12 @@ fn handle_packet(
         Some(Message::Heartbeat(payload)) => {
             sessions.on_heartbeat_received(payload, src);
         }
+        Some(Message::Input(payload)) => {
+            sessions.on_input_received(payload);
+        }
+        Some(Message::ClipboardText(payload)) => {
+            sessions.on_clipboard_received(payload);
+        }
         _ => {}
     }
 }
@@ -138,6 +144,14 @@ pub fn send_auth_response(peer: &QuicPeer, bytes: &[u8]) {
 }
 
 pub fn send_heartbeat(peer: &QuicPeer, bytes: &[u8]) {
+    if let Some(socket) = SOCKET.get() {
+        let _ = socket.send_to(bytes, peer.addr);
+    } else {
+        crate::logln!("[quic] warn: send without init");
+    }
+}
+
+pub fn send_clipboard(peer: &QuicPeer, bytes: &[u8]) {
     if let Some(socket) = SOCKET.get() {
         let _ = socket.send_to(bytes, peer.addr);
     } else {

@@ -2,6 +2,8 @@
 
 use crate::net::protocol::ClipboardTextPayload;
 use std::sync::{Arc, RwLock};
+use std::thread;
+use std::time::Duration;
 
 #[derive(Clone, Debug)]
 pub struct ClipboardState {
@@ -26,10 +28,47 @@ impl ClipboardState {
     }
 }
 
-pub fn apply_clipboard(_payload: ClipboardTextPayload) {
-    // TODO: Use arboard to set clipboard text.
+pub fn apply_clipboard(payload: ClipboardTextPayload, state: &ClipboardState, local_id: &str) {
+    if payload.source_id == local_id {
+        return;
+    }
+    let token = make_token(&payload.source_id, &payload.text);
+    state.set_token(token);
+
+    let mut clipboard = match arboard::Clipboard::new() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    let _ = clipboard.set_text(payload.text);
 }
 
-pub fn start_clipboard_watch(_state: ClipboardState) {
-    // TODO: Use arboard polling to detect changes and send.
+pub fn start_clipboard_watch(
+    state: ClipboardState,
+    local_id: String,
+    mut on_change: impl FnMut(String) + Send + 'static,
+) {
+    thread::spawn(move || {
+        let mut clipboard = match arboard::Clipboard::new() {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        let mut last_text = String::new();
+        loop {
+            if let Ok(text) = clipboard.get_text() {
+                if text != last_text {
+                    let token = make_token(&local_id, &text);
+                    if token != state.token() {
+                        state.set_token(token);
+                        on_change(text.clone());
+                    }
+                    last_text = text;
+                }
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    });
+}
+
+fn make_token(source_id: &str, text: &str) -> String {
+    crate::core::crypto::sha256_hex(&format!("{source_id}:{text}"))
 }

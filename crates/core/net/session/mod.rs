@@ -48,6 +48,7 @@ pub struct SessionManager {
     storage: Storage,
     heartbeat_interval_ms: u64,
     heartbeat_timeout_ms: u64,
+    clipboard_state: crate::clipboard::ClipboardState,
 }
 
 impl SessionManager {
@@ -66,6 +67,7 @@ impl SessionManager {
             storage,
             heartbeat_interval_ms: 2_000,
             heartbeat_timeout_ms: 6_000,
+            clipboard_state: crate::clipboard::ClipboardState::new(),
         }
     }
 
@@ -187,7 +189,34 @@ impl SessionManager {
     }
 
     pub fn on_clipboard_received(&self, payload: protocol::ClipboardTextPayload) {
-        crate::clipboard::apply_clipboard(payload);
+        crate::clipboard::apply_clipboard(payload, &self.clipboard_state, &self.local_id);
+    }
+
+    pub fn send_clipboard_text(&self, text: String) {
+        let bytes = build_clipboard_text(&self.local_id, text);
+        let peers = self.list_peers();
+        for p in peers {
+            if p.state != SessionState::Approved || !p.online {
+                continue;
+            }
+            quic::send_clipboard(
+                &quic::QuicPeer {
+                    peer_id: p.peer_id.clone(),
+                    peer_name: p.peer_name.clone(),
+                    addr: p.peer_addr,
+                },
+                &bytes,
+            );
+        }
+    }
+
+    pub fn start_clipboard_watch(self: Arc<Self>) {
+        let local_id = self.local_id.clone();
+        let state = self.clipboard_state.clone();
+        let sessions = self.clone();
+        crate::clipboard::start_clipboard_watch(state, local_id, move |text| {
+            sessions.send_clipboard_text(text);
+        });
     }
 
     pub fn handle_auth_response(&self, peer_id: &str, accept: bool, allowed_caps: u32) {
@@ -459,6 +488,18 @@ pub fn build_heartbeat(device_id: &str) -> Vec<u8> {
         ts_ms: now_ms(),
     };
     let msg = Message::Heartbeat(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_clipboard_text(source_id: &str, text: String) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let payload = protocol::ClipboardTextPayload {
+        text,
+        source_id: source_id.to_string(),
+        ts_ms: now_ms(),
+    };
+    let msg = Message::ClipboardText(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
 }

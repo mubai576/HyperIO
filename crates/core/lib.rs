@@ -63,6 +63,8 @@ pub fn start_backend() -> AppState {
         storage,
     ));
     sessions.clone().start_heartbeat_loop();
+    sessions.clone().start_clipboard_watch();
+
     net::quic::init(
         net::quic::QuicConfig {
             listen_port: config.listen_port,
