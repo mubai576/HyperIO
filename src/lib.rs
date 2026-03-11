@@ -21,6 +21,7 @@ pub fn run_daemon() {
         net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
         storage,
     ));
+    sessions.clone().start_heartbeat_loop();
     net::quic::init(
         net::quic::QuicConfig {
             listen_port: config.listen_port,

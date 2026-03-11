@@ -46,6 +46,11 @@ fn spawn_recv_loop(socket: Arc<UdpSocket>, sessions: Arc<crate::net::session::Se
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(std::time::Duration::from_millis(50));
                 }
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
+                    // Windows UDP can surface ICMP "port unreachable" as ConnectionReset.
+                    // Ignore to avoid log spam.
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
                 Err(e) => {
                     crate::logln!("[quic] warn: recv failed: {e}");
                     std::thread::sleep(std::time::Duration::from_millis(200));
@@ -79,6 +84,9 @@ fn handle_packet(
             } else {
                 crate::logln!("[quic] warn: auth_response from unknown addr {}", src);
             }
+        }
+        Some(Message::Heartbeat(payload)) => {
+            sessions.on_heartbeat_received(payload, src);
         }
         _ => {}
     }
@@ -127,4 +135,12 @@ pub fn send_auth_response(peer: &QuicPeer, bytes: &[u8]) {
         peer.addr,
         bytes.len()
     );
+}
+
+pub fn send_heartbeat(peer: &QuicPeer, bytes: &[u8]) {
+    if let Some(socket) = SOCKET.get() {
+        let _ = socket.send_to(bytes, peer.addr);
+    } else {
+        crate::logln!("[quic] warn: send without init");
+    }
 }

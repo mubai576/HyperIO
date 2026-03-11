@@ -27,6 +27,8 @@ pub struct SessionPeer {
     pub peer_addr: std::net::SocketAddr,
     pub caps: u32,
     pub state: SessionState,
+    pub last_seen_ms: u64,
+    pub online: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +46,8 @@ pub struct SessionManager {
     peers: Arc<RwLock<HashMap<String, SessionPeer>>>,
     trusted: Arc<RwLock<HashMap<String, TrustRecord>>>,
     storage: Storage,
+    heartbeat_interval_ms: u64,
+    heartbeat_timeout_ms: u64,
 }
 
 impl SessionManager {
@@ -60,6 +64,8 @@ impl SessionManager {
             peers: Arc::new(RwLock::new(HashMap::new())),
             trusted: Arc::new(RwLock::new(trusted_map)),
             storage,
+            heartbeat_interval_ms: 2_000,
+            heartbeat_timeout_ms: 6_000,
         }
     }
 
@@ -69,9 +75,22 @@ impl SessionManager {
         peer_name: String,
         peer_addr: std::net::SocketAddr,
         peer_caps: u32,
-    ) {
+    ) -> bool {
         if self.is_known(&peer_id) {
-            return;
+            let was_offline = self.is_offline(&peer_id);
+            self.touch_peer(peer_id.as_str(), peer_addr);
+            if was_offline {
+                let intent = HandshakeIntent {
+                    peer_id,
+                    peer_name,
+                    peer_addr,
+                    requested_caps: self.local_caps,
+                };
+                self.insert_peer(intent.clone(), peer_caps, SessionState::Pending);
+                self.initiate_handshake(intent);
+                return true;
+            }
+            return false;
         }
         let intent = HandshakeIntent {
             peer_id,
@@ -81,6 +100,7 @@ impl SessionManager {
         };
         self.insert_peer(intent.clone(), peer_caps, SessionState::Pending);
         self.initiate_handshake(intent);
+        true
     }
 
     pub fn on_handshake_received(
@@ -91,6 +111,7 @@ impl SessionManager {
         if payload.device_id == self.local_id {
             return;
         }
+        self.touch_peer(payload.device_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.device_id.clone(),
@@ -125,6 +146,7 @@ impl SessionManager {
         payload: protocol::AuthRequestPayload,
         peer_addr: std::net::SocketAddr,
     ) {
+        self.touch_peer(payload.requester_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.requester_id.clone(),
@@ -152,7 +174,12 @@ impl SessionManager {
         payload: protocol::AuthResponsePayload,
         peer_id: &str,
     ) {
+        self.touch_peer_by_id(peer_id);
         self.handle_auth_response(peer_id, payload.accept, payload.allowed_caps);
+    }
+
+    pub fn on_heartbeat_received(&self, payload: protocol::HeartbeatPayload, peer_addr: std::net::SocketAddr) {
+        self.touch_peer(&payload.device_id, peer_addr);
     }
 
     pub fn handle_auth_response(&self, peer_id: &str, accept: bool, allowed_caps: u32) {
@@ -230,6 +257,8 @@ impl SessionManager {
                     peer_addr: intent.peer_addr,
                     caps,
                     state,
+                    last_seen_ms: now_ms(),
+                    online: true,
                 },
             );
         }
@@ -243,12 +272,54 @@ impl SessionManager {
         }
     }
 
+    fn touch_peer(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.last_seen_ms = now_ms();
+                peer.peer_addr = peer_addr;
+                if !peer.online {
+                    peer.online = true;
+                    crate::logln!(
+                        "[session] online -> peer={} name={}",
+                        peer.peer_id,
+                        peer.peer_name
+                    );
+                }
+            }
+        }
+    }
+
+    fn touch_peer_by_id(&self, peer_id: &str) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.last_seen_ms = now_ms();
+                if !peer.online {
+                    peer.online = true;
+                    crate::logln!(
+                        "[session] online -> peer={} name={}",
+                        peer.peer_id,
+                        peer.peer_name
+                    );
+                }
+            }
+        }
+    }
+
     fn get_peer(&self, peer_id: &str) -> Option<SessionPeer> {
         self.peers.read().ok()?.get(peer_id).cloned()
     }
 
     fn is_known(&self, peer_id: &str) -> bool {
         self.peers.read().ok().map_or(false, |m| m.contains_key(peer_id))
+    }
+
+    fn is_offline(&self, peer_id: &str) -> bool {
+        self.peers
+            .read()
+            .ok()
+            .and_then(|m| m.get(peer_id).cloned())
+            .map(|p| !p.online)
+            .unwrap_or(false)
     }
 
     pub fn peer_id_by_addr(&self, addr: std::net::SocketAddr) -> Option<String> {
@@ -290,6 +361,46 @@ impl SessionManager {
             self.storage.save_trust(&list);
         }
     }
+
+    pub fn start_heartbeat_loop(self: Arc<Self>) {
+        std::thread::spawn(move || loop {
+            self.send_heartbeats();
+            self.check_timeouts();
+            std::thread::sleep(std::time::Duration::from_millis(self.heartbeat_interval_ms));
+        });
+    }
+
+    fn send_heartbeats(&self) {
+        let peers = self.list_peers();
+        let bytes = build_heartbeat(&self.local_id);
+        for p in peers {
+            let qp = quic::QuicPeer {
+                peer_id: p.peer_id.clone(),
+                peer_name: p.peer_name.clone(),
+                addr: p.peer_addr,
+            };
+            quic::send_heartbeat(&qp, &bytes);
+        }
+    }
+
+    fn check_timeouts(&self) {
+        let now = now_ms();
+        if let Ok(mut peers) = self.peers.write() {
+            for p in peers.values_mut() {
+                if now.saturating_sub(p.last_seen_ms) > self.heartbeat_timeout_ms {
+                    if p.online {
+                        p.online = false;
+                        p.state = SessionState::Pending;
+                        crate::logln!(
+                            "[session] offline -> peer={} name={} state=Pending",
+                            p.peer_id,
+                            p.peer_name
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub fn build_handshake(device_id: &str, device_name: &str, caps: u32) -> Vec<u8> {
@@ -329,6 +440,17 @@ pub fn build_auth_response(accept: bool, allowed_caps: u32) -> Vec<u8> {
         reason: None,
     };
     let msg = Message::AuthResponse(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_heartbeat(device_id: &str) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let payload = protocol::HeartbeatPayload {
+        device_id: device_id.to_string(),
+        ts_ms: now_ms(),
+    };
+    let msg = Message::Heartbeat(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
 }

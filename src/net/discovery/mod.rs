@@ -67,7 +67,10 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
         while running.load(Ordering::SeqCst) {
             let bytes = build_discovery_packet(&config, seq);
             if let Err(e) = socket.send_to(&bytes, &addr) {
-                crate::logln!("[discovery] warn: send broadcast failed: {e}");
+                // Windows may return NetworkUnreachable when no active network route.
+                if e.kind() != std::io::ErrorKind::NetworkUnreachable {
+                    crate::logln!("[discovery] warn: send broadcast failed: {e}");
+                }
             }
             seq = seq.wrapping_add(1);
             thread::sleep(Duration::from_secs(config.discovery_interval_secs));
@@ -111,19 +114,21 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                         src.ip(),
                                         payload.listen_port,
                                     );
-                                    crate::logln!(
-                                        "[discovery] found device={} name={} addr={} caps=0x{:x}",
-                                        payload.device_id,
-                                        payload.device_name,
-                                        peer_addr,
-                                        payload.capabilities
-                                    );
-                                    config.sessions.on_discovered(
+                                    let is_new = config.sessions.on_discovered(
                                         payload.device_id.clone(),
                                         payload.device_name.clone(),
                                         peer_addr,
                                         payload.capabilities,
                                     );
+                                    if is_new {
+                                        crate::logln!(
+                                            "[discovery] found device={} name={} addr={} caps=0x{:x}",
+                                            payload.device_id,
+                                            payload.device_name,
+                                            peer_addr,
+                                            payload.capabilities
+                                        );
+                                    }
                                 }
                             }
                         } else {
