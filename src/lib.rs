@@ -1,12 +1,12 @@
-﻿pub mod core;
-pub mod net;
-pub mod input;
-pub mod clipboard;
+﻿pub mod clipboard;
+pub mod core;
 pub mod fs;
+pub mod input;
+pub mod metrics;
+pub mod net;
+pub mod storage;
 pub mod stream;
 pub mod ui;
-pub mod metrics;
-pub mod storage;
 
 pub fn run_daemon() {
     let config = core::Config::load();
@@ -50,6 +50,7 @@ fn spawn_command_console(
 
         crate::logln!("[daemon] command: 'code 123456' update pair code, 'code' clear");
         crate::logln!("[daemon] command: 'allow <peer_id>' or 'deny <peer_id>'");
+        crate::logln!("[daemon] command: 'rx handshake|auth_request|auth_response'");
         let stdin = io::stdin();
         let mut input = String::new();
         loop {
@@ -84,6 +85,48 @@ fn spawn_command_console(
                     sessions.deny_peer(peer_id);
                 }
             }
+            if let Some(rest) = line.strip_prefix("rx") {
+                let kind = rest.trim();
+                simulate_rx(kind, &sessions);
+            }
         }
     });
+}
+
+fn simulate_rx(kind: &str, sessions: &std::sync::Arc<net::session::SessionManager>) {
+    let peer_id = "peer-sim-1";
+    let peer_name = "SimDevice";
+    let peer_addr: std::net::SocketAddr = "127.0.0.1:38601".parse().unwrap();
+    match kind {
+        "handshake" => {
+            let payload = net::protocol::HandshakePayload {
+                device_id: peer_id.to_string(),
+                device_name: peer_name.to_string(),
+                platform: "windows".to_string(),
+                version: "0.1.0".to_string(),
+                capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD,
+                nonce: [1u8; 16],
+                protocol_version: net::protocol::PROTOCOL_VERSION,
+            };
+            sessions.on_handshake_received(payload, peer_addr);
+        }
+        "auth_request" => {
+            let payload = net::protocol::AuthRequestPayload {
+                requester_id: peer_id.to_string(),
+                requester_name: peer_name.to_string(),
+                requested_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
+                request_time: 0,
+            };
+            sessions.on_auth_request_received(payload, peer_addr);
+        }
+        "auth_response" => {
+            let payload = net::protocol::AuthResponsePayload {
+                accept: true,
+                allowed_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
+                reason: None,
+            };
+            sessions.on_auth_response_received(payload, peer_id);
+        }
+        _ => crate::logln!("[daemon] unknown rx kind"),
+    }
 }

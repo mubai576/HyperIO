@@ -106,6 +106,37 @@ impl SessionManager {
         );
     }
 
+    pub fn on_auth_request_received(
+        &self,
+        payload: protocol::AuthRequestPayload,
+        peer_addr: std::net::SocketAddr,
+    ) {
+        self.insert_peer(
+            HandshakeIntent {
+                peer_id: payload.requester_id.clone(),
+                peer_name: payload.requester_name.clone(),
+                peer_addr,
+                requested_caps: payload.requested_caps,
+            },
+            payload.requested_caps,
+            SessionState::Pending,
+        );
+        crate::logln!(
+            "[session] auth_request <- peer={} name={} caps=0x{:x}",
+            payload.requester_id,
+            payload.requester_name,
+            payload.requested_caps
+        );
+    }
+
+    pub fn on_auth_response_received(
+        &self,
+        payload: protocol::AuthResponsePayload,
+        peer_id: &str,
+    ) {
+        self.handle_auth_response(peer_id, payload.accept, payload.allowed_caps);
+    }
+
     pub fn handle_auth_response(&self, peer_id: &str, accept: bool, allowed_caps: u32) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
