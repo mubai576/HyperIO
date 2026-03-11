@@ -220,6 +220,8 @@ impl SessionManager {
 
     fn insert_peer(&self, intent: HandshakeIntent, caps: u32, state: SessionState) {
         if let Ok(mut peers) = self.peers.write() {
+            // Replace any existing peer that points to the same address.
+            peers.retain(|_, p| p.peer_addr != intent.peer_addr);
             peers.insert(
                 intent.peer_id.clone(),
                 SessionPeer {
@@ -255,6 +257,13 @@ impl SessionManager {
             .values()
             .find(|p| p.peer_addr == addr)
             .map(|p| p.peer_id.clone())
+    }
+
+    pub fn list_peers(&self) -> Vec<SessionPeer> {
+        self.peers
+            .read()
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default()
     }
 
     fn is_trusted(&self, peer_id: &str) -> bool {

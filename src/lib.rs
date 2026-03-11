@@ -9,11 +9,12 @@ pub mod stream;
 pub mod ui;
 
 pub fn run_daemon() {
-    let config = core::Config::load();
+    let storage = storage::Storage::new(std::path::PathBuf::from("data"));
+    let device_id = storage.load_or_create_device_id();
+    let config = core::Config::load_with_device_id(device_id);
     crate::logln!("[daemon] starting on port {}", config.listen_port);
 
     let pair_code_hash = core::crypto::shared_string(config.pair_code_hash.clone());
-    let storage = storage::Storage::new(std::path::PathBuf::from("data"));
     let sessions = std::sync::Arc::new(net::session::SessionManager::new(
         config.device_id.clone(),
         config.device_name.clone(),
@@ -60,6 +61,7 @@ fn spawn_command_console(
         crate::logln!("[daemon] command: 'allow <peer_id>' or 'deny <peer_id>'");
         crate::logln!("[daemon] command: 'rx handshake|auth_request|auth_response'");
         crate::logln!("[daemon] command: 'discover <ip>' (send discovery unicast)");
+        crate::logln!("[daemon] command: 'peers' (list known peers)");
         let stdin = io::stdin();
         let mut input = String::new();
         loop {
@@ -104,6 +106,9 @@ fn spawn_command_console(
                     send_unicast_discovery(ip, &pair_code_hash);
                 }
             }
+            if line == "peers" {
+                print_peers(&sessions);
+            }
         }
     });
 }
@@ -135,6 +140,24 @@ fn send_unicast_discovery(ip: &str, pair_code_hash: &core::crypto::SharedString)
         crate::logln!("[daemon] discover -> {}", addr);
     } else {
         crate::logln!("[daemon] discover failed: bind error");
+    }
+}
+
+fn print_peers(sessions: &std::sync::Arc<net::session::SessionManager>) {
+    let list = sessions.list_peers();
+    if list.is_empty() {
+        crate::logln!("[peers] empty");
+        return;
+    }
+    for p in list {
+        crate::logln!(
+            "[peers] id={} name={} addr={} state={:?} caps=0x{:x}",
+            p.peer_id,
+            p.peer_name,
+            p.peer_addr,
+            p.state,
+            p.caps
+        );
     }
 }
 

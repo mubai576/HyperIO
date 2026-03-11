@@ -16,6 +16,10 @@ impl Storage {
         self.base_dir.join("trust.json")
     }
 
+    pub fn device_id_path(&self) -> PathBuf {
+        self.base_dir.join("device_id")
+    }
+
     pub fn load_trust(&self) -> Vec<TrustRecord> {
         let path = self.trust_path();
         let data = fs::read_to_string(&path).unwrap_or_default();
@@ -33,5 +37,21 @@ impl Storage {
         if let Ok(data) = serde_json::to_string_pretty(list) {
             let _ = fs::write(path, data);
         }
+    }
+
+    pub fn load_or_create_device_id(&self) -> String {
+        let path = self.device_id_path();
+        if let Ok(id) = fs::read_to_string(&path) {
+            let id = id.trim().to_string();
+            if !id.is_empty() {
+                return id;
+            }
+        }
+        let id = crate::core::ids::new_device_id();
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(path, &id);
+        id
     }
 }

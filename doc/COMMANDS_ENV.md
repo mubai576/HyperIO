@@ -20,6 +20,8 @@
   - 模拟接收 auth_response（调试）
 - `discover <ip>`
   - 向指定 IP 的 38600 端口发送一次 discovery 单播
+- `peers`
+  - 输出已发现/已授权设备列表
 
 ## 环境变量
 - `HYPERIO_PAIR_CODE`
@@ -31,3 +33,4 @@
  
 ## 持久化
 - 信任列表：`data/trust.json`
+- 设备 ID：`data/device_id`
