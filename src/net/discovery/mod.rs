@@ -2,7 +2,7 @@
 use crate::net::session;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc,
+    Arc, RwLock,
 };
 use std::thread;
 use std::time::Duration;
@@ -11,7 +11,7 @@ use std::time::Duration;
 pub struct DiscoveryConfig {
     pub device_id: String,
     pub device_name: String,
-    pub pair_code_hash: String,
+    pub pair_code_hash: Arc<RwLock<String>>,
     pub listen_port: u16,
     pub capabilities: u32,
     pub discovery_port: u16,
@@ -100,8 +100,9 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                 protocol::decode_message(Codec::Bincode, &env.payload)
                             {
                                 if payload.device_id != config.device_id {
-                                    if !config.pair_code_hash.is_empty()
-                                        && payload.pair_code_hash != config.pair_code_hash
+                                    let current_hash = read_hash(&config.pair_code_hash);
+                                    if !current_hash.is_empty()
+                                        && payload.pair_code_hash != current_hash
                                     {
                                         continue;
                                     }
@@ -149,7 +150,7 @@ fn build_discovery_packet(config: &DiscoveryConfig, seq: u64, codec: Codec) -> V
         device_name: config.device_name.clone(),
         platform: "windows".to_string(),
         version: "0.1.0".to_string(),
-        pair_code_hash: config.pair_code_hash.clone(),
+        pair_code_hash: read_hash(&config.pair_code_hash),
         capabilities: config.capabilities,
         listen_port: config.listen_port,
         protocol_version: protocol::PROTOCOL_VERSION,
@@ -165,4 +166,8 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+fn read_hash(shared: &Arc<RwLock<String>>) -> String {
+    shared.read().map(|v| v.clone()).unwrap_or_default()
 }
