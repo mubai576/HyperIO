@@ -18,6 +18,8 @@
   - 模拟接收 auth_request（调试）
 - `rx auth_response`
   - 模拟接收 auth_response（调试）
+- `discover <ip>`
+  - 向指定 IP 的 38600 端口发送一次 discovery 单播
 
 ## 环境变量
 - `HYPERIO_PAIR_CODE`

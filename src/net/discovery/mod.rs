@@ -1,4 +1,4 @@
-﻿use crate::net::protocol::{self, Codec, Message};
+﻿use crate::net::protocol::{self, Message};
 use crate::net::session;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -65,7 +65,7 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
 
         let mut seq: u64 = 1;
         while running.load(Ordering::SeqCst) {
-            let bytes = build_discovery_packet(&config, seq, Codec::Bincode);
+            let bytes = build_discovery_packet(&config, seq);
             if let Err(e) = socket.send_to(&bytes, &addr) {
                 crate::logln!("[discovery] warn: send broadcast failed: {e}");
             }
@@ -95,10 +95,10 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
         while running.load(Ordering::SeqCst) {
             match socket.recv_from(&mut buf) {
                 Ok((len, src)) => {
-                    if let Some(env) = protocol::decode_envelope(Codec::Bincode, &buf[..len]) {
+                    if let Some((codec, env)) = protocol::decode_envelope_auto(&buf[..len]) {
                         if env.msg_type == "discovery" {
                             if let Some(Message::Discovery(payload)) =
-                                protocol::decode_message(Codec::Bincode, &env.payload)
+                                protocol::decode_message_auto(codec, &env.payload)
                             {
                                 if payload.device_id != config.device_id {
                                     let current_hash = read_hash(&config.pair_code_hash);
@@ -107,16 +107,16 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                     {
                                         continue;
                                     }
-                                    crate::logln!(
-                                        "[discovery] found device={} name={} port={} caps=0x{:x}",
-                                        payload.device_id,
-                                        payload.device_name,
-                                        payload.listen_port,
-                                        payload.capabilities
-                                    );
                                     let peer_addr = std::net::SocketAddr::new(
                                         src.ip(),
                                         payload.listen_port,
+                                    );
+                                    crate::logln!(
+                                        "[discovery] found device={} name={} addr={} caps=0x{:x}",
+                                        payload.device_id,
+                                        payload.device_name,
+                                        peer_addr,
+                                        payload.capabilities
                                     );
                                     config.sessions.on_discovered(
                                         payload.device_id.clone(),
@@ -126,7 +126,19 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                     );
                                 }
                             }
+                        } else {
+                            crate::logln!(
+                                "[discovery] debug: non-discovery msg_type={} from {}",
+                                env.msg_type,
+                                src
+                            );
                         }
+                    } else {
+                        crate::logln!(
+                            "[discovery] debug: decode failed len={} from {}",
+                            len,
+                            src
+                        );
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -141,7 +153,8 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
     });
 }
 
-fn build_discovery_packet(config: &DiscoveryConfig, seq: u64, codec: Codec) -> Vec<u8> {
+fn build_discovery_packet(config: &DiscoveryConfig, seq: u64) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
     let msg = Message::Discovery(protocol::DiscoveryPayload {
         device_id: config.device_id.clone(),
         device_name: config.device_name.clone(),

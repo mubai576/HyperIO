@@ -18,6 +18,12 @@ pub fn run_daemon() {
         config.device_name.clone(),
         net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
     ));
+    net::quic::init(
+        net::quic::QuicConfig {
+            listen_port: config.listen_port,
+        },
+        sessions.clone(),
+    );
 
     let mut discovery = net::discovery::start(net::discovery::DiscoveryConfig {
         device_id: config.device_id.clone(),
@@ -51,6 +57,7 @@ fn spawn_command_console(
         crate::logln!("[daemon] command: 'code 123456' update pair code, 'code' clear");
         crate::logln!("[daemon] command: 'allow <peer_id>' or 'deny <peer_id>'");
         crate::logln!("[daemon] command: 'rx handshake|auth_request|auth_response'");
+        crate::logln!("[daemon] command: 'discover <ip>' (send discovery unicast)");
         let stdin = io::stdin();
         let mut input = String::new();
         loop {
@@ -89,8 +96,44 @@ fn spawn_command_console(
                 let kind = rest.trim();
                 simulate_rx(kind, &sessions);
             }
+            if let Some(rest) = line.strip_prefix("discover") {
+                let ip = rest.trim();
+                if !ip.is_empty() {
+                    send_unicast_discovery(ip, &pair_code_hash);
+                }
+            }
         }
     });
+}
+
+fn send_unicast_discovery(ip: &str, pair_code_hash: &core::crypto::SharedString) {
+    use std::net::UdpSocket;
+
+    let addr = format!("{ip}:38600");
+    let hash = pair_code_hash
+        .read()
+        .map(|v| v.clone())
+        .unwrap_or_default();
+    let msg = net::protocol::Message::Discovery(net::protocol::DiscoveryPayload {
+        device_id: "manual".to_string(),
+        device_name: "ManualDiscover".to_string(),
+        platform: "windows".to_string(),
+        version: "0.1.0".to_string(),
+        pair_code_hash: hash,
+        capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
+        listen_port: 38601,
+        protocol_version: net::protocol::PROTOCOL_VERSION,
+    });
+    let codec = net::protocol::codec_from_env();
+    let env = net::protocol::wrap_envelope(1, 0, &msg, codec);
+    let bytes = net::protocol::encode_envelope(codec, &env);
+
+    if let Ok(socket) = UdpSocket::bind("0.0.0.0:0") {
+        let _ = socket.send_to(&bytes, &addr);
+        crate::logln!("[daemon] discover -> {}", addr);
+    } else {
+        crate::logln!("[daemon] discover failed: bind error");
+    }
 }
 
 fn simulate_rx(kind: &str, sessions: &std::sync::Arc<net::session::SessionManager>) {

@@ -9,6 +9,13 @@ pub enum Codec {
     Json,
 }
 
+pub fn codec_from_env() -> Codec {
+    match std::env::var("HYPERIO_CODEC") {
+        Ok(v) if v.eq_ignore_ascii_case("json") => Codec::Json,
+        _ => Codec::Bincode,
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Envelope {
     pub msg_type: String,
@@ -123,4 +130,20 @@ pub fn decode_envelope(codec: Codec, bytes: &[u8]) -> Option<Envelope> {
         Codec::Bincode => bincode::deserialize(bytes).ok(),
         Codec::Json => serde_json::from_slice(bytes).ok(),
     }
+}
+
+pub fn decode_envelope_auto(bytes: &[u8]) -> Option<(Codec, Envelope)> {
+    let preferred = codec_from_env();
+    if let Some(env) = decode_envelope(preferred, bytes) {
+        return Some((preferred, env));
+    }
+    let fallback = match preferred {
+        Codec::Bincode => Codec::Json,
+        Codec::Json => Codec::Bincode,
+    };
+    decode_envelope(fallback, bytes).map(|env| (fallback, env))
+}
+
+pub fn decode_message_auto(codec: Codec, bytes: &[u8]) -> Option<Message> {
+    decode_message(codec, bytes)
 }

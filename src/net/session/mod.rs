@@ -1,4 +1,4 @@
-﻿use crate::net::protocol::{self, Codec, Message};
+﻿use crate::net::protocol::{self, Message};
 use crate::net::quic;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -229,9 +229,18 @@ impl SessionManager {
     fn is_known(&self, peer_id: &str) -> bool {
         self.peers.read().ok().map_or(false, |m| m.contains_key(peer_id))
     }
+
+    pub fn peer_id_by_addr(&self, addr: std::net::SocketAddr) -> Option<String> {
+        let peers = self.peers.read().ok()?;
+        peers
+            .values()
+            .find(|p| p.peer_addr == addr)
+            .map(|p| p.peer_id.clone())
+    }
 }
 
 pub fn build_handshake(device_id: &str, device_name: &str, caps: u32) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
     let payload = protocol::HandshakePayload {
         device_id: device_id.to_string(),
         device_name: device_name.to_string(),
@@ -242,11 +251,12 @@ pub fn build_handshake(device_id: &str, device_name: &str, caps: u32) -> Vec<u8>
         protocol_version: protocol::PROTOCOL_VERSION,
     };
     let msg = Message::Handshake(payload);
-    let env = protocol::wrap_envelope(1, now_ms(), &msg, Codec::Bincode);
-    protocol::encode_envelope(Codec::Bincode, &env)
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
 }
 
 pub fn build_auth_request(peer_id: &str, peer_name: &str, caps: u32) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
     let payload = protocol::AuthRequestPayload {
         requester_id: peer_id.to_string(),
         requester_name: peer_name.to_string(),
@@ -254,19 +264,20 @@ pub fn build_auth_request(peer_id: &str, peer_name: &str, caps: u32) -> Vec<u8> 
         request_time: now_ms(),
     };
     let msg = Message::AuthRequest(payload);
-    let env = protocol::wrap_envelope(1, now_ms(), &msg, Codec::Bincode);
-    protocol::encode_envelope(Codec::Bincode, &env)
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
 }
 
 pub fn build_auth_response(accept: bool, allowed_caps: u32) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
     let payload = protocol::AuthResponsePayload {
         accept,
         allowed_caps,
         reason: None,
     };
     let msg = Message::AuthResponse(payload);
-    let env = protocol::wrap_envelope(1, now_ms(), &msg, Codec::Bincode);
-    protocol::encode_envelope(Codec::Bincode, &env)
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
 }
 
 fn rand_nonce() -> [u8; 16] {
