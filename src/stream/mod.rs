@@ -1,4 +1,4 @@
 ﻿// Stream capture/encode stubs
 pub fn init() {
-    println!("[stream] init (stub)");
+    crate::logln!("[stream] init (stub)");
 }

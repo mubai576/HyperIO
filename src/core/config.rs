@@ -15,7 +15,7 @@ impl Config {
             super::crypto::sha256_hex(&pair_code)
         } else {
             if !pair_code.is_empty() {
-                println!("[config] warn: invalid HYPERIO_PAIR_CODE, expected 6 digits");
+                crate::logln!("[config] warn: invalid HYPERIO_PAIR_CODE, expected 6 digits");
             }
             String::new()
         };

@@ -11,12 +11,32 @@ pub struct QuicPeer {
 }
 
 pub fn init(_config: QuicConfig) {
-    println!("[quic] init (stub)");
+    crate::logln!("[quic] init (stub)");
 }
 
 pub fn send_handshake(peer: &QuicPeer, bytes: &[u8]) {
-    println!(
+    crate::logln!(
         "[quic] send handshake -> peer={} name={} addr={} bytes={}",
+        peer.peer_id,
+        peer.peer_name,
+        peer.addr,
+        bytes.len()
+    );
+}
+
+pub fn send_auth_request(peer: &QuicPeer, bytes: &[u8]) {
+    crate::logln!(
+        "[quic] send auth_request -> peer={} name={} addr={} bytes={}",
+        peer.peer_id,
+        peer.peer_name,
+        peer.addr,
+        bytes.len()
+    );
+}
+
+pub fn send_auth_response(peer: &QuicPeer, bytes: &[u8]) {
+    crate::logln!(
+        "[quic] send auth_response -> peer={} name={} addr={} bytes={}",
         peer.peer_id,
         peer.peer_name,
         peer.addr,

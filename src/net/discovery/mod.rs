@@ -16,6 +16,7 @@ pub struct DiscoveryConfig {
     pub capabilities: u32,
     pub discovery_port: u16,
     pub discovery_interval_secs: u64,
+    pub sessions: Arc<session::SessionManager>,
 }
 
 #[derive(Debug)]
@@ -29,7 +30,7 @@ pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
     spawn_broadcast_loop(config.clone(), running.clone());
     spawn_receive_loop(config.clone(), running.clone());
 
-    println!(
+    crate::logln!(
         "[discovery] start device={} name={} port={} caps=0x{:x}",
         config.device_id, config.device_name, config.listen_port, config.capabilities
     );
@@ -40,7 +41,7 @@ pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
 impl DiscoveryHandle {
     pub fn stop(&mut self) {
         self.running.store(false, Ordering::SeqCst);
-        println!("[discovery] stop");
+        crate::logln!("[discovery] stop");
     }
 }
 
@@ -53,20 +54,20 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
         let socket = match UdpSocket::bind("0.0.0.0:0") {
             Ok(s) => s,
             Err(e) => {
-                println!("[discovery] warn: bind udp socket failed: {e}");
+                crate::logln!("[discovery] warn: bind udp socket failed: {e}");
                 return;
             }
         };
 
         if socket.set_broadcast(true).is_err() {
-            println!("[discovery] warn: failed to enable broadcast");
+            crate::logln!("[discovery] warn: failed to enable broadcast");
         }
 
         let mut seq: u64 = 1;
         while running.load(Ordering::SeqCst) {
             let bytes = build_discovery_packet(&config, seq, Codec::Bincode);
             if let Err(e) = socket.send_to(&bytes, &addr) {
-                println!("[discovery] warn: send broadcast failed: {e}");
+                crate::logln!("[discovery] warn: send broadcast failed: {e}");
             }
             seq = seq.wrapping_add(1);
             thread::sleep(Duration::from_secs(config.discovery_interval_secs));
@@ -81,13 +82,13 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
         let socket = match UdpSocket::bind(format!("0.0.0.0:{}", config.discovery_port)) {
             Ok(s) => s,
             Err(e) => {
-                println!("[discovery] warn: bind recv socket failed: {e}");
+                crate::logln!("[discovery] warn: bind recv socket failed: {e}");
                 return;
             }
         };
 
         if socket.set_nonblocking(true).is_err() {
-            println!("[discovery] warn: recv socket nonblocking failed");
+            crate::logln!("[discovery] warn: recv socket nonblocking failed");
         }
 
         let mut buf = [0u8; 2048];
@@ -106,7 +107,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                     {
                                         continue;
                                     }
-                                    println!(
+                                    crate::logln!(
                                         "[discovery] found device={} name={} port={} caps=0x{:x}",
                                         payload.device_id,
                                         payload.device_name,
@@ -117,15 +118,11 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                         src.ip(),
                                         payload.listen_port,
                                     );
-                                    session::initiate_handshake(
-                                        session::HandshakeIntent {
-                                            peer_id: payload.device_id.clone(),
-                                            peer_name: payload.device_name.clone(),
-                                            peer_addr,
-                                            requested_caps: config.capabilities,
-                                        },
-                                        &config.device_id,
-                                        &config.device_name,
+                                    config.sessions.on_discovered(
+                                        payload.device_id.clone(),
+                                        payload.device_name.clone(),
+                                        peer_addr,
+                                        payload.capabilities,
                                     );
                                 }
                             }
@@ -136,7 +133,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                     thread::sleep(Duration::from_millis(100));
                 }
                 Err(e) => {
-                    println!("[discovery] warn: recv failed: {e}");
+                    crate::logln!("[discovery] warn: recv failed: {e}");
                     thread::sleep(Duration::from_millis(200));
                 }
             }

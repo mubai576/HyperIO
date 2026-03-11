@@ -1,4 +1,4 @@
 ﻿// Input capture/inject stubs
 pub fn init() {
-    println!("[input] init (stub)");
+    crate::logln!("[input] init (stub)");
 }

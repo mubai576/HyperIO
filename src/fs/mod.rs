@@ -1,4 +1,4 @@
 ﻿// File transfer stubs
 pub fn init() {
-    println!("[fs] init (stub)");
+    crate::logln!("[fs] init (stub)");
 }

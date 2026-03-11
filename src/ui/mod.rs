@@ -1,4 +1,4 @@
 ﻿// UI bridge stubs
 pub fn init() {
-    println!("[ui] init (stub)");
+    crate::logln!("[ui] init (stub)");
 }

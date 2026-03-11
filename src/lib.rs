@@ -10,9 +10,14 @@ pub mod storage;
 
 pub fn run_daemon() {
     let config = core::Config::load();
-    println!("[daemon] starting on port {}", config.listen_port);
+    crate::logln!("[daemon] starting on port {}", config.listen_port);
 
     let pair_code_hash = core::crypto::shared_string(config.pair_code_hash.clone());
+    let sessions = std::sync::Arc::new(net::session::SessionManager::new(
+        config.device_id.clone(),
+        config.device_name.clone(),
+        net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
+    ));
 
     let mut discovery = net::discovery::start(net::discovery::DiscoveryConfig {
         device_id: config.device_id.clone(),
@@ -22,10 +27,11 @@ pub fn run_daemon() {
         capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
         discovery_port: config.discovery_port,
         discovery_interval_secs: config.discovery_interval_secs,
+        sessions: sessions.clone(),
     });
 
-    println!("[daemon] running (stub)");
-    spawn_pair_code_console(pair_code_hash);
+    crate::logln!("[daemon] running (stub)");
+    spawn_command_console(pair_code_hash, sessions);
     loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
         if false {
@@ -35,24 +41,47 @@ pub fn run_daemon() {
     }
 }
 
-fn spawn_pair_code_console(pair_code_hash: core::crypto::SharedString) {
+fn spawn_command_console(
+    pair_code_hash: core::crypto::SharedString,
+    sessions: std::sync::Arc<net::session::SessionManager>,
+) {
     std::thread::spawn(move || {
-        use std::io::{self, BufRead};
+        use std::io::{self, Write};
 
-        println!("[daemon] enter 'code 123456' to update pair code, 'code' to clear");
+        crate::logln!("[daemon] command: 'code 123456' update pair code, 'code' clear");
+        crate::logln!("[daemon] command: 'allow <peer_id>' or 'deny <peer_id>'");
         let stdin = io::stdin();
-        for line in stdin.lock().lines().flatten() {
-            let line = line.trim();
+        let mut input = String::new();
+        loop {
+            input.clear();
+            let _ = write!(io::stdout(), "> ");
+            let _ = io::stdout().flush();
+            if stdin.read_line(&mut input).is_err() {
+                break;
+            }
+            let line = input.trim();
             if let Some(code) = line.strip_prefix("code") {
                 let code = code.trim();
                 if core::crypto::update_pair_code_hash(&pair_code_hash, code) {
                     if code.is_empty() {
-                        println!("[daemon] pair code cleared");
+                        crate::logln!("[daemon] pair code cleared");
                     } else {
-                        println!("[daemon] pair code updated");
+                        crate::logln!("[daemon] pair code updated");
                     }
                 } else {
-                    println!("[daemon] invalid pair code, expected 6 digits");
+                    crate::logln!("[daemon] invalid pair code, expected 6 digits");
+                }
+            }
+            if let Some(rest) = line.strip_prefix("allow") {
+                let peer_id = rest.trim();
+                if !peer_id.is_empty() {
+                    sessions.allow_peer(peer_id);
+                }
+            }
+            if let Some(rest) = line.strip_prefix("deny") {
+                let peer_id = rest.trim();
+                if !peer_id.is_empty() {
+                    sessions.deny_peer(peer_id);
                 }
             }
         }
