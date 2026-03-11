@@ -18,6 +18,8 @@ pub fn run_daemon() {
         pair_code_hash: config.pair_code_hash.clone(),
         listen_port: config.listen_port,
         capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
+        discovery_port: config.discovery_port,
+        discovery_interval_secs: config.discovery_interval_secs,
     });
 
     println!("[daemon] running (stub)");

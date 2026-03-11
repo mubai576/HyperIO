@@ -14,6 +14,8 @@ pub struct DiscoveryConfig {
     pub pair_code_hash: String,
     pub listen_port: u16,
     pub capabilities: u32,
+    pub discovery_port: u16,
+    pub discovery_interval_secs: u64,
 }
 
 #[derive(Debug)]
@@ -46,8 +48,7 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
     thread::spawn(move || {
         use std::net::UdpSocket;
 
-        const DISCOVERY_PORT: u16 = 38600;
-        let addr = format!("255.255.255.255:{DISCOVERY_PORT}");
+        let addr = format!("255.255.255.255:{}", config.discovery_port);
 
         let socket = match UdpSocket::bind("0.0.0.0:0") {
             Ok(s) => s,
@@ -68,7 +69,7 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                 println!("[discovery] warn: send broadcast failed: {e}");
             }
             seq = seq.wrapping_add(1);
-            thread::sleep(Duration::from_secs(2));
+            thread::sleep(Duration::from_secs(config.discovery_interval_secs));
         }
     });
 }
@@ -77,8 +78,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
     thread::spawn(move || {
         use std::net::UdpSocket;
 
-        const DISCOVERY_PORT: u16 = 38600;
-        let socket = match UdpSocket::bind(format!("0.0.0.0:{DISCOVERY_PORT}")) {
+        let socket = match UdpSocket::bind(format!("0.0.0.0:{}", config.discovery_port)) {
             Ok(s) => s,
             Err(e) => {
                 println!("[discovery] warn: bind recv socket failed: {e}");
@@ -93,13 +93,18 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
         let mut buf = [0u8; 2048];
         while running.load(Ordering::SeqCst) {
             match socket.recv_from(&mut buf) {
-                Ok((len, _src)) => {
+                Ok((len, src)) => {
                     if let Some(env) = protocol::decode_envelope(Codec::Bincode, &buf[..len]) {
                         if env.msg_type == "discovery" {
                             if let Some(Message::Discovery(payload)) =
                                 protocol::decode_message(Codec::Bincode, &env.payload)
                             {
                                 if payload.device_id != config.device_id {
+                                    if !config.pair_code_hash.is_empty()
+                                        && payload.pair_code_hash != config.pair_code_hash
+                                    {
+                                        continue;
+                                    }
                                     println!(
                                         "[discovery] found device={} name={} port={} caps=0x{:x}",
                                         payload.device_id,
@@ -107,10 +112,15 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                         payload.listen_port,
                                         payload.capabilities
                                     );
+                                    let peer_addr = std::net::SocketAddr::new(
+                                        src.ip(),
+                                        payload.listen_port,
+                                    );
                                     session::initiate_handshake(
                                         session::HandshakeIntent {
                                             peer_id: payload.device_id.clone(),
                                             peer_name: payload.device_name.clone(),
+                                            peer_addr,
                                             requested_caps: config.capabilities,
                                         },
                                         &config.device_id,

@@ -1,4 +1,5 @@
 use crate::net::protocol::{self, Codec, Message};
+use crate::net::quic;
 
 #[derive(Clone, Debug)]
 pub struct TrustRecord {
@@ -12,6 +13,7 @@ pub struct TrustRecord {
 pub struct HandshakeIntent {
     pub peer_id: String,
     pub peer_name: String,
+    pub peer_addr: std::net::SocketAddr,
     pub requested_caps: u32,
 }
 
@@ -48,6 +50,14 @@ pub fn initiate_handshake(intent: HandshakeIntent, local_id: &str, local_name: &
         intent.peer_id,
         intent.peer_name,
         bytes.len()
+    );
+    quic::send_handshake(
+        &quic::QuicPeer {
+            peer_id: intent.peer_id,
+            peer_name: intent.peer_name,
+            addr: intent.peer_addr,
+        },
+        &bytes,
     );
 }
 
