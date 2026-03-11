@@ -13,10 +13,12 @@ pub fn run_daemon() {
     crate::logln!("[daemon] starting on port {}", config.listen_port);
 
     let pair_code_hash = core::crypto::shared_string(config.pair_code_hash.clone());
+    let storage = storage::Storage::new(std::path::PathBuf::from("data"));
     let sessions = std::sync::Arc::new(net::session::SessionManager::new(
         config.device_id.clone(),
         config.device_name.clone(),
         net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
+        storage,
     ));
     net::quic::init(
         net::quic::QuicConfig {

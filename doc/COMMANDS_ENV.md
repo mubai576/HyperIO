@@ -28,3 +28,6 @@
 - `HYPERIO_CODEC`
   - 编码格式：`bincode`（默认）或 `json`
   - 例：`set HYPERIO_CODEC=json`
+ 
+## 持久化
+- 信任列表：`data/trust.json`

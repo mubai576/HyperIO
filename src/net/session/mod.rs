@@ -1,9 +1,10 @@
 ﻿use crate::net::protocol::{self, Message};
 use crate::net::quic;
+use crate::storage::Storage;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct TrustRecord {
     pub peer_id: String,
     pub peer_name: String,
@@ -41,15 +42,24 @@ pub struct SessionManager {
     local_name: String,
     local_caps: u32,
     peers: Arc<RwLock<HashMap<String, SessionPeer>>>,
+    trusted: Arc<RwLock<HashMap<String, TrustRecord>>>,
+    storage: Storage,
 }
 
 impl SessionManager {
-    pub fn new(local_id: String, local_name: String, local_caps: u32) -> Self {
+    pub fn new(local_id: String, local_name: String, local_caps: u32, storage: Storage) -> Self {
+        let trusted_list = storage.load_trust();
+        let mut trusted_map = HashMap::new();
+        for t in trusted_list {
+            trusted_map.insert(t.peer_id.clone(), t);
+        }
         Self {
             local_id,
             local_name,
             local_caps,
             peers: Arc::new(RwLock::new(HashMap::new())),
+            trusted: Arc::new(RwLock::new(trusted_map)),
+            storage,
         }
     }
 
@@ -91,6 +101,10 @@ impl SessionManager {
             payload.capabilities,
             SessionState::Pending,
         );
+        if self.is_trusted(&payload.device_id) {
+            self.send_auth_response(&payload.device_id, true);
+            return;
+        }
         let bytes = build_auth_request(
             &payload.device_id,
             &payload.device_name,
@@ -121,6 +135,10 @@ impl SessionManager {
             payload.requested_caps,
             SessionState::Pending,
         );
+        if self.is_trusted(&payload.requester_id) {
+            self.send_auth_response(&payload.requester_id, true);
+            return;
+        }
         crate::logln!(
             "[session] auth_request <- peer={} name={} caps=0x{:x}",
             payload.requester_id,
@@ -156,6 +174,7 @@ impl SessionManager {
 
     pub fn allow_peer(&self, peer_id: &str) {
         self.send_auth_response(peer_id, true);
+        self.persist_trust(peer_id);
     }
 
     pub fn deny_peer(&self, peer_id: &str) {
@@ -236,6 +255,31 @@ impl SessionManager {
             .values()
             .find(|p| p.peer_addr == addr)
             .map(|p| p.peer_id.clone())
+    }
+
+    fn is_trusted(&self, peer_id: &str) -> bool {
+        self.trusted
+            .read()
+            .ok()
+            .map_or(false, |m| m.contains_key(peer_id))
+    }
+
+    fn persist_trust(&self, peer_id: &str) {
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        let record = TrustRecord {
+            peer_id: peer.peer_id.clone(),
+            peer_name: peer.peer_name.clone(),
+            allowed_caps: peer.caps,
+            trust_level: 1,
+        };
+        if let Ok(mut map) = self.trusted.write() {
+            map.insert(record.peer_id.clone(), record);
+            let list: Vec<TrustRecord> = map.values().cloned().collect();
+            self.storage.save_trust(&list);
+        }
     }
 }
 
