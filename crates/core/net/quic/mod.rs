@@ -250,15 +250,25 @@ fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::
     };
     match protocol::decode_message_auto(codec, &env.payload) {
         Some(Message::Handshake(payload)) => {
+            if !verify_fingerprint(&payload.device_id, src, sessions) {
+                return;
+            }
             sessions.on_handshake_received(payload, src);
         }
         Some(Message::AuthRequest(payload)) => {
+            if !verify_fingerprint(&payload.requester_id, src, sessions) {
+                return;
+            }
             sessions.on_auth_request_received(payload, src);
         }
         Some(Message::AuthResponse(payload)) => {
-            if let Some(peer_id) = sessions.peer_id_by_addr(src) {
-                sessions.on_auth_response_received(payload, &peer_id);
-            } else if let Some(peer_id) = payload.responder_id.clone() {
+            let peer_id = sessions
+                .peer_id_by_addr(src)
+                .or_else(|| payload.responder_id.clone());
+            if let Some(peer_id) = peer_id {
+                if !verify_fingerprint(&peer_id, src, sessions) {
+                    return;
+                }
                 sessions.on_auth_response_received(payload, &peer_id);
             } else {
                 crate::logln!("[quic] warn: auth_response from unknown addr {}", src);
@@ -275,6 +285,40 @@ fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::
         }
         _ => {}
     }
+}
+
+fn verify_fingerprint(
+    peer_id: &str,
+    addr: SocketAddr,
+    sessions: &crate::net::session::SessionManager,
+) -> bool {
+    let Some(rt) = RUNTIME.get() else {
+        return true;
+    };
+    let fingerprint = rt
+        .fingerprints
+        .read()
+        .ok()
+        .and_then(|m| m.get(&addr).cloned());
+    let Some(fingerprint) = fingerprint else {
+        return true;
+    };
+    if sessions.is_fingerprint_allowed(peer_id, &fingerprint) {
+        return true;
+    }
+    crate::logln!(
+        "[quic] warn: fingerprint mismatch peer={} addr={}",
+        peer_id,
+        addr
+    );
+    sessions.set_peer_error(peer_id, "fingerprint mismatch".to_string());
+    if let Ok(map) = rt.connections.read() {
+        if let Some(conn) = map.get(&addr) {
+            conn.close(0u32.into(), b"fingerprint mismatch");
+        }
+    }
+    drop_connection(&rt.connections, &rt.fingerprints, addr);
+    false
 }
 
 async fn send_stream(conn: &Connection, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {

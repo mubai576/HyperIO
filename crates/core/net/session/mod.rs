@@ -135,15 +135,16 @@ impl SessionManager {
         if payload.device_id == self.local_id {
             return;
         }
+        let allowed_caps = payload.capabilities & self.local_caps;
         self.touch_peer_discovery(payload.device_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.device_id.clone(),
                 peer_name: payload.device_name.clone(),
                 peer_addr,
-                requested_caps: payload.capabilities,
+                requested_caps: allowed_caps,
             },
-            payload.capabilities,
+            allowed_caps,
             SessionState::Pending,
         );
         self.mark_user_initiated(&payload.device_id, false);
@@ -163,15 +164,16 @@ impl SessionManager {
         payload: protocol::AuthRequestPayload,
         peer_addr: std::net::SocketAddr,
     ) {
+        let allowed_caps = payload.requested_caps & self.local_caps;
         self.touch_peer_discovery(payload.requester_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.requester_id.clone(),
                 peer_name: payload.requester_name.clone(),
                 peer_addr,
-                requested_caps: payload.requested_caps,
+                requested_caps: allowed_caps,
             },
-            payload.requested_caps,
+            allowed_caps,
             SessionState::Pending,
         );
         self.mark_user_initiated(&payload.requester_id, false);
@@ -191,7 +193,7 @@ impl SessionManager {
             "[session] auth_request <- peer={} name={} caps=0x{:x}",
             payload.requester_id,
             payload.requester_name,
-            payload.requested_caps
+            allowed_caps
         );
     }
 
