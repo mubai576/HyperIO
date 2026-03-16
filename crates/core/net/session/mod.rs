@@ -413,10 +413,11 @@ impl SessionManager {
         if let Ok(mut peers) = self.peers.write() {
             // Replace any existing peer that points to the same address.
             peers.retain(|_, p| p.peer_addr != intent.peer_addr);
+            let peer_id = intent.peer_id.clone();
             peers.insert(
-                intent.peer_id.clone(),
+                peer_id.clone(),
                 SessionPeer {
-                    peer_id: intent.peer_id,
+                    peer_id,
                     peer_name: intent.peer_name,
                     peer_addr: intent.peer_addr,
                     caps,
@@ -430,9 +431,9 @@ impl SessionManager {
                     user_initiated: false,
                 },
             );
-        }
-        if let Ok(mut idx) = self.addr_index.write() {
-            idx.insert(intent.peer_addr, intent.peer_id);
+            if let Ok(mut idx) = self.addr_index.write() {
+                idx.insert(intent.peer_addr, intent.peer_id);
+            }
         }
     }
 
