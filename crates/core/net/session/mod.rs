@@ -55,7 +55,7 @@ pub enum SessionState {
     Connected,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SessionManager {
     local_id: String,
     local_name: String,
@@ -69,10 +69,27 @@ pub struct SessionManager {
     discovery_timeout_ms: u64,
     clipboard_state: crate::clipboard::ClipboardState,
     role: Arc<RwLock<SessionRole>>,
+    now_ms_fn: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
 impl SessionManager {
     pub fn new(local_id: String, local_name: String, local_caps: u32, storage: Storage) -> Self {
+        Self::new_with_time(
+            local_id,
+            local_name,
+            local_caps,
+            storage,
+            Arc::new(|| now_ms()),
+        )
+    }
+
+    pub fn new_with_time(
+        local_id: String,
+        local_name: String,
+        local_caps: u32,
+        storage: Storage,
+        now_ms_fn: Arc<dyn Fn() -> u64 + Send + Sync>,
+    ) -> Self {
         let trusted_list = storage.load_trust();
         let mut trusted_map = HashMap::new();
         for t in trusted_list {
@@ -91,7 +108,12 @@ impl SessionManager {
             discovery_timeout_ms: 6_000,
             clipboard_state: crate::clipboard::ClipboardState::new(),
             role: Arc::new(RwLock::new(SessionRole::Controlled)),
+            now_ms_fn,
         }
+    }
+
+    fn now(&self) -> u64 {
+        (self.now_ms_fn)()
     }
 
     pub fn set_role(&self, role: SessionRole) {
@@ -494,7 +516,7 @@ impl SessionManager {
                     peer_addr: intent.peer_addr,
                     caps,
                     state,
-                    last_seen_ms: now_ms(),
+                    last_seen_ms: self.now(),
                     connected_online: false,
                     discovery_online: false,
                     last_discovery_ms: 0,
@@ -523,7 +545,7 @@ impl SessionManager {
     fn mark_pending(&self, peer_id: &str, enable_retry: bool) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
-                peer.pending_since_ms = Some(now_ms());
+                peer.pending_since_ms = Some(self.now());
                 peer.retry_count = 0;
                 peer.retry_enabled = enable_retry;
             }
@@ -549,7 +571,7 @@ impl SessionManager {
     fn touch_peer_discovery(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_discovery_ms = now_ms();
+                peer.last_discovery_ms = self.now();
                 peer.discovery_online = true;
                 peer.peer_addr = peer_addr;
             }
@@ -562,7 +584,7 @@ impl SessionManager {
     fn touch_peer_connected(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_seen_ms = now_ms();
+                peer.last_seen_ms = self.now();
                 peer.connected_online = true;
                 peer.peer_addr = peer_addr;
             }
@@ -575,7 +597,7 @@ impl SessionManager {
     fn touch_peer_by_id(&self, peer_id: &str) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_seen_ms = now_ms();
+                peer.last_seen_ms = self.now();
                 peer.connected_online = true;
             }
         }
@@ -649,10 +671,14 @@ impl SessionManager {
 
     pub fn start_heartbeat_loop(self: Arc<Self>) {
         std::thread::spawn(move || loop {
-            self.send_heartbeats();
-            self.check_timeouts();
+            self.maintenance_tick();
             std::thread::sleep(std::time::Duration::from_millis(self.heartbeat_interval_ms));
         });
+    }
+
+    pub fn maintenance_tick(&self) {
+        self.send_heartbeats();
+        self.check_timeouts();
     }
 
     fn send_heartbeats(&self) {
@@ -669,7 +695,7 @@ impl SessionManager {
     }
 
     fn check_timeouts(&self) {
-        let now = now_ms();
+        let now = self.now();
         let role = self.role();
         let mut retry_targets: Vec<String> = Vec::new();
         if let Ok(mut peers) = self.peers.write() {

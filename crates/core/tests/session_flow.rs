@@ -158,6 +158,7 @@ fn pending_retry_times_out_to_discovered() {
         "127.0.0.1:51007".parse().unwrap(),
         0xf,
     );
+    manager.set_role(hyperio::net::session::SessionRole::Controller);
     manager.request_connection("peer-7");
 
     for _ in 0..6 {
