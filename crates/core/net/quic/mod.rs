@@ -208,7 +208,7 @@ async fn accept_loop(
                         map.insert(addr, conn.clone());
                     }
                     crate::logln!("[quic] connected <- {}", addr);
-                    recv_loop(conn, sessions).await;
+                    recv_loop(conn, sessions, connections.clone(), fingerprints.clone()).await;
                 }
                 Err(e) => {
                     crate::logln!("[quic] warn: accept failed: {e}");
@@ -218,7 +218,13 @@ async fn accept_loop(
     }
 }
 
-async fn recv_loop(conn: Connection, sessions: Arc<crate::net::session::SessionManager>) {
+async fn recv_loop(
+    conn: Connection,
+    sessions: Arc<crate::net::session::SessionManager>,
+    connections: Arc<RwLock<HashMap<SocketAddr, Connection>>>,
+    fingerprints: Arc<RwLock<HashMap<SocketAddr, String>>>,
+) {
+    let addr = conn.remote_address();
     loop {
         let stream = conn.accept_uni().await;
         let mut recv = match stream {
@@ -232,6 +238,7 @@ async fn recv_loop(conn: Connection, sessions: Arc<crate::net::session::SessionM
         let addr = conn.remote_address();
         handle_packet(&msg, addr, &sessions);
     }
+    drop_connection(&connections, &fingerprints, addr);
 }
 
 fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::SessionManager) {
@@ -323,8 +330,10 @@ fn spawn_recv_loop(
     sessions: Arc<crate::net::session::SessionManager>,
     handle: tokio::runtime::Handle,
 ) {
+    let connections = RUNTIME.get().unwrap().connections.clone();
+    let fingerprints = RUNTIME.get().unwrap().fingerprints.clone();
     handle.spawn(async move {
-        recv_loop(conn, sessions).await;
+        recv_loop(conn, sessions, connections, fingerprints).await;
     });
 }
 
