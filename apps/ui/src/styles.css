@@ -260,6 +260,12 @@ button:hover {
   background: rgba(239, 68, 68, 0.1);
 }
 
+.badge.discovered {
+  color: var(--accent);
+  border-color: rgba(234, 179, 8, 0.4);
+  background: rgba(234, 179, 8, 0.12);
+}
+
 .badge.waiting {
   color: var(--warn);
   border-color: rgba(245, 158, 11, 0.4);

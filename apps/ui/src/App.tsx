@@ -7,7 +7,8 @@ type PeerInfo = {
   addr: string;
   state: string;
   caps: number;
-  online: boolean;
+  connected_online: boolean;
+  discovery_online: boolean;
   last_error?: string | null;
   pending_since_ms?: number | null;
   retry_count?: number | null;
@@ -58,26 +59,26 @@ export default function App() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const totalOnline = useMemo(
-    () => peers.filter((p) => p.online).length,
+    () => peers.filter((p) => p.connected_online).length,
     [peers]
   );
 
   const hasPending = useMemo(
-    () => peers.some((p) => p.state === "Pending" && p.online),
+    () => peers.some((p) => p.state === "pending" && p.connected_online),
     [peers]
   );
 
   const discoveredPeers = useMemo(
-    () => peers.filter((p) => p.state === "Discovered" && p.online),
+    () => peers.filter((p) => p.state === "discovered" && p.discovery_online),
     [peers]
   );
 
   const filteredPeers = useMemo(() => {
     switch (filter) {
       case "online":
-        return peers.filter((p) => p.online);
+        return peers.filter((p) => p.connected_online);
       case "pending":
-        return peers.filter((p) => p.state === "Pending");
+        return peers.filter((p) => p.state === "pending");
       default:
         return peers;
     }
@@ -212,7 +213,7 @@ export default function App() {
   const clearTrust = async (peerId: string) => {
     await invoke("clear_trust", { peerId });
     const peer = peers.find((p) => p.id === peerId);
-    if (role === "controller" && peer && peer.online) {
+    if (role === "controller" && peer && peer.discovery_online) {
       await connectPeer(peerId);
     }
   };
@@ -383,7 +384,8 @@ export default function App() {
                   const canConnect =
                     role === "controller" &&
                     current &&
-                    current.state === "Discovered";
+                    current.state === "discovered" &&
+                    current.discovery_online;
                   return (
                     <div className="recent-item" key={r.id}>
                       <div>
@@ -395,7 +397,7 @@ export default function App() {
                         disabled={!canConnect}
                         onClick={() => connectPeer(r.id)}
                       >
-                        {current?.online ? "连接" : "尝试连接"}
+                        {current?.discovery_online ? "连接" : "尝试连接"}
                       </button>
                     </div>
                   );
@@ -441,15 +443,19 @@ export default function App() {
                         className={`badge ${
                           p.last_error === "waiting_reconnect"
                             ? "waiting"
-                            : p.online
+                            : p.connected_online
                             ? "online"
+                            : p.discovery_online
+                            ? "discovered"
                             : "offline"
                         }`}
                       >
                         {p.last_error === "waiting_reconnect"
                           ? "waiting"
-                          : p.online
+                          : p.connected_online
                           ? "online"
+                          : p.discovery_online
+                          ? "discovered"
                           : "offline"}
                       </div>
                       <button
@@ -480,20 +486,20 @@ export default function App() {
                       )}
                     </>
                   )}
-                  {role === "controller" && p.state === "Discovered" && (
+                  {role === "controller" && p.state === "discovered" && (
                     <div className="actions">
                       <button
                         className="btn-approve"
                         onClick={() => connectPeer(p.id)}
                       >
-                        {p.online ? "连接" : "尝试连接"}
+                        {p.discovery_online ? "连接" : "尝试连接"}
                       </button>
                       <button className="btn-ghost" disabled>
                         未发起
                       </button>
                     </div>
                   )}
-                  {role === "controller" && p.state === "Pending" && p.online && (
+                  {role === "controller" && p.state === "pending" && p.connected_online && (
                     <div className="actions">
                       <button className="btn-approve" disabled>
                         {pendingLabel(p)}
@@ -503,7 +509,7 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {role === "controlled" && p.state === "Pending" && p.online && (
+                  {role === "controlled" && p.state === "pending" && p.connected_online && (
                     <div className="actions">
                       <button
                         className="btn-approve"
@@ -535,7 +541,7 @@ export default function App() {
                       >
                         重新授权
                       </button>
-                      {role === "controller" && p.online && (
+                      {role === "controller" && p.discovery_online && (
                         <button
                           className="btn-ghost"
                           onClick={() => connectPeer(p.id)}

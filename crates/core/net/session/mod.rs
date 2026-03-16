@@ -36,7 +36,9 @@ pub struct SessionPeer {
     pub caps: u32,
     pub state: SessionState,
     pub last_seen_ms: u64,
-    pub online: bool,
+    pub connected_online: bool,
+    pub discovery_online: bool,
+    pub last_discovery_ms: u64,
     pub last_error: Option<String>,
     pub pending_since_ms: Option<u64>,
     pub retry_count: u8,
@@ -64,6 +66,7 @@ pub struct SessionManager {
     storage: Storage,
     heartbeat_interval_ms: u64,
     heartbeat_timeout_ms: u64,
+    discovery_timeout_ms: u64,
     clipboard_state: crate::clipboard::ClipboardState,
     role: Arc<RwLock<SessionRole>>,
 }
@@ -85,6 +88,7 @@ impl SessionManager {
             storage,
             heartbeat_interval_ms: 2_000,
             heartbeat_timeout_ms: 6_000,
+            discovery_timeout_ms: 6_000,
             clipboard_state: crate::clipboard::ClipboardState::new(),
             role: Arc::new(RwLock::new(SessionRole::Controlled)),
         }
@@ -109,7 +113,7 @@ impl SessionManager {
         peer_caps: u32,
     ) -> bool {
         if self.is_known(&peer_id) {
-            self.touch_peer(peer_id.as_str(), peer_addr);
+            self.touch_peer_discovery(peer_id.as_str(), peer_addr);
             return false;
         }
         let intent = HandshakeIntent {
@@ -119,6 +123,7 @@ impl SessionManager {
             requested_caps: self.local_caps,
         };
         self.insert_peer(intent.clone(), peer_caps, SessionState::Discovered);
+        self.touch_peer_discovery(intent.peer_id.as_str(), intent.peer_addr);
         true
     }
 
@@ -130,7 +135,7 @@ impl SessionManager {
         if payload.device_id == self.local_id {
             return;
         }
-        self.touch_peer(payload.device_id.as_str(), peer_addr);
+        self.touch_peer_discovery(payload.device_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.device_id.clone(),
@@ -158,7 +163,7 @@ impl SessionManager {
         payload: protocol::AuthRequestPayload,
         peer_addr: std::net::SocketAddr,
     ) {
-        self.touch_peer(payload.requester_id.as_str(), peer_addr);
+        self.touch_peer_discovery(payload.requester_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.requester_id.clone(),
@@ -205,7 +210,7 @@ impl SessionManager {
     }
 
     pub fn on_heartbeat_received(&self, payload: protocol::HeartbeatPayload, peer_addr: std::net::SocketAddr) {
-        self.touch_peer(&payload.device_id, peer_addr);
+        self.touch_peer_connected(&payload.device_id, peer_addr);
     }
 
     pub fn on_input_received(&self, payload: protocol::InputPayload) {
@@ -220,7 +225,7 @@ impl SessionManager {
         let bytes = build_clipboard_text(&self.local_id, text);
         let peers = self.list_peers();
         for p in peers {
-            if p.state != SessionState::Approved || !p.online {
+            if p.state != SessionState::Approved || !p.connected_online {
                 continue;
             }
             quic::send_clipboard(
@@ -438,7 +443,9 @@ impl SessionManager {
                     caps,
                     state,
                     last_seen_ms: now_ms(),
-                    online: true,
+                    connected_online: false,
+                    discovery_online: false,
+                    last_discovery_ms: 0,
                     last_error: None,
                     pending_since_ms: None,
                     retry_count: 0,
@@ -487,19 +494,25 @@ impl SessionManager {
         }
     }
 
-    fn touch_peer(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
+    fn touch_peer_discovery(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.last_discovery_ms = now_ms();
+                peer.discovery_online = true;
+                peer.peer_addr = peer_addr;
+            }
+        }
+        if let Ok(mut idx) = self.addr_index.write() {
+            idx.insert(peer_addr, peer_id.to_string());
+        }
+    }
+
+    fn touch_peer_connected(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
                 peer.last_seen_ms = now_ms();
+                peer.connected_online = true;
                 peer.peer_addr = peer_addr;
-                if !peer.online {
-                    peer.online = true;
-                    crate::logln!(
-                        "[session] online -> peer={} name={}",
-                        peer.peer_id,
-                        peer.peer_name
-                    );
-                }
             }
         }
         if let Ok(mut idx) = self.addr_index.write() {
@@ -511,14 +524,7 @@ impl SessionManager {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
                 peer.last_seen_ms = now_ms();
-                if !peer.online {
-                    peer.online = true;
-                    crate::logln!(
-                        "[session] online -> peer={} name={}",
-                        peer.peer_id,
-                        peer.peer_name
-                    );
-                }
+                peer.connected_online = true;
             }
         }
     }
@@ -617,8 +623,8 @@ impl SessionManager {
         if let Ok(mut peers) = self.peers.write() {
             for p in peers.values_mut() {
                 if now.saturating_sub(p.last_seen_ms) > self.heartbeat_timeout_ms {
-                    if p.online {
-                        p.online = false;
+                    if p.connected_online {
+                        p.connected_online = false;
                         p.state = if p.user_initiated {
                             SessionState::Pending
                         } else {
@@ -636,6 +642,11 @@ impl SessionManager {
                             p.peer_name
                         );
                     }
+                }
+                if p.discovery_online
+                    && now.saturating_sub(p.last_discovery_ms) > self.discovery_timeout_ms
+                {
+                    p.discovery_online = false;
                 }
                 if role == SessionRole::Controller
                     && p.state == SessionState::Pending
