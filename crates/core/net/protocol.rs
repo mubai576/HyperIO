@@ -63,6 +63,13 @@ pub struct AuthResponsePayload {
     pub reason: Option<String>,
     #[serde(default)]
     pub responder_id: Option<String>,
+    #[serde(default)]
+    pub reason_code: Option<u8>,
+}
+
+pub mod auth_reason {
+    pub const REJECTED: u8 = 1;
+    pub const UNKNOWN: u8 = 255;
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -206,6 +206,7 @@ impl SessionManager {
             payload.accept,
             payload.allowed_caps,
             payload.reason,
+            payload.reason_code,
         );
     }
 
@@ -254,6 +255,7 @@ impl SessionManager {
         accept: bool,
         allowed_caps: u32,
         reason: Option<String>,
+        reason_code: Option<u8>,
     ) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
@@ -266,13 +268,25 @@ impl SessionManager {
                 peer.last_error = if accept {
                     None
                 } else {
-                    Some(reason.unwrap_or_else(|| "rejected".to_string()))
+                    Some(
+                        reason
+                            .or_else(|| {
+                                reason_code.map(|code| match code {
+                                    crate::net::protocol::auth_reason::REJECTED => {
+                                        "rejected".to_string()
+                                    }
+                                    _ => "unknown".to_string(),
+                                })
+                            })
+                            .unwrap_or_else(|| "rejected".to_string()),
+                    )
                 };
                 if accept {
                     peer.pending_since_ms = None;
                     peer.retry_count = 0;
                     peer.retry_enabled = false;
                     peer.user_initiated = false;
+                    peer.auth_responded = false;
                 }
                 crate::logln!(
                     "[session] auth_response -> peer={} accept={} caps=0x{:x}",
@@ -734,6 +748,11 @@ pub fn build_auth_response(accept: bool, allowed_caps: u32, responder_id: &str) 
             Some("rejected".to_string())
         },
         responder_id: Some(responder_id.to_string()),
+        reason_code: if accept {
+            None
+        } else {
+            Some(protocol::auth_reason::REJECTED)
+        },
     };
     let msg = Message::AuthResponse(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
