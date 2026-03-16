@@ -251,6 +251,8 @@ fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::
         Some(Message::AuthResponse(payload)) => {
             if let Some(peer_id) = sessions.peer_id_by_addr(src) {
                 sessions.on_auth_response_received(payload, &peer_id);
+            } else if let Some(peer_id) = payload.responder_id.clone() {
+                sessions.on_auth_response_received(payload, &peer_id);
             } else {
                 crate::logln!("[quic] warn: auth_response from unknown addr {}", src);
             }

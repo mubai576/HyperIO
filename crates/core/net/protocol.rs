@@ -61,6 +61,8 @@ pub struct AuthResponsePayload {
     pub accept: bool,
     pub allowed_caps: u32,
     pub reason: Option<String>,
+    #[serde(default)]
+    pub responder_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

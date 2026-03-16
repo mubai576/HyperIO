@@ -227,6 +227,7 @@ fn simulate_rx(kind: &str, sessions: &std::sync::Arc<net::session::SessionManage
                 accept: true,
                 allowed_caps: net::CAP_INPUT | net::CAP_CLIPBOARD,
                 reason: None,
+                responder_id: Some(peer_id.to_string()),
             };
             sessions.on_auth_response_received(payload, peer_id);
         }
