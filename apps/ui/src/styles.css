@@ -94,6 +94,27 @@ body {
   font-size: 18px;
 }
 
+.role-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.role-toggle button {
+  background: #0b1118;
+  color: var(--text);
+  border: 1px solid var(--stroke);
+  box-shadow: none;
+}
+
+.role-toggle button.is-active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #0b0e12;
+  border: none;
+  box-shadow: 0 10px 20px rgba(249, 115, 22, 0.3);
+}
+
 .code-input {
   display: flex;
   gap: 12px;
@@ -225,6 +246,19 @@ button:hover {
   color: var(--text);
   border: 1px solid var(--stroke);
   box-shadow: none;
+}
+
+.btn-danger {
+  flex: 1;
+  background: transparent;
+  color: var(--bad);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  box-shadow: none;
+}
+
+.btn-danger:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px rgba(239, 68, 68, 0.25);
 }
 
 button:disabled {

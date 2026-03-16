@@ -44,6 +44,27 @@ fn deny_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
     state.deny_peer(&peer_id);
 }
 
+#[tauri::command]
+fn remove_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
+    state.remove_peer(&peer_id);
+}
+
+#[tauri::command]
+fn connect_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
+    state.request_connection(&peer_id);
+}
+
+#[tauri::command]
+fn set_role(state: tauri::State<Arc<hyperio::AppState>>, role: String) -> Result<(), String> {
+    let role = match role.to_lowercase().as_str() {
+        "controller" => hyperio::net::session::SessionRole::Controller,
+        "controlled" => hyperio::net::session::SessionRole::Controlled,
+        _ => return Err("invalid role".to_string()),
+    };
+    state.set_role(role);
+    Ok(())
+}
+
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     tauri::Builder::default()
@@ -52,7 +73,10 @@ fn main() {
             set_pair_code,
             list_peers,
             allow_peer,
-            deny_peer
+            deny_peer,
+            remove_peer,
+            connect_peer,
+            set_role
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

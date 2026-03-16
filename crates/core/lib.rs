@@ -41,6 +41,18 @@ impl AppState {
         self.sessions.deny_peer(peer_id);
     }
 
+    pub fn remove_peer(&self, peer_id: &str) {
+        self.sessions.remove_peer(peer_id);
+    }
+
+    pub fn request_connection(&self, peer_id: &str) {
+        self.sessions.request_connection(peer_id);
+    }
+
+    pub fn set_role(&self, role: net::session::SessionRole) {
+        self.sessions.set_role(role);
+    }
+
     pub fn peers(&self) -> Vec<PeerInfo> {
         self.sessions
             .list_peers()

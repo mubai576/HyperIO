@@ -12,6 +12,12 @@ pub struct TrustRecord {
     pub trust_level: u8,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionRole {
+    Controller,
+    Controlled,
+}
+
 #[derive(Clone, Debug)]
 pub struct HandshakeIntent {
     pub peer_id: String,
@@ -33,6 +39,7 @@ pub struct SessionPeer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionState {
+    Discovered,
     Pending,
     Approved,
     Connected,
@@ -49,6 +56,7 @@ pub struct SessionManager {
     heartbeat_interval_ms: u64,
     heartbeat_timeout_ms: u64,
     clipboard_state: crate::clipboard::ClipboardState,
+    role: Arc<RwLock<SessionRole>>,
 }
 
 impl SessionManager {
@@ -68,7 +76,19 @@ impl SessionManager {
             heartbeat_interval_ms: 2_000,
             heartbeat_timeout_ms: 6_000,
             clipboard_state: crate::clipboard::ClipboardState::new(),
+            role: Arc::new(RwLock::new(SessionRole::Controlled)),
         }
+    }
+
+    pub fn set_role(&self, role: SessionRole) {
+        if let Ok(mut r) = self.role.write() {
+            *r = role;
+        }
+        crate::logln!("[session] role set -> {:?}", role);
+    }
+
+    pub fn role(&self) -> SessionRole {
+        self.role.read().map(|v| *v).unwrap_or(SessionRole::Controlled)
     }
 
     pub fn on_discovered(
@@ -79,19 +99,7 @@ impl SessionManager {
         peer_caps: u32,
     ) -> bool {
         if self.is_known(&peer_id) {
-            let was_offline = self.is_offline(&peer_id);
             self.touch_peer(peer_id.as_str(), peer_addr);
-            if was_offline {
-                let intent = HandshakeIntent {
-                    peer_id,
-                    peer_name,
-                    peer_addr,
-                    requested_caps: self.local_caps,
-                };
-                self.insert_peer(intent.clone(), peer_caps, SessionState::Pending);
-                self.initiate_handshake(intent);
-                return true;
-            }
             return false;
         }
         let intent = HandshakeIntent {
@@ -100,8 +108,7 @@ impl SessionManager {
             peer_addr,
             requested_caps: self.local_caps,
         };
-        self.insert_peer(intent.clone(), peer_caps, SessionState::Pending);
-        self.initiate_handshake(intent);
+        self.insert_peer(intent.clone(), peer_caps, SessionState::Discovered);
         true
     }
 
@@ -128,18 +135,10 @@ impl SessionManager {
             self.send_auth_response(&payload.device_id, true);
             return;
         }
-        let bytes = build_auth_request(
-            &payload.device_id,
-            &payload.device_name,
-            self.local_caps,
-        );
-        quic::send_auth_request(
-            &quic::QuicPeer {
-                peer_id: payload.device_id,
-                peer_name: payload.device_name,
-                addr: peer_addr,
-            },
-            &bytes,
+        crate::logln!(
+            "[session] pending approval <- peer={} name={}",
+            payload.device_id,
+            payload.device_name
         );
     }
 
@@ -161,6 +160,14 @@ impl SessionManager {
         );
         if self.is_trusted(&payload.requester_id) {
             self.send_auth_response(&payload.requester_id, true);
+            return;
+        }
+        if self.role() == SessionRole::Controller {
+            crate::logln!(
+                "[session] auth_request ignored (controller) <- peer={} name={}",
+                payload.requester_id,
+                payload.requester_name
+            );
             return;
         }
         crate::logln!(
@@ -245,6 +252,39 @@ impl SessionManager {
         self.send_auth_response(peer_id, false);
     }
 
+    pub fn remove_peer(&self, peer_id: &str) {
+        if let Ok(mut peers) = self.peers.write() {
+            peers.remove(peer_id);
+        }
+        if let Ok(mut trusted) = self.trusted.write() {
+            if trusted.remove(peer_id).is_some() {
+                let list: Vec<TrustRecord> = trusted.values().cloned().collect();
+                self.storage.save_trust(&list);
+            }
+        }
+        crate::logln!("[session] remove_peer -> {}", peer_id);
+    }
+
+    pub fn request_connection(&self, peer_id: &str) {
+        if self.role() != SessionRole::Controller {
+            crate::logln!("[session] request_connection ignored (not controller)");
+            return;
+        }
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        let intent = HandshakeIntent {
+            peer_id: peer.peer_id.clone(),
+            peer_name: peer.peer_name.clone(),
+            peer_addr: peer.peer_addr,
+            requested_caps: self.local_caps,
+        };
+        self.initiate_handshake(intent);
+        self.send_auth_request(peer_id);
+        self.update_state(peer_id, SessionState::Pending);
+    }
+
     fn send_auth_response(&self, peer_id: &str, accept: bool) {
         let peer = match self.get_peer(peer_id) {
             Some(p) => p,
@@ -279,6 +319,28 @@ impl SessionManager {
                 addr: intent.peer_addr,
             },
             &bytes,
+        );
+    }
+
+    fn send_auth_request(&self, peer_id: &str) {
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        let bytes = build_auth_request(&self.local_id, &self.local_name, self.local_caps);
+        quic::send_auth_request(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+        crate::logln!(
+            "[session] auth_request -> peer={} name={} caps=0x{:x}",
+            peer.peer_id,
+            peer.peer_name,
+            self.local_caps
         );
     }
 
@@ -456,11 +518,11 @@ pub fn build_handshake(device_id: &str, device_name: &str, caps: u32) -> Vec<u8>
     protocol::encode_envelope(codec, &env)
 }
 
-pub fn build_auth_request(peer_id: &str, peer_name: &str, caps: u32) -> Vec<u8> {
+pub fn build_auth_request(requester_id: &str, requester_name: &str, caps: u32) -> Vec<u8> {
     let codec = protocol::codec_from_env();
     let payload = protocol::AuthRequestPayload {
-        requester_id: peer_id.to_string(),
-        requester_name: peer_name.to_string(),
+        requester_id: requester_id.to_string(),
+        requester_name: requester_name.to_string(),
         requested_caps: caps,
         request_time: now_ms(),
     };

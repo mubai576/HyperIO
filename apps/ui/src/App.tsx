@@ -10,7 +10,10 @@ type PeerInfo = {
   online: boolean;
 };
 
+type AppRole = "controller" | "controlled";
+
 export default function App() {
+  const [role, setRole] = useState<AppRole>("controlled");
   const [code, setCode] = useState("");
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [lastSync, setLastSync] = useState<string>("-");
@@ -22,6 +25,11 @@ export default function App() {
 
   const hasPending = useMemo(
     () => peers.some((p) => p.state === "Pending" && p.online),
+    [peers]
+  );
+
+  const discoveredPeers = useMemo(
+    () => peers.filter((p) => p.state === "Discovered" && p.online),
     [peers]
   );
 
@@ -40,10 +48,20 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    invoke("set_role", { role }).catch(() => {
+      // ignore
+    });
+  }, [role]);
+
   const submitCode = async () => {
     const trimmed = code.trim();
     if (!trimmed) return;
     await invoke("set_pair_code", { code: trimmed });
+  };
+
+  const connectPeer = async (peerId: string) => {
+    await invoke("connect_peer", { peerId });
   };
 
   const allowPeer = async (peerId: string) => {
@@ -52,6 +70,10 @@ export default function App() {
 
   const denyPeer = async (peerId: string) => {
     await invoke("deny_peer", { peerId });
+  };
+
+  const removePeer = async (peerId: string) => {
+    await invoke("remove_peer", { peerId });
   };
 
   return (
@@ -66,6 +88,24 @@ export default function App() {
 
       <main className="layout">
         <section className="panel">
+          <h2>端角色</h2>
+          <div className="role-toggle">
+            <button
+              className={role === "controller" ? "is-active" : ""}
+              onClick={() => setRole("controller")}
+            >
+              控制端
+            </button>
+            <button
+              className={role === "controlled" ? "is-active" : ""}
+              onClick={() => setRole("controlled")}
+            >
+              被控端
+            </button>
+          </div>
+          <p className="small">
+            控制端发起连接并请求授权，被控端接受/拒绝控制。
+          </p>
           <h2>配对码</h2>
           <div className="code-input">
             <input
@@ -81,9 +121,15 @@ export default function App() {
             配对码用于局域网发现过滤。只会广播哈希，不会广播明文。
           </p>
           <div className={`status ${hasPending ? "warn" : ""}`}>
-            {hasPending
-              ? "有设备等待授权，请在右侧列表处理。"
-              : "暂无待授权设备。"}
+            {role === "controller" ? (
+              discoveredPeers.length > 0
+                ? `发现 ${discoveredPeers.length} 台设备，可发起连接。`
+                : "暂无可连接设备。"
+            ) : hasPending ? (
+              "有设备等待授权，请在右侧列表处理。"
+            ) : (
+              "暂无待授权设备。"
+            )}
           </div>
         </section>
 
@@ -106,7 +152,31 @@ export default function App() {
                   <div className="meta">ADDR: {p.addr}</div>
                   <div className="meta">STATE: {p.state}</div>
                   <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
-                  {p.state === "Pending" && (
+                  {role === "controller" && p.state === "Discovered" && (
+                    <div className="actions">
+                      <button
+                        className="btn-approve"
+                        onClick={() => connectPeer(p.id)}
+                        disabled={!p.online}
+                      >
+                        连接
+                      </button>
+                      <button className="btn-ghost" disabled>
+                        未发起
+                      </button>
+                    </div>
+                  )}
+                  {role === "controller" && p.state === "Pending" && (
+                    <div className="actions">
+                      <button className="btn-approve" disabled>
+                        已发起
+                      </button>
+                      <button className="btn-ghost" disabled>
+                        等待授权
+                      </button>
+                    </div>
+                  )}
+                  {role === "controlled" && p.state === "Pending" && (
                     <div className="actions">
                       <button
                         className="btn-approve"
@@ -124,6 +194,14 @@ export default function App() {
                       </button>
                     </div>
                   )}
+                  <div className="actions">
+                    <button
+                      className="btn-danger"
+                      onClick={() => removePeer(p.id)}
+                    >
+                      移除设备
+                    </button>
+                  </div>
                 </div>
               ))
             )}
