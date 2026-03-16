@@ -414,14 +414,6 @@ impl SessionManager {
         self.peers.read().ok().map_or(false, |m| m.contains_key(peer_id))
     }
 
-    fn is_offline(&self, peer_id: &str) -> bool {
-        self.peers
-            .read()
-            .ok()
-            .and_then(|m| m.get(peer_id).cloned())
-            .map(|p| !p.online)
-            .unwrap_or(false)
-    }
 
     pub fn peer_id_by_addr(&self, addr: std::net::SocketAddr) -> Option<String> {
         let peers = self.peers.read().ok()?;
