@@ -58,6 +58,7 @@ pub struct SessionManager {
     local_name: String,
     local_caps: u32,
     peers: Arc<RwLock<HashMap<String, SessionPeer>>>,
+    addr_index: Arc<RwLock<HashMap<std::net::SocketAddr, String>>>,
     trusted: Arc<RwLock<HashMap<String, TrustRecord>>>,
     storage: Storage,
     heartbeat_interval_ms: u64,
@@ -78,6 +79,7 @@ impl SessionManager {
             local_name,
             local_caps,
             peers: Arc::new(RwLock::new(HashMap::new())),
+            addr_index: Arc::new(RwLock::new(HashMap::new())),
             trusted: Arc::new(RwLock::new(trusted_map)),
             storage,
             heartbeat_interval_ms: 2_000,
@@ -313,6 +315,9 @@ impl SessionManager {
         if let Ok(mut peers) = self.peers.write() {
             peers.remove(peer_id);
         }
+        if let Ok(mut idx) = self.addr_index.write() {
+            idx.retain(|_, v| v != peer_id);
+        }
         if let Ok(mut trusted) = self.trusted.write() {
             if trusted.remove(peer_id).is_some() {
                 let list: Vec<TrustRecord> = trusted.values().cloned().collect();
@@ -426,6 +431,9 @@ impl SessionManager {
                 },
             );
         }
+        if let Ok(mut idx) = self.addr_index.write() {
+            idx.insert(intent.peer_addr, intent.peer_id);
+        }
     }
 
     fn update_state(&self, peer_id: &str, state: SessionState) {
@@ -477,6 +485,9 @@ impl SessionManager {
                 }
             }
         }
+        if let Ok(mut idx) = self.addr_index.write() {
+            idx.insert(peer_addr, peer_id.to_string());
+        }
     }
 
     fn touch_peer_by_id(&self, peer_id: &str) {
@@ -505,6 +516,11 @@ impl SessionManager {
 
 
     pub fn peer_id_by_addr(&self, addr: std::net::SocketAddr) -> Option<String> {
+        if let Ok(idx) = self.addr_index.read() {
+            if let Some(id) = idx.get(&addr) {
+                return Some(id.clone());
+            }
+        }
         let peers = self.peers.read().ok()?;
         peers
             .values()
