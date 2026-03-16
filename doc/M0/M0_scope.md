@@ -1,4 +1,4 @@
-# HyperIO 需求边界与非目标（M0）
+﻿# HyperIO 需求边界与非目标（M0）
 
 ## 产品边界（In-scope）
 - 局域网内 P2P 设备互联与协作（首批仅 Windows）。

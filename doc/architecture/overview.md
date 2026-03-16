@@ -1,9 +1,9 @@
 ﻿# HyperIO 架构梳理（v0.1.0）
 
-更新时间：2026-03-11
+更新时间：2026-03-16
 
 ## 架构总览
-- Core 后端（Rust）：发现、握手、授权、心跳、信任持久化
+- Core 后端（Rust）：发现、握手、授权、心跳、信任持久化、剪贴板文本同步
 - Tauri 后端（Rust）：UI 入口与命令桥接
 - 前端（Vite + React）：连接页面 UI
 - 数据持久化：`data/` 保存 `device_id` 与 `trust.json`
@@ -55,13 +55,13 @@ flowchart LR
 - `data/`：运行时数据
 
 ### Core（Rust）
-- `crates/core/src/lib.rs`：`start_backend()`、`AppState`
-- `crates/core/src/net/discovery/mod.rs`：UDP 发现
-- `crates/core/src/net/session/mod.rs`：会话状态机 + 授权 + 心跳
-- `crates/core/src/net/quic/mod.rs`：UDP/QUIC stub 通道
-- `crates/core/src/net/protocol.rs`：消息结构与编解码
-- `crates/core/src/storage/mod.rs`：信任列表与设备 ID 持久化
-- `crates/core/src/core/*`：配置/日志/加密/ID
+- `crates/core/lib.rs`：`start_backend()`、`AppState`
+- `crates/core/net/discovery/mod.rs`：UDP 发现
+- `crates/core/net/session/mod.rs`：会话状态机 + 授权 + 心跳 + 剪贴板同步
+- `crates/core/net/quic/mod.rs`：UDP stub 通道（QUIC/TLS 待接入）
+- `crates/core/net/protocol.rs`：消息结构与编解码
+- `crates/core/storage/mod.rs`：信任列表与设备 ID 持久化
+- `crates/core/core/*`：配置/日志/加密/ID
 
 ### Desktop（Tauri 后端）
 - `apps/desktop/src/main.rs`：命令桥接
@@ -77,6 +77,7 @@ flowchart LR
 - 发现/握手/授权/信任持久化
 - 心跳与超时降级
 - UI 配对码输入与设备列表展示
+- 剪贴板文本同步（文本）
 
 ## 已知限制
 - QUIC/TLS 仍为 stub（当前使用 UDP 通道）
