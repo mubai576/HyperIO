@@ -430,19 +430,17 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {role === "controlled" && p.state === "Pending" && (
+                  {role === "controlled" && p.state === "Pending" && p.online && (
                     <div className="actions">
                       <button
                         className="btn-approve"
                         onClick={() => allowPeer(p.id)}
-                        disabled={!p.online}
                       >
                         允许
                       </button>
                       <button
                         className="btn-ghost"
                         onClick={() => denyPeer(p.id)}
-                        disabled={!p.online}
                       >
                         拒绝
                       </button>

@@ -10,6 +10,8 @@ pub struct TrustRecord {
     pub peer_name: String,
     pub allowed_caps: u32,
     pub trust_level: u8,
+    #[serde(default)]
+    pub cert_fingerprint: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -448,17 +450,29 @@ impl SessionManager {
             Some(p) => p,
             None => return,
         };
+        let fingerprint = crate::net::quic::fingerprint_by_addr(peer.peer_addr);
         let record = TrustRecord {
             peer_id: peer.peer_id.clone(),
             peer_name: peer.peer_name.clone(),
             allowed_caps: peer.caps,
             trust_level: 1,
+            cert_fingerprint: fingerprint,
         };
         if let Ok(mut map) = self.trusted.write() {
             map.insert(record.peer_id.clone(), record);
             let list: Vec<TrustRecord> = map.values().cloned().collect();
             self.storage.save_trust(&list);
         }
+    }
+
+    pub fn is_fingerprint_allowed(&self, peer_id: &str, fingerprint: &str) -> bool {
+        self.trusted
+            .read()
+            .ok()
+            .and_then(|m| m.get(peer_id).cloned())
+            .and_then(|t| t.cert_fingerprint)
+            .map(|fp| fp == fingerprint)
+            .unwrap_or(true)
     }
 
     pub fn start_heartbeat_loop(self: Arc<Self>) {
