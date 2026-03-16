@@ -33,6 +33,14 @@ impl AppState {
         }
     }
 
+    pub fn allow_peer(&self, peer_id: &str) {
+        self.sessions.allow_peer(peer_id);
+    }
+
+    pub fn deny_peer(&self, peer_id: &str) {
+        self.sessions.deny_peer(peer_id);
+    }
+
     pub fn peers(&self) -> Vec<PeerInfo> {
         self.sessions
             .list_peers()

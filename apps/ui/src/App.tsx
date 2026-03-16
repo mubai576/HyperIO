@@ -20,6 +20,11 @@ export default function App() {
     [peers]
   );
 
+  const hasPending = useMemo(
+    () => peers.some((p) => p.state === "Pending" && p.online),
+    [peers]
+  );
+
   useEffect(() => {
     const tick = async () => {
       try {
@@ -39,6 +44,14 @@ export default function App() {
     const trimmed = code.trim();
     if (!trimmed) return;
     await invoke("set_pair_code", { code: trimmed });
+  };
+
+  const allowPeer = async (peerId: string) => {
+    await invoke("allow_peer", { peerId });
+  };
+
+  const denyPeer = async (peerId: string) => {
+    await invoke("deny_peer", { peerId });
   };
 
   return (
@@ -67,6 +80,11 @@ export default function App() {
           <p className="small">
             配对码用于局域网发现过滤。只会广播哈希，不会广播明文。
           </p>
+          <div className={`status ${hasPending ? "warn" : ""}`}>
+            {hasPending
+              ? "有设备等待授权，请在右侧列表处理。"
+              : "暂无待授权设备。"}
+          </div>
         </section>
 
         <section className="panel">
@@ -88,6 +106,24 @@ export default function App() {
                   <div className="meta">ADDR: {p.addr}</div>
                   <div className="meta">STATE: {p.state}</div>
                   <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
+                  {p.state === "Pending" && (
+                    <div className="actions">
+                      <button
+                        className="btn-approve"
+                        onClick={() => allowPeer(p.id)}
+                        disabled={!p.online}
+                      >
+                        允许
+                      </button>
+                      <button
+                        className="btn-ghost"
+                        onClick={() => denyPeer(p.id)}
+                        disabled={!p.online}
+                      >
+                        拒绝
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))
             )}

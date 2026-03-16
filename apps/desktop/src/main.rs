@@ -34,11 +34,26 @@ fn list_peers(state: tauri::State<Arc<hyperio::AppState>>) -> Vec<PeerInfo> {
         .collect()
 }
 
+#[tauri::command]
+fn allow_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
+    state.allow_peer(&peer_id);
+}
+
+#[tauri::command]
+fn deny_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
+    state.deny_peer(&peer_id);
+}
+
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     tauri::Builder::default()
         .manage(app_state)
-        .invoke_handler(tauri::generate_handler![set_pair_code, list_peers])
+        .invoke_handler(tauri::generate_handler![
+            set_pair_code,
+            list_peers,
+            allow_peer,
+            deny_peer
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
