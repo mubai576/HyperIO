@@ -350,7 +350,7 @@ impl SessionManager {
             Some(p) => p,
             None => return,
         };
-        let bytes = build_auth_response(accept, peer.caps);
+        let bytes = build_auth_response(accept, peer.caps, &self.local_id);
         quic::send_auth_response(
             &quic::QuicPeer {
                 peer_id: peer.peer_id.clone(),
@@ -579,6 +579,7 @@ impl SessionManager {
 
     fn check_timeouts(&self) {
         let now = now_ms();
+        let role = self.role();
         let mut retry_targets: Vec<String> = Vec::new();
         if let Ok(mut peers) = self.peers.write() {
             for p in peers.values_mut() {
@@ -602,7 +603,7 @@ impl SessionManager {
                         );
                     }
                 }
-                if self.role() == SessionRole::Controller
+                if role == SessionRole::Controller
                     && p.state == SessionState::Pending
                     && p.retry_count < 5
                     && p.retry_enabled
@@ -616,7 +617,7 @@ impl SessionManager {
                         }
                     }
                 }
-                if self.role() == SessionRole::Controller
+                if role == SessionRole::Controller
                     && p.state == SessionState::Pending
                     && p.retry_count >= 5
                     && p.retry_enabled
@@ -677,17 +678,18 @@ pub fn build_auth_request(requester_id: &str, requester_name: &str, caps: u32) -
     protocol::encode_envelope(codec, &env)
 }
 
-pub fn build_auth_response(accept: bool, allowed_caps: u32) -> Vec<u8> {
+pub fn build_auth_response(accept: bool, allowed_caps: u32, responder_id: &str) -> Vec<u8> {
     let codec = protocol::codec_from_env();
-        let payload = protocol::AuthResponsePayload {
-            accept,
-            allowed_caps,
-            reason: if accept {
-                None
-            } else {
-                Some("rejected".to_string())
-            },
-        };
+    let payload = protocol::AuthResponsePayload {
+        accept,
+        allowed_caps,
+        reason: if accept {
+            None
+        } else {
+            Some("rejected".to_string())
+        },
+        responder_id: Some(responder_id.to_string()),
+    };
     let msg = Message::AuthResponse(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
