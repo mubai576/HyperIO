@@ -69,6 +69,7 @@ pub struct AuthResponsePayload {
 
 pub mod auth_reason {
     pub const REJECTED: u8 = 1;
+    pub const NO_COMMON_CAPS: u8 = 2;
     pub const UNKNOWN: u8 = 255;
 }
 

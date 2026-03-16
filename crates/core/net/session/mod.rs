@@ -148,6 +148,15 @@ impl SessionManager {
             SessionState::Pending,
         );
         self.mark_user_initiated(&payload.device_id, false);
+        if allowed_caps == 0 {
+            self.send_auth_response_with_reason(
+                &payload.device_id,
+                false,
+                "no_common_caps",
+                protocol::auth_reason::NO_COMMON_CAPS,
+            );
+            return;
+        }
         if self.is_trusted(&payload.device_id) {
             self.send_auth_response(&payload.device_id, true);
             return;
@@ -177,6 +186,15 @@ impl SessionManager {
             SessionState::Pending,
         );
         self.mark_user_initiated(&payload.requester_id, false);
+        if allowed_caps == 0 {
+            self.send_auth_response_with_reason(
+                &payload.requester_id,
+                false,
+                "no_common_caps",
+                protocol::auth_reason::NO_COMMON_CAPS,
+            );
+            return;
+        }
         if self.is_trusted(&payload.requester_id) {
             self.send_auth_response(&payload.requester_id, true);
             return;
@@ -374,11 +392,26 @@ impl SessionManager {
     }
 
     fn send_auth_response(&self, peer_id: &str, accept: bool) {
-        let peer = match self.get_peer(peer_id) {
+        let (reason_text, reason_code) = if accept {
+            ("", 0u8)
+        } else {
+            ("rejected", protocol::auth_reason::REJECTED)
+        };
+        self.send_auth_response_with_reason(peer_id, accept, reason_text, reason_code);
+    }
+
+    fn send_auth_response_with_reason(
+        &self,
+        peer_id: &str,
+        accept: bool,
+        reason_text: &str,
+        reason_code: u8,
+    ) {
+        let peer = match self.take_peer_for_auth_response(peer_id) {
             Some(p) => p,
             None => return,
         };
-        let bytes = build_auth_response(accept, peer.caps, &self.local_id);
+        let bytes = build_auth_response(accept, peer.caps, &self.local_id, reason_text, reason_code);
         quic::send_auth_response(
             &quic::QuicPeer {
                 peer_id: peer.peer_id.clone(),
@@ -739,21 +772,31 @@ pub fn build_auth_request(requester_id: &str, requester_name: &str, caps: u32) -
     protocol::encode_envelope(codec, &env)
 }
 
-pub fn build_auth_response(accept: bool, allowed_caps: u32, responder_id: &str) -> Vec<u8> {
+pub fn build_auth_response(
+    accept: bool,
+    allowed_caps: u32,
+    responder_id: &str,
+    reason_text: &str,
+    reason_code: u8,
+) -> Vec<u8> {
     let codec = protocol::codec_from_env();
     let payload = protocol::AuthResponsePayload {
         accept,
         allowed_caps,
         reason: if accept {
             None
-        } else {
+        } else if reason_text.is_empty() {
             Some("rejected".to_string())
+        } else {
+            Some(reason_text.to_string())
         },
         responder_id: Some(responder_id.to_string()),
         reason_code: if accept {
             None
-        } else {
+        } else if reason_code == 0 {
             Some(protocol::auth_reason::REJECTED)
+        } else {
+            Some(reason_code)
         },
     };
     let msg = Message::AuthResponse(payload);
