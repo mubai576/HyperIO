@@ -479,6 +479,8 @@ export default function App() {
                             ? "设备身份变化，需要重新授权"
                             : p.last_error === "waiting_reconnect"
                             ? "等待对端重新连接"
+                            : p.last_error === "no_common_caps"
+                            ? "能力不匹配，无法建立连接"
                             : p.last_error === "timeout"
                             ? "等待超时，请重试"
                             : p.last_error}
@@ -491,6 +493,7 @@ export default function App() {
                       <button
                         className="btn-approve"
                         onClick={() => connectPeer(p.id)}
+                        disabled={p.last_error === "no_common_caps"}
                       >
                         {p.discovery_online ? "连接" : "尝试连接"}
                       </button>

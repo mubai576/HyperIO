@@ -295,6 +295,9 @@ impl SessionManager {
                                     crate::net::protocol::auth_reason::REJECTED => {
                                         "rejected".to_string()
                                     }
+                                    crate::net::protocol::auth_reason::NO_COMMON_CAPS => {
+                                        "no_common_caps".to_string()
+                                    }
                                     _ => "unknown".to_string(),
                                 })
                             })
