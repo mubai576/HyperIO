@@ -122,6 +122,9 @@ fn send_message(peer: &QuicPeer, bytes: &[u8], label: &str) {
     let connect_handle = handle.clone();
 
     connect_handle.spawn(async move {
+        if label == "heartbeat" && !has_connection(&connections, peer.addr) {
+            return;
+        }
         let conn = match get_or_connect(
             &endpoint,
             &connections,
@@ -140,6 +143,7 @@ fn send_message(peer: &QuicPeer, bytes: &[u8], label: &str) {
         };
         if let Err(e) = send_stream(&conn, &data).await {
             crate::logln!("[quic] warn: send {label} failed: {e}");
+            drop_connection(&connections, &fingerprints, peer.addr);
         } else {
             crate::logln!(
                 "[quic] send {label} -> peer={} name={} addr={} bytes={}",
@@ -150,6 +154,17 @@ fn send_message(peer: &QuicPeer, bytes: &[u8], label: &str) {
             );
         }
     });
+}
+
+fn has_connection(
+    connections: &Arc<RwLock<HashMap<SocketAddr, Connection>>>,
+    addr: SocketAddr,
+) -> bool {
+    connections
+        .read()
+        .ok()
+        .map(|m| m.contains_key(&addr))
+        .unwrap_or(false)
 }
 
 async fn accept_loop(
@@ -309,6 +324,20 @@ fn spawn_recv_loop(
     handle.spawn(async move {
         recv_loop(conn, sessions).await;
     });
+}
+
+fn drop_connection(
+    connections: &Arc<RwLock<HashMap<SocketAddr, Connection>>>,
+    fingerprints: &Arc<RwLock<HashMap<SocketAddr, String>>>,
+    addr: SocketAddr,
+) {
+    if let Ok(mut map) = connections.write() {
+        map.remove(&addr);
+    }
+    if let Ok(mut map) = fingerprints.write() {
+        map.remove(&addr);
+    }
+    crate::logln!("[quic] drop connection -> {}", addr);
 }
 
 fn build_endpoint(

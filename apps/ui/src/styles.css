@@ -189,6 +189,26 @@ button:hover {
   background: rgba(245, 158, 11, 0.08);
 }
 
+.alert {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  display: grid;
+  gap: 8px;
+}
+
+.alert-title {
+  font-weight: 700;
+  color: var(--bad);
+}
+
+.alert-actions {
+  display: grid;
+  gap: 8px;
+}
+
 .devices {
   display: grid;
   gap: 12px;
@@ -238,6 +258,12 @@ button:hover {
   color: var(--bad);
   border-color: rgba(239, 68, 68, 0.4);
   background: rgba(239, 68, 68, 0.1);
+}
+
+.badge.waiting {
+  color: var(--warn);
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
 }
 
 .filters {

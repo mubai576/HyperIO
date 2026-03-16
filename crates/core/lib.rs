@@ -17,6 +17,10 @@ pub struct PeerInfo {
     pub caps: u32,
     pub online: bool,
     pub last_error: Option<String>,
+    pub pending_since_ms: Option<u64>,
+    pub retry_count: u8,
+    pub retry_enabled: bool,
+    pub user_initiated: bool,
 }
 
 #[derive(Clone)]
@@ -54,6 +58,10 @@ impl AppState {
         self.sessions.set_role(role);
     }
 
+    pub fn clear_trust(&self, peer_id: &str) {
+        self.sessions.clear_trust(peer_id);
+    }
+
     pub fn peers(&self) -> Vec<PeerInfo> {
         self.sessions
             .list_peers()
@@ -66,6 +74,10 @@ impl AppState {
                 caps: p.caps,
                 online: p.online,
                 last_error: p.last_error.clone(),
+                pending_since_ms: p.pending_since_ms,
+                retry_count: p.retry_count,
+                retry_enabled: p.retry_enabled,
+                user_initiated: p.user_initiated,
             })
             .collect()
     }

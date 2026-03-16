@@ -9,6 +9,10 @@ type PeerInfo = {
   caps: number;
   online: boolean;
   last_error?: string | null;
+  pending_since_ms?: number | null;
+  retry_count?: number | null;
+  retry_enabled?: boolean | null;
+  user_initiated?: boolean | null;
 };
 
 type AppRole = "controller" | "controlled";
@@ -78,6 +82,11 @@ export default function App() {
         return peers;
     }
   }, [filter, peers]);
+
+  const mismatchPeers = useMemo(
+    () => peers.filter((p) => p.last_error === "fingerprint mismatch"),
+    [peers]
+  );
 
   useEffect(() => {
     try {
@@ -200,6 +209,14 @@ export default function App() {
     }
   };
 
+  const clearTrust = async (peerId: string) => {
+    await invoke("clear_trust", { peerId });
+    const peer = peers.find((p) => p.id === peerId);
+    if (role === "controller" && peer && peer.online) {
+      await connectPeer(peerId);
+    }
+  };
+
   const recordRecent = (peerId: string) => {
     const peer = peers.find((p) => p.id === peerId);
     if (!peer) return;
@@ -254,6 +271,15 @@ export default function App() {
     } catch {
       // ignore
     }
+  };
+
+  const pendingLabel = (peer: PeerInfo) => {
+    if (!peer.retry_enabled) {
+      return "等待授权";
+    }
+    const retry = peer.retry_count ?? 0;
+    const attempt = Math.min(retry + 1, 5);
+    return `等待授权 ${attempt}/5`;
   };
 
   return (
@@ -317,6 +343,30 @@ export default function App() {
               "暂无待授权设备。"
             )}
           </div>
+          {mismatchPeers.length > 0 && (
+            <div className="alert">
+              <div className="alert-title">设备身份变化</div>
+              <div className="small">
+                以下设备的证书指纹已变化，需要在当前设备重新授权。
+              </div>
+              {role === "controller" && (
+                <div className="small">
+                  控制端无法替代被控端清信任，请在被控端点击下面按钮。
+                </div>
+              )}
+              <div className="alert-actions">
+                {mismatchPeers.map((p) => (
+                  <button
+                    key={p.id}
+                    className="btn-approve"
+                    onClick={() => clearTrust(p.id)}
+                  >
+                    重新授权 · {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="recent">
             <div className="recent-header">
               <span>最近设备</span>
@@ -333,8 +383,7 @@ export default function App() {
                   const canConnect =
                     role === "controller" &&
                     current &&
-                    current.state === "Discovered" &&
-                    current.online;
+                    current.state === "Discovered";
                   return (
                     <div className="recent-item" key={r.id}>
                       <div>
@@ -346,7 +395,7 @@ export default function App() {
                         disabled={!canConnect}
                         onClick={() => connectPeer(r.id)}
                       >
-                        连接
+                        {current?.online ? "连接" : "尝试连接"}
                       </button>
                     </div>
                   );
@@ -388,8 +437,20 @@ export default function App() {
                   <div className="device-header">
                     <div className="device-name">{p.name}</div>
                     <div className="device-header-actions">
-                      <div className={`badge ${p.online ? "online" : "offline"}`}>
-                        {p.online ? "online" : "offline"}
+                      <div
+                        className={`badge ${
+                          p.last_error === "waiting_reconnect"
+                            ? "waiting"
+                            : p.online
+                            ? "online"
+                            : "offline"
+                        }`}
+                      >
+                        {p.last_error === "waiting_reconnect"
+                          ? "waiting"
+                          : p.online
+                          ? "online"
+                          : "offline"}
                       </div>
                       <button
                         className="btn-mini"
@@ -406,7 +467,16 @@ export default function App() {
                       <div className="meta">STATE: {p.state}</div>
                       <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
                       {p.last_error && (
-                        <div className="meta error">ERR: {p.last_error}</div>
+                        <div className="meta error">
+                          ERR:{" "}
+                          {p.last_error === "fingerprint mismatch"
+                            ? "设备身份变化，需要重新授权"
+                            : p.last_error === "waiting_reconnect"
+                            ? "等待对端重新连接"
+                            : p.last_error === "timeout"
+                            ? "等待超时，请重试"
+                            : p.last_error}
+                        </div>
                       )}
                     </>
                   )}
@@ -415,9 +485,8 @@ export default function App() {
                       <button
                         className="btn-approve"
                         onClick={() => connectPeer(p.id)}
-                        disabled={!p.online}
                       >
-                        连接
+                        {p.online ? "连接" : "尝试连接"}
                       </button>
                       <button className="btn-ghost" disabled>
                         未发起
@@ -427,7 +496,7 @@ export default function App() {
                   {role === "controller" && p.state === "Pending" && p.online && (
                     <div className="actions">
                       <button className="btn-approve" disabled>
-                        已发起
+                        {pendingLabel(p)}
                       </button>
                       <button className="btn-ghost" disabled>
                         等待授权
@@ -458,6 +527,24 @@ export default function App() {
                       移除设备
                     </button>
                   </div>
+                  {p.last_error === "fingerprint mismatch" && (
+                    <div className="actions">
+                      <button
+                        className="btn-approve"
+                        onClick={() => clearTrust(p.id)}
+                      >
+                        重新授权
+                      </button>
+                      {role === "controller" && p.online && (
+                        <button
+                          className="btn-ghost"
+                          onClick={() => connectPeer(p.id)}
+                        >
+                          重新连接
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))
             )}

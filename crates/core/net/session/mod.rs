@@ -38,6 +38,10 @@ pub struct SessionPeer {
     pub last_seen_ms: u64,
     pub online: bool,
     pub last_error: Option<String>,
+    pub pending_since_ms: Option<u64>,
+    pub retry_count: u8,
+    pub retry_enabled: bool,
+    pub user_initiated: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,6 +138,7 @@ impl SessionManager {
             payload.capabilities,
             SessionState::Pending,
         );
+        self.mark_user_initiated(&payload.device_id, false);
         if self.is_trusted(&payload.device_id) {
             self.send_auth_response(&payload.device_id, true);
             return;
@@ -161,6 +166,7 @@ impl SessionManager {
             payload.requested_caps,
             SessionState::Pending,
         );
+        self.mark_user_initiated(&payload.requester_id, false);
         if self.is_trusted(&payload.requester_id) {
             self.send_auth_response(&payload.requester_id, true);
             return;
@@ -254,6 +260,12 @@ impl SessionManager {
                 } else {
                     Some(reason.unwrap_or_else(|| "rejected".to_string()))
                 };
+                if accept {
+                    peer.pending_since_ms = None;
+                    peer.retry_count = 0;
+                    peer.retry_enabled = false;
+                    peer.user_initiated = false;
+                }
                 crate::logln!(
                     "[session] auth_response -> peer={} accept={} caps=0x{:x}",
                     peer_id, accept, allowed_caps
@@ -277,6 +289,24 @@ impl SessionManager {
                 peer.last_error = Some(message);
             }
         }
+    }
+
+    pub fn clear_trust(&self, peer_id: &str) {
+        if let Ok(mut trusted) = self.trusted.write() {
+            if trusted.remove(peer_id).is_some() {
+                let list: Vec<TrustRecord> = trusted.values().cloned().collect();
+                self.storage.save_trust(&list);
+            }
+        }
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.state = SessionState::Discovered;
+                peer.last_error = Some("waiting_reconnect".to_string());
+                peer.retry_enabled = false;
+                peer.user_initiated = false;
+            }
+        }
+        crate::logln!("[session] clear_trust -> peer={}", peer_id);
     }
 
     pub fn remove_peer(&self, peer_id: &str) {
@@ -311,6 +341,8 @@ impl SessionManager {
         self.initiate_handshake(intent);
         self.send_auth_request(peer_id);
         self.update_state(peer_id, SessionState::Pending);
+        self.mark_pending(peer_id, true);
+        self.mark_user_initiated(peer_id, true);
     }
 
     fn send_auth_response(&self, peer_id: &str, accept: bool) {
@@ -387,6 +419,10 @@ impl SessionManager {
                     last_seen_ms: now_ms(),
                     online: true,
                     last_error: None,
+                    pending_since_ms: None,
+                    retry_count: 0,
+                    retry_enabled: false,
+                    user_initiated: false,
                 },
             );
         }
@@ -396,6 +432,24 @@ impl SessionManager {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
                 peer.state = state;
+            }
+        }
+    }
+
+    fn mark_pending(&self, peer_id: &str, enable_retry: bool) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.pending_since_ms = Some(now_ms());
+                peer.retry_count = 0;
+                peer.retry_enabled = enable_retry;
+            }
+        }
+    }
+
+    fn mark_user_initiated(&self, peer_id: &str, value: bool) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.user_initiated = value;
             }
         }
     }
@@ -525,13 +579,22 @@ impl SessionManager {
 
     fn check_timeouts(&self) {
         let now = now_ms();
+        let mut retry_targets: Vec<String> = Vec::new();
         if let Ok(mut peers) = self.peers.write() {
             for p in peers.values_mut() {
                 if now.saturating_sub(p.last_seen_ms) > self.heartbeat_timeout_ms {
                     if p.online {
                         p.online = false;
-                        p.state = SessionState::Pending;
+                        p.state = if p.user_initiated {
+                            SessionState::Pending
+                        } else {
+                            SessionState::Discovered
+                        };
                         p.last_error = Some("offline".to_string());
+                        p.pending_since_ms = None;
+                        p.retry_count = 0;
+                        p.retry_enabled = false;
+                        p.user_initiated = false;
                         crate::logln!(
                             "[session] offline -> peer={} name={} state=Pending",
                             p.peer_id,
@@ -539,7 +602,48 @@ impl SessionManager {
                         );
                     }
                 }
+                if self.role() == SessionRole::Controller
+                    && p.state == SessionState::Pending
+                    && p.retry_count < 5
+                    && p.retry_enabled
+                    && p.user_initiated
+                {
+                    if let Some(since) = p.pending_since_ms {
+                        if now.saturating_sub(since) >= 3_000 {
+                            p.pending_since_ms = Some(now);
+                            p.retry_count = p.retry_count.saturating_add(1);
+                            retry_targets.push(p.peer_id.clone());
+                        }
+                    }
+                }
+                if self.role() == SessionRole::Controller
+                    && p.state == SessionState::Pending
+                    && p.retry_count >= 5
+                    && p.retry_enabled
+                    && p.user_initiated
+                {
+                    p.state = SessionState::Discovered;
+                    p.pending_since_ms = None;
+                    p.last_error = Some("timeout".to_string());
+                    p.retry_enabled = false;
+                    p.user_initiated = false;
+                }
             }
+        }
+        for peer_id in retry_targets {
+            let peer = match self.get_peer(&peer_id) {
+                Some(p) => p,
+                None => continue,
+            };
+            let intent = HandshakeIntent {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                peer_addr: peer.peer_addr,
+                requested_caps: self.local_caps,
+            };
+            self.initiate_handshake(intent);
+            self.send_auth_request(&peer_id);
+            crate::logln!("[session] retry -> peer={} count={}", peer_id, peer.retry_count);
         }
     }
 }

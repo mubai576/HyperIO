@@ -10,6 +10,10 @@ struct PeerInfo {
     caps: u32,
     online: bool,
     last_error: Option<String>,
+    pending_since_ms: Option<u64>,
+    retry_count: u8,
+    retry_enabled: bool,
+    user_initiated: bool,
 }
 
 #[tauri::command]
@@ -32,6 +36,10 @@ fn list_peers(state: tauri::State<Arc<hyperio::AppState>>) -> Vec<PeerInfo> {
             caps: p.caps,
             online: p.online,
             last_error: p.last_error,
+            pending_since_ms: p.pending_since_ms,
+            retry_count: p.retry_count,
+            retry_enabled: p.retry_enabled,
+            user_initiated: p.user_initiated,
         })
         .collect()
 }
@@ -49,6 +57,11 @@ fn deny_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
 #[tauri::command]
 fn remove_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
     state.remove_peer(&peer_id);
+}
+
+#[tauri::command]
+fn clear_trust(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
+    state.clear_trust(&peer_id);
 }
 
 #[tauri::command]
@@ -77,6 +90,7 @@ fn main() {
             allow_peer,
             deny_peer,
             remove_peer,
+            clear_trust,
             connect_peer,
             set_role
         ])
