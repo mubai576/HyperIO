@@ -42,6 +42,7 @@ pub struct SessionPeer {
     pub retry_count: u8,
     pub retry_enabled: bool,
     pub user_initiated: bool,
+    pub auth_responded: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,6 +307,7 @@ impl SessionManager {
                 peer.last_error = Some("waiting_reconnect".to_string());
                 peer.retry_enabled = false;
                 peer.user_initiated = false;
+                peer.auth_responded = false;
             }
         }
         crate::logln!("[session] clear_trust -> peer={}", peer_id);
@@ -332,7 +334,7 @@ impl SessionManager {
             crate::logln!("[session] request_connection ignored (not controller)");
             return;
         }
-        let peer = match self.get_peer(peer_id) {
+        let peer = match self.take_peer_for_auth_response(peer_id) {
             Some(p) => p,
             None => return,
         };
@@ -367,6 +369,19 @@ impl SessionManager {
         if accept {
             self.update_state(peer_id, SessionState::Approved);
         }
+    }
+
+    fn take_peer_for_auth_response(&self, peer_id: &str) -> Option<SessionPeer> {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                if peer.auth_responded {
+                    return None;
+                }
+                peer.auth_responded = true;
+                return Some(peer.clone());
+            }
+        }
+        None
     }
 
     fn initiate_handshake(&self, intent: HandshakeIntent) {
@@ -429,6 +444,7 @@ impl SessionManager {
                     retry_count: 0,
                     retry_enabled: false,
                     user_initiated: false,
+                    auth_responded: false,
                 },
             );
             if let Ok(mut idx) = self.addr_index.write() {
@@ -613,6 +629,7 @@ impl SessionManager {
                         p.retry_count = 0;
                         p.retry_enabled = false;
                         p.user_initiated = false;
+                        p.auth_responded = false;
                         crate::logln!(
                             "[session] offline -> peer={} name={} state=Pending",
                             p.peer_id,
