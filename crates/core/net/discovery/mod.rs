@@ -73,7 +73,9 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                 }
             }
             seq = seq.wrapping_add(1);
-            thread::sleep(Duration::from_secs(config.discovery_interval_secs));
+            let base_ms = config.discovery_interval_secs.saturating_mul(1000);
+            let jitter = jitter_ms(seq);
+            thread::sleep(Duration::from_millis(base_ms + jitter));
         }
     });
 }
@@ -181,6 +183,11 @@ fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
+}
+
+fn jitter_ms(seq: u64) -> u64 {
+    // Add small jitter (0-250ms) to avoid synchronized broadcasts.
+    (now_ms() ^ seq) % 250
 }
 
 fn read_hash(shared: &Arc<RwLock<String>>) -> String {
