@@ -278,6 +278,10 @@ button:hover {
   color: var(--muted);
 }
 
+.meta.error {
+  color: var(--bad);
+}
+
 .empty {
   padding: 24px;
   text-align: center;

@@ -37,6 +37,7 @@ pub struct SessionPeer {
     pub state: SessionState,
     pub last_seen_ms: u64,
     pub online: bool,
+    pub last_error: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,7 +187,12 @@ impl SessionManager {
         peer_id: &str,
     ) {
         self.touch_peer_by_id(peer_id);
-        self.handle_auth_response(peer_id, payload.accept, payload.allowed_caps);
+        self.handle_auth_response(
+            peer_id,
+            payload.accept,
+            payload.allowed_caps,
+            payload.reason,
+        );
     }
 
     pub fn on_heartbeat_received(&self, payload: protocol::HeartbeatPayload, peer_addr: std::net::SocketAddr) {
@@ -228,7 +234,13 @@ impl SessionManager {
         });
     }
 
-    pub fn handle_auth_response(&self, peer_id: &str, accept: bool, allowed_caps: u32) {
+    pub fn handle_auth_response(
+        &self,
+        peer_id: &str,
+        accept: bool,
+        allowed_caps: u32,
+        reason: Option<String>,
+    ) {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
                 peer.caps = allowed_caps;
@@ -236,6 +248,11 @@ impl SessionManager {
                     SessionState::Approved
                 } else {
                     SessionState::Pending
+                };
+                peer.last_error = if accept {
+                    None
+                } else {
+                    Some(reason.unwrap_or_else(|| "rejected".to_string()))
                 };
                 crate::logln!(
                     "[session] auth_response -> peer={} accept={} caps=0x{:x}",
@@ -252,6 +269,14 @@ impl SessionManager {
 
     pub fn deny_peer(&self, peer_id: &str) {
         self.send_auth_response(peer_id, false);
+    }
+
+    pub fn set_peer_error(&self, peer_id: &str, message: String) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.last_error = Some(message);
+            }
+        }
     }
 
     pub fn remove_peer(&self, peer_id: &str) {
@@ -282,6 +307,7 @@ impl SessionManager {
             peer_addr: peer.peer_addr,
             requested_caps: self.local_caps,
         };
+        self.clear_peer_error(peer_id);
         self.initiate_handshake(intent);
         self.send_auth_request(peer_id);
         self.update_state(peer_id, SessionState::Pending);
@@ -360,6 +386,7 @@ impl SessionManager {
                     state,
                     last_seen_ms: now_ms(),
                     online: true,
+                    last_error: None,
                 },
             );
         }
@@ -369,6 +396,14 @@ impl SessionManager {
         if let Ok(mut peers) = self.peers.write() {
             if let Some(peer) = peers.get_mut(peer_id) {
                 peer.state = state;
+            }
+        }
+    }
+
+    fn clear_peer_error(&self, peer_id: &str) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.last_error = None;
             }
         }
     }
@@ -496,6 +531,7 @@ impl SessionManager {
                     if p.online {
                         p.online = false;
                         p.state = SessionState::Pending;
+                        p.last_error = Some("offline".to_string());
                         crate::logln!(
                             "[session] offline -> peer={} name={} state=Pending",
                             p.peer_id,
@@ -539,11 +575,15 @@ pub fn build_auth_request(requester_id: &str, requester_name: &str, caps: u32) -
 
 pub fn build_auth_response(accept: bool, allowed_caps: u32) -> Vec<u8> {
     let codec = protocol::codec_from_env();
-    let payload = protocol::AuthResponsePayload {
-        accept,
-        allowed_caps,
-        reason: None,
-    };
+        let payload = protocol::AuthResponsePayload {
+            accept,
+            allowed_caps,
+            reason: if accept {
+                None
+            } else {
+                Some("rejected".to_string())
+            },
+        };
     let msg = Message::AuthResponse(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)

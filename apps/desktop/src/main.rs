@@ -9,6 +9,7 @@ struct PeerInfo {
     state: String,
     caps: u32,
     online: bool,
+    last_error: Option<String>,
 }
 
 #[tauri::command]
@@ -30,6 +31,7 @@ fn list_peers(state: tauri::State<Arc<hyperio::AppState>>) -> Vec<PeerInfo> {
             state: p.state,
             caps: p.caps,
             online: p.online,
+            last_error: p.last_error,
         })
         .collect()
 }

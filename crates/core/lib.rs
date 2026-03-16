@@ -16,6 +16,7 @@ pub struct PeerInfo {
     pub state: String,
     pub caps: u32,
     pub online: bool,
+    pub last_error: Option<String>,
 }
 
 #[derive(Clone)]
@@ -64,6 +65,7 @@ impl AppState {
                 state: format!("{:?}", p.state),
                 caps: p.caps,
                 online: p.online,
+                last_error: p.last_error.clone(),
             })
             .collect()
     }

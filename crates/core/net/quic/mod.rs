@@ -177,6 +177,10 @@ async fn accept_loop(
                                     peer_id,
                                     addr
                                 );
+                                sessions.set_peer_error(
+                                    &peer_id,
+                                    "fingerprint mismatch".to_string(),
+                                );
                                 conn.close(0u32.into(), b"fingerprint mismatch");
                                 return;
                             }

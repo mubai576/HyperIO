@@ -8,6 +8,7 @@ type PeerInfo = {
   state: string;
   caps: number;
   online: boolean;
+  last_error?: string | null;
 };
 
 type AppRole = "controller" | "controlled";
@@ -404,6 +405,9 @@ export default function App() {
                       <div className="meta">ADDR: {p.addr}</div>
                       <div className="meta">STATE: {p.state}</div>
                       <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
+                      {p.last_error && (
+                        <div className="meta error">ERR: {p.last_error}</div>
+                      )}
                     </>
                   )}
                   {role === "controller" && p.state === "Discovered" && (
