@@ -11,12 +11,46 @@ type PeerInfo = {
 };
 
 type AppRole = "controller" | "controlled";
+type PeerFilter = "all" | "online" | "pending";
+
+type RecentPeer = {
+  id: string;
+  name: string;
+  addr: string;
+  lastSeen: number;
+};
+
+const STORAGE = {
+  role: "hyperio.role",
+  pairCode: "hyperio.pair_code",
+  rememberPairCode: "hyperio.remember_pair_code",
+  peersCache: "hyperio.peers_cache",
+  recents: "hyperio.recents",
+  filter: "hyperio.peer_filter",
+  collapsed: "hyperio.peer_collapsed",
+};
+
+const loadRole = (): AppRole => {
+  try {
+    const saved = localStorage.getItem(STORAGE.role);
+    if (saved === "controller" || saved === "controlled") {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  return "controlled";
+};
 
 export default function App() {
-  const [role, setRole] = useState<AppRole>("controlled");
+  const [role, setRole] = useState<AppRole>(() => loadRole());
+  const [rememberPairCode, setRememberPairCode] = useState(true);
   const [code, setCode] = useState("");
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [lastSync, setLastSync] = useState<string>("-");
+  const [recents, setRecents] = useState<RecentPeer[]>([]);
+  const [filter, setFilter] = useState<PeerFilter>("all");
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const totalOnline = useMemo(
     () => peers.filter((p) => p.online).length,
@@ -33,14 +67,68 @@ export default function App() {
     [peers]
   );
 
+  const filteredPeers = useMemo(() => {
+    switch (filter) {
+      case "online":
+        return peers.filter((p) => p.online);
+      case "pending":
+        return peers.filter((p) => p.state === "Pending");
+      default:
+        return peers;
+    }
+  }, [filter, peers]);
+
   useEffect(() => {
+    try {
+      const remember = localStorage.getItem(STORAGE.rememberPairCode);
+      if (remember === "0") {
+        setRememberPairCode(false);
+      }
+      const savedCode = localStorage.getItem(STORAGE.pairCode);
+      if (savedCode && remember !== "0") {
+        setCode(savedCode);
+      }
+      const savedRecents = localStorage.getItem(STORAGE.recents);
+      if (savedRecents) {
+        const parsed = JSON.parse(savedRecents) as RecentPeer[];
+        setRecents(parsed);
+      }
+      const savedFilter = localStorage.getItem(STORAGE.filter);
+      if (savedFilter === "all" || savedFilter === "online" || savedFilter === "pending") {
+        setFilter(savedFilter);
+      }
+      const savedCollapsed = localStorage.getItem(STORAGE.collapsed);
+      if (savedCollapsed) {
+        const parsed = JSON.parse(savedCollapsed) as Record<string, boolean>;
+        setCollapsed(parsed);
+      }
+    } catch {
+      // ignore
+    }
+
     const tick = async () => {
       try {
         const list = await invoke<PeerInfo[]>("list_peers");
         setPeers(list);
         setLastSync(new Date().toLocaleTimeString());
+        try {
+          localStorage.setItem(STORAGE.peersCache, JSON.stringify(list));
+        } catch {
+          // ignore
+        }
       } catch {
-        // ignore
+        if (peers.length === 0) {
+          try {
+            const cached = localStorage.getItem(STORAGE.peersCache);
+            if (cached) {
+              const parsed = JSON.parse(cached) as PeerInfo[];
+              setPeers(parsed);
+              setLastSync("缓存");
+            }
+          } catch {
+            // ignore
+          }
+        }
       }
     };
     tick();
@@ -52,20 +140,36 @@ export default function App() {
     invoke("set_role", { role }).catch(() => {
       // ignore
     });
+    try {
+      localStorage.setItem(STORAGE.role, role);
+    } catch {
+      // ignore
+    }
   }, [role]);
 
   const submitCode = async () => {
     const trimmed = code.trim();
     if (!trimmed) return;
     await invoke("set_pair_code", { code: trimmed });
+    try {
+      if (rememberPairCode) {
+        localStorage.setItem(STORAGE.pairCode, trimmed);
+      } else {
+        localStorage.removeItem(STORAGE.pairCode);
+      }
+    } catch {
+      // ignore
+    }
   };
 
   const connectPeer = async (peerId: string) => {
     await invoke("connect_peer", { peerId });
+    recordRecent(peerId);
   };
 
   const allowPeer = async (peerId: string) => {
     await invoke("allow_peer", { peerId });
+    recordRecent(peerId);
   };
 
   const denyPeer = async (peerId: string) => {
@@ -74,6 +178,81 @@ export default function App() {
 
   const removePeer = async (peerId: string) => {
     await invoke("remove_peer", { peerId });
+    const next = recents.filter((r) => r.id !== peerId);
+    if (next.length !== recents.length) {
+      setRecents(next);
+      try {
+        localStorage.setItem(STORAGE.recents, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+    }
+    if (collapsed[peerId]) {
+      const nextCollapsed = { ...collapsed };
+      delete nextCollapsed[peerId];
+      setCollapsed(nextCollapsed);
+      try {
+        localStorage.setItem(STORAGE.collapsed, JSON.stringify(nextCollapsed));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const recordRecent = (peerId: string) => {
+    const peer = peers.find((p) => p.id === peerId);
+    if (!peer) return;
+    const next = [
+      { id: peer.id, name: peer.name, addr: peer.addr, lastSeen: Date.now() },
+      ...recents.filter((r) => r.id !== peer.id),
+    ].slice(0, 8);
+    setRecents(next);
+    try {
+      localStorage.setItem(STORAGE.recents, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const clearRecents = () => {
+    setRecents([]);
+    try {
+      localStorage.removeItem(STORAGE.recents);
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleRememberPairCode = () => {
+    const next = !rememberPairCode;
+    setRememberPairCode(next);
+    try {
+      localStorage.setItem(STORAGE.rememberPairCode, next ? "1" : "0");
+      if (!next) {
+        localStorage.removeItem(STORAGE.pairCode);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const setPeerFilter = (next: PeerFilter) => {
+    setFilter(next);
+    try {
+      localStorage.setItem(STORAGE.filter, next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const toggleCollapsed = (peerId: string) => {
+    const next = { ...collapsed, [peerId]: !collapsed[peerId] };
+    setCollapsed(next);
+    try {
+      localStorage.setItem(STORAGE.collapsed, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
   };
 
   return (
@@ -83,12 +262,7 @@ export default function App() {
           <h1>HyperIO</h1>
           <span>连接控制台 · 发现与授权</span>
         </div>
-        <div className="pulse">在线 {totalOnline} / {peers.length}</div>
-      </header>
-
-      <main className="layout">
-        <section className="panel">
-          <h2>端角色</h2>
+        <div className="header-actions">
           <div className="role-toggle">
             <button
               className={role === "controller" ? "is-active" : ""}
@@ -103,9 +277,12 @@ export default function App() {
               被控端
             </button>
           </div>
-          <p className="small">
-            控制端发起连接并请求授权，被控端接受/拒绝控制。
-          </p>
+          <div className="pulse">在线 {totalOnline} / {peers.length}</div>
+        </div>
+      </header>
+
+      <main className="layout">
+        <section className="panel">
           <h2>配对码</h2>
           <div className="code-input">
             <input
@@ -117,6 +294,14 @@ export default function App() {
             />
             <button onClick={submitCode}>应用</button>
           </div>
+          <label className="remember">
+            <input
+              type="checkbox"
+              checked={rememberPairCode}
+              onChange={toggleRememberPairCode}
+            />
+            记住配对码
+          </label>
           <p className="small">
             配对码用于局域网发现过滤。只会广播哈希，不会广播明文。
           </p>
@@ -131,27 +316,96 @@ export default function App() {
               "暂无待授权设备。"
             )}
           </div>
+          <div className="recent">
+            <div className="recent-header">
+              <span>最近设备</span>
+              <button className="btn-ghost" onClick={clearRecents}>
+                清空
+              </button>
+            </div>
+            {recents.length === 0 ? (
+              <div className="small">暂无记录。</div>
+            ) : (
+              <div className="recent-list">
+                {recents.map((r) => {
+                  const current = peers.find((p) => p.id === r.id);
+                  const canConnect =
+                    role === "controller" &&
+                    current &&
+                    current.state === "Discovered" &&
+                    current.online;
+                  return (
+                    <div className="recent-item" key={r.id}>
+                      <div>
+                        <div className="device-name">{r.name}</div>
+                        <div className="meta">ID: {r.id}</div>
+                      </div>
+                      <button
+                        className="btn-ghost"
+                        disabled={!canConnect}
+                        onClick={() => connectPeer(r.id)}
+                      >
+                        连接
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="panel">
           <h2>设备列表</h2>
           <div className="small">最近刷新：{lastSync}</div>
+          <div className="filters">
+            <button
+              className={filter === "all" ? "is-active" : ""}
+              onClick={() => setPeerFilter("all")}
+            >
+              全部
+            </button>
+            <button
+              className={filter === "online" ? "is-active" : ""}
+              onClick={() => setPeerFilter("online")}
+            >
+              在线
+            </button>
+            <button
+              className={filter === "pending" ? "is-active" : ""}
+              onClick={() => setPeerFilter("pending")}
+            >
+              待授权
+            </button>
+          </div>
           <div className="devices">
-            {peers.length === 0 ? (
+            {filteredPeers.length === 0 ? (
               <div className="empty">暂无设备，确认两端网络与配对码一致。</div>
             ) : (
-              peers.map((p) => (
+              filteredPeers.map((p) => (
                 <div className="device" key={p.id}>
                   <div className="device-header">
                     <div className="device-name">{p.name}</div>
-                    <div className={`badge ${p.online ? "online" : "offline"}`}>
-                      {p.online ? "online" : "offline"}
+                    <div className="device-header-actions">
+                      <div className={`badge ${p.online ? "online" : "offline"}`}>
+                        {p.online ? "online" : "offline"}
+                      </div>
+                      <button
+                        className="btn-mini"
+                        onClick={() => toggleCollapsed(p.id)}
+                      >
+                        {collapsed[p.id] ? "展开" : "收起"}
+                      </button>
                     </div>
                   </div>
-                  <div className="meta">ID: {p.id}</div>
-                  <div className="meta">ADDR: {p.addr}</div>
-                  <div className="meta">STATE: {p.state}</div>
-                  <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
+                  {!collapsed[p.id] && (
+                    <>
+                      <div className="meta">ID: {p.id}</div>
+                      <div className="meta">ADDR: {p.addr}</div>
+                      <div className="meta">STATE: {p.state}</div>
+                      <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
+                    </>
+                  )}
                   {role === "controller" && p.state === "Discovered" && (
                     <div className="actions">
                       <button
@@ -166,7 +420,7 @@ export default function App() {
                       </button>
                     </div>
                   )}
-                  {role === "controller" && p.state === "Pending" && (
+                  {role === "controller" && p.state === "Pending" && p.online && (
                     <div className="actions">
                       <button className="btn-approve" disabled>
                         已发起

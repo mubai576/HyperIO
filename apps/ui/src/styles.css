@@ -44,6 +44,12 @@ body {
   justify-content: space-between;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .brand {
   display: flex;
   flex-direction: column;
@@ -97,8 +103,7 @@ body {
 .role-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px;
 }
 
 .role-toggle button {
@@ -118,6 +123,19 @@ body {
 .code-input {
   display: flex;
   gap: 12px;
+}
+
+.remember {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.remember input {
+  accent-color: var(--accent);
 }
 
 input[type="text"] {
@@ -191,6 +209,12 @@ button:hover {
   align-items: center;
 }
 
+.device-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .device-name {
   font-weight: 600;
 }
@@ -214,6 +238,38 @@ button:hover {
   color: var(--bad);
   border-color: rgba(239, 68, 68, 0.4);
   background: rgba(239, 68, 68, 0.1);
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.filters button {
+  background: #0b1118;
+  color: var(--text);
+  border: 1px solid var(--stroke);
+  box-shadow: none;
+  padding: 8px 12px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.filters button.is-active {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #0b0e12;
+  border: none;
+}
+
+.btn-mini {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--stroke);
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+  box-shadow: none;
 }
 
 .meta {
@@ -259,6 +315,45 @@ button:hover {
 .btn-danger:hover {
   transform: translateY(-1px);
   box-shadow: 0 10px 20px rgba(239, 68, 68, 0.25);
+}
+
+.recent {
+  margin-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.recent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.recent-header .btn-ghost {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.recent-list {
+  display: grid;
+  gap: 10px;
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--stroke);
+}
+
+.recent-item .btn-ghost {
+  padding: 8px 10px;
 }
 
 button:disabled {
