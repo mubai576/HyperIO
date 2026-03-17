@@ -1,4 +1,5 @@
 ﻿use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use HyperIO as hyperio;
 use tauri::Manager;
 
@@ -115,6 +116,11 @@ fn main() {
     tauri::Builder::default()
         .manage(app_state.clone())
         .setup(move |app| {
+            #[cfg(windows)]
+            {
+                restore_system_cursors();
+                start_controlled_cursor_manager(app_state.clone());
+            }
             if let Some(window) = app.get_webview_window("main") {
                 init_raw_input(window, app_state.clone());
             }
@@ -145,13 +151,15 @@ struct RawState {
     gx: f64,
     gy: f64,
     has_pos: bool,
-    lock_y: i32,
     app_state: Arc<hyperio::AppState>,
 }
 
 #[cfg(windows)]
 static CURSOR_HIDDEN: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
+static LAST_INPUT_MS: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(windows)]
 fn set_cursor_visible(visible: bool, guard: &mut RawState) {
@@ -182,14 +190,15 @@ fn set_cursor_visible(visible: bool, guard: &mut RawState) {
 }
 
 #[cfg(windows)]
-fn lock_cursor_to_left(guard: &mut RawState) {
+fn lock_cursor_to_corner(guard: &mut RawState) {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::WindowsAndMessaging::ClipCursor;
-    let y = guard.lock_y;
+    let x = guard.local_w.saturating_sub(1);
+    let y = guard.local_h.saturating_sub(1);
     let mut rect = RECT {
-        left: 0,
+        left: x,
         top: y,
-        right: 1,
+        right: x + 1,
         bottom: y + 1,
     };
     unsafe { ClipCursor(&mut rect) };
@@ -264,6 +273,44 @@ fn restore_system_cursors() {
         SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0);
     }
     CURSOR_HIDDEN.store(false, Ordering::Relaxed);
+}
+
+#[cfg(windows)]
+fn start_controlled_cursor_manager(state: Arc<hyperio::AppState>) {
+    hyperio::input::set_input_activity_hook(Arc::new(|| {
+        LAST_INPUT_MS.store(now_ms(), Ordering::Relaxed);
+    }));
+    std::thread::spawn(move || {
+        let mut last_role = state.role();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let role = state.role();
+            if role != last_role {
+                if role == hyperio::net::session::SessionRole::Controller {
+                    restore_system_cursors();
+                }
+                last_role = role;
+            }
+            if role == hyperio::net::session::SessionRole::Controlled {
+                let now = now_ms();
+                let last = LAST_INPUT_MS.load(Ordering::Relaxed);
+                if last > 0 && now.saturating_sub(last) < 1000 {
+                    hide_system_cursors();
+                } else {
+                    restore_system_cursors();
+                }
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn now_ms() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 #[cfg(windows)]
@@ -379,14 +426,14 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             }
             return 1;
         }
-        CallNextHookEx(MOUSE_HOOK, code, wparam, lparam)
+        unsafe { CallNextHookEx(MOUSE_HOOK, code, wparam, lparam) }
     }
 
     unsafe extern "system" fn key_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code >= 0 && REMOTE_ACTIVE.load(Ordering::Relaxed) {
             return 1;
         }
-        CallNextHookEx(KEY_HOOK, code, wparam, lparam)
+        unsafe { CallNextHookEx(KEY_HOOK, code, wparam, lparam) }
     }
 
     unsafe fn handle_raw_input(lparam: LPARAM) {
@@ -527,19 +574,13 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
 
         let remote_mode = remote_w > 1.0 && remote_h > 1.0 && guard.gx < 0.0;
         if remote_mode {
-            if !guard.cursor_hidden {
-                set_cursor_visible(false, &mut guard);
-            }
             REMOTE_ACTIVE.store(true, Ordering::Relaxed);
-            if guard.lock_y == 0 {
-                guard.lock_y = guard.gy.round() as i32;
-            }
-            lock_cursor_to_left(&mut guard);
-        } else if guard.cursor_hidden {
-            set_cursor_visible(true, &mut guard);
+            lock_cursor_to_corner(&mut guard);
+        } else {
             REMOTE_ACTIVE.store(false, Ordering::Relaxed);
             unlock_cursor();
-            guard.lock_y = 0;
+            // Smooth handoff back to local cursor position using virtual coordinates.
+            unsafe { SetCursorPos(guard.gx.round() as i32, guard.gy.round() as i32) };
         }
 
         if guard.last_move.elapsed().as_millis() >= 8 {
@@ -653,7 +694,6 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         gx: 0.0,
         gy: 0.0,
         has_pos: false,
-        lock_y: 0,
         app_state: state,
     }));
 
