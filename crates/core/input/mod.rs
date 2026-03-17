@@ -7,6 +7,8 @@ const KIND_MOUSE_BUTTON: &str = "mouse_button";
 const KIND_MOUSE_WHEEL: &str = "mouse_wheel";
 const KIND_KEY: &str = "key";
 const KIND_MOUSE_MOVE_ABS: &str = "mouse_move_abs";
+const KIND_CURSOR_VISIBLE: &str = "cursor_visible";
+const KIND_CURSOR_LOCK: &str = "cursor_lock";
 
 const KEY_RETURN: u32 = 1001;
 const KEY_BACKSPACE: u32 = 1002;
@@ -80,8 +82,19 @@ pub fn apply_input(payload: InputPayload) {
                 enigo.key_up(key);
             }
         }
+        KIND_CURSOR_VISIBLE => {
+            set_cursor_visible(payload.value != 0);
+        }
+        KIND_CURSOR_LOCK => {
+            set_cursor_lock(payload.value != 0);
+        }
         _ => {}
     }
+}
+
+pub fn release_remote_cursor_lock() {
+    set_cursor_lock(false);
+    set_cursor_visible(true);
 }
 
 pub fn start_capture(_on_event: impl FnMut(InputPayload) + Send + 'static) {
@@ -132,6 +145,68 @@ fn key_from_code(code: u32) -> Option<enigo::Key> {
 fn decode_i32(value: u32) -> i32 {
     ((value >> 1) as i32) ^ (-((value & 1) as i32))
 }
+
+#[cfg(windows)]
+fn set_cursor_visible(visible: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::UI::WindowsAndMessaging::ShowCursor;
+
+    static CURSOR_VISIBLE: AtomicBool = AtomicBool::new(true);
+
+    if CURSOR_VISIBLE.load(Ordering::Relaxed) == visible {
+        return;
+    }
+
+    let mut tries = 0;
+    if visible {
+        while unsafe { ShowCursor(1) } < 0 && tries < 16 {
+            tries += 1;
+        }
+    } else {
+        while unsafe { ShowCursor(0) } >= 0 && tries < 16 {
+            tries += 1;
+        }
+    }
+
+    CURSOR_VISIBLE.store(visible, Ordering::Relaxed);
+}
+
+#[cfg(not(windows))]
+fn set_cursor_visible(_visible: bool) {}
+
+#[cfg(windows)]
+fn set_cursor_lock(lock: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ClipCursor, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+
+    static CURSOR_LOCKED: AtomicBool = AtomicBool::new(false);
+
+    if CURSOR_LOCKED.load(Ordering::Relaxed) == lock {
+        return;
+    }
+
+    if lock {
+        let w = unsafe { GetSystemMetrics(SM_CXSCREEN) }.max(1);
+        let h = unsafe { GetSystemMetrics(SM_CYSCREEN) }.max(1);
+        let x = w.saturating_sub(1);
+        let y = h.saturating_sub(1);
+        let mut rect = RECT {
+            left: x,
+            top: y,
+            right: x + 1,
+            bottom: y + 1,
+        };
+        unsafe { ClipCursor(&mut rect) };
+    } else {
+        unsafe { ClipCursor(std::ptr::null()) };
+    }
+
+    CURSOR_LOCKED.store(lock, Ordering::Relaxed);
+}
+
+#[cfg(not(windows))]
+fn set_cursor_lock(_lock: bool) {}
 
 #[allow(dead_code)]
 fn now_ms() -> u64 {

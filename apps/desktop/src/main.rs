@@ -409,7 +409,7 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             let kb = unsafe { raw.data.keyboard };
             let msg = kb.Message;
             let vkey = kb.VKey as u32;
-            let mut guard = match state.lock() {
+            let guard = match state.lock() {
                 Ok(v) => v,
                 Err(_) => return,
             };
@@ -480,10 +480,7 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
 
         guard.cursor.init_from_cursor(cursor_x, cursor_y);
 
-        let (remote_w, remote_h) = match remote_dims {
-            Some(v) => v,
-            None => (0.0, 0.0),
-        };
+        let (remote_w, remote_h) = remote_dims.unwrap_or_else(|| (0.0, 0.0));
 
         let min_gx = if remote_w > 1.0 { -(remote_w - 1.0) } else { 0.0 };
         guard.cursor.update(dx, dy, min_gx, local_w - 1.0, local_h - 1.0);
@@ -491,6 +488,30 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         let now = Instant::now();
         let remote_mode =
             remote_w > 1.0 && remote_h > 1.0 && guard.cursor.is_remote();
+        let was_remote = guard.remote_active;
+
+        if remote_mode != was_remote {
+            guard.app_state.send_input_to(
+                &peer_id,
+                hyperio::net::protocol::InputPayload {
+                    kind: "cursor_visible".to_string(),
+                    code: 0,
+                    value: if remote_mode { 1 } else { 0 },
+                    flags: 0,
+                    ts_ms: now_ms(),
+                },
+            );
+            guard.app_state.send_input_to(
+                &peer_id,
+                hyperio::net::protocol::InputPayload {
+                    kind: "cursor_lock".to_string(),
+                    code: 0,
+                    value: if remote_mode { 0 } else { 1 },
+                    flags: 0,
+                    ts_ms: now_ms(),
+                },
+            );
+        }
         if remote_mode {
             if !guard.remote_active {
                 release_local_buttons();
@@ -625,7 +646,7 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         cursor: VirtualCursor::new(),
         remote_active: false,
         remote_entered_at: None,
-        app_state: state,
+        app_state: state.clone(),
     }));
 
     let hwnd = match window.hwnd() {
@@ -672,6 +693,33 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             log_line("[input] hooks ready");
         }
     }
+
+    let monitor_state = state.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        if monitor_state.role() != hyperio::net::session::SessionRole::Controller {
+            continue;
+        }
+        if monitor_state.input_target().is_some() {
+            continue;
+        }
+        if !REMOTE_ACTIVE.load(Ordering::Relaxed) {
+            continue;
+        }
+        let Some(raw_state) = STATE.get() else { continue; };
+        let mut guard = match raw_state.lock() {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        REMOTE_ACTIVE.store(false, Ordering::Relaxed);
+        guard.remote_active = false;
+        guard.remote_entered_at = None;
+        unlock_cursor();
+        let x = guard.cursor.gx.round().clamp(0.0, (guard.local_w.max(1) - 1) as f64);
+        let y = guard.cursor.gy.round().clamp(0.0, (guard.local_h.max(1) - 1) as f64);
+        unsafe { SetCursorPos(x as i32, y as i32) };
+        log_line("[input] remote cleared (no input target)");
+    });
 }
 
 #[cfg(not(windows))]

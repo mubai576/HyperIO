@@ -809,6 +809,7 @@ impl SessionManager {
         let now = self.now();
         let role = self.role();
         let mut retry_targets: Vec<String> = Vec::new();
+        let mut release_needed = false;
         if let Ok(mut peers) = self.peers.write() {
             for p in peers.values_mut() {
                 if now.saturating_sub(p.last_seen_ms) > self.heartbeat_timeout_ms {
@@ -825,6 +826,11 @@ impl SessionManager {
                         p.retry_enabled = false;
                         p.user_initiated = false;
                         p.auth_responded = false;
+                        if role == SessionRole::Controlled
+                            && (p.caps & crate::net::CAP_INPUT) != 0
+                        {
+                            release_needed = true;
+                        }
                         crate::logln!(
                             "[session] offline -> peer={} name={} state=Pending",
                             p.peer_id,
@@ -864,6 +870,20 @@ impl SessionManager {
                     p.user_initiated = false;
                 }
             }
+        }
+        let mut any_connected_input = false;
+        if role == SessionRole::Controlled {
+            if let Ok(peers) = self.peers.read() {
+                for p in peers.values() {
+                    if p.connected_online && (p.caps & crate::net::CAP_INPUT) != 0 {
+                        any_connected_input = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if role == SessionRole::Controlled && (!any_connected_input || release_needed) {
+            crate::input::release_remote_cursor_lock();
         }
         for peer_id in retry_targets {
             let peer = match self.get_peer(&peer_id) {
