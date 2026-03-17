@@ -474,6 +474,30 @@ impl SessionManager {
         crate::logln!("[session] remove_peer -> {}", peer_id);
     }
 
+    pub fn disconnect_peer(&self, peer_id: &str) {
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        quic::disconnect_by_addr(peer.peer_addr);
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(p) = peers.get_mut(peer_id) {
+                p.connected_online = false;
+                p.state = SessionState::Discovered;
+                p.last_error = Some("manual_disconnect".to_string());
+                p.pending_since_ms = None;
+                p.retry_count = 0;
+                p.retry_enabled = false;
+                p.user_initiated = false;
+                p.auth_responded = false;
+            }
+        }
+        if self.role() == SessionRole::Controlled && (peer.caps & crate::net::CAP_INPUT) != 0 {
+            crate::input::release_remote_cursor_lock();
+        }
+        crate::logln!("[session] disconnect_peer -> {}", peer_id);
+    }
+
     pub fn request_connection(&self, peer_id: &str) {
         if self.role() != SessionRole::Controller {
             crate::logln!("[session] request_connection ignored (not controller)");

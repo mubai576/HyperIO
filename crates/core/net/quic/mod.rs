@@ -109,6 +109,17 @@ pub fn send_input(peer: &QuicPeer, bytes: &[u8]) {
     send_message(peer, bytes, "input");
 }
 
+pub fn disconnect_by_addr(addr: SocketAddr) {
+    if let Some(rt) = RUNTIME.get() {
+        if let Ok(map) = rt.connections.read() {
+            if let Some(conn) = map.get(&addr) {
+                conn.close(0u32.into(), b"manual_disconnect");
+            }
+        }
+        drop_connection(&rt.connections, &rt.fingerprints, addr);
+    }
+}
+
 fn send_message(peer: &QuicPeer, bytes: &[u8], label: &str) {
     let Some(rt) = RUNTIME.get() else {
         crate::logln!("[quic] warn: send without init");

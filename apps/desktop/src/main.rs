@@ -81,6 +81,11 @@ fn connect_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
 }
 
 #[tauri::command]
+fn disconnect_peer(state: tauri::State<Arc<hyperio::AppState>>, peer_id: String) {
+    state.disconnect_peer(&peer_id);
+}
+
+#[tauri::command]
 fn set_role(state: tauri::State<Arc<hyperio::AppState>>, role: String) -> Result<(), String> {
     let role = match role.to_lowercase().as_str() {
         "controller" => hyperio::net::session::SessionRole::Controller,
@@ -137,6 +142,7 @@ fn main() {
             remove_peer,
             clear_trust,
             connect_peer,
+            disconnect_peer,
             set_role,
             check_permissions,
             relaunch_as_admin,

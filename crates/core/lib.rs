@@ -68,6 +68,10 @@ impl AppState {
         self.sessions.request_connection(peer_id);
     }
 
+    pub fn disconnect_peer(&self, peer_id: &str) {
+        self.sessions.disconnect_peer(peer_id);
+    }
+
     pub fn set_role(&self, role: net::session::SessionRole) {
         self.sessions.set_role(role);
     }

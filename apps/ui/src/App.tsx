@@ -284,6 +284,10 @@ export default function App() {
     recordRecent(peerId);
   };
 
+  const disconnectPeer = async (peerId: string) => {
+    await invoke("disconnect_peer", { peerId });
+  };
+
   const allowPeer = async (peerId: string) => {
     await invoke("allow_peer", { peerId });
     recordRecent(peerId);
@@ -649,6 +653,16 @@ export default function App() {
                         </button>
                         <button className="btn-ghost" disabled>
                           未发起
+                        </button>
+                      </div>
+                    )}
+                    {role === "controller" && p.connected_online && (
+                      <div className="actions">
+                        <button
+                          className="btn-ghost"
+                          onClick={() => disconnectPeer(p.id)}
+                        >
+                          断开
                         </button>
                       </div>
                     )}
