@@ -15,7 +15,7 @@
 - [x] 明确产品边界与非目标（见 `doc/M0/M0_scope.md`）
 - [x] 设计网络拓扑与协议草案（见 `doc/M0/M0_network.md`）
 - [x] 设计核心模块结构（见 `doc/M0/M0_arch.md`）
-- [ ] 确认跨平台权限策略与引导流程（待补充 Windows 细节）
+- [x] 确认跨平台权限策略与引导流程（Windows 细节见 `doc/M0/M0_permissions_windows.md`）
 - [x] 定义性能指标（见 `doc/M0/M0_metrics.md`）
 - [x] 协议字段草案（见 `doc/M0/M0_protocol_fields.md`）
 - [x] 风险清单与缓解（见 `doc/M0/M0_risks.md`）
@@ -39,7 +39,7 @@
 - [x] 剪贴板文本同步
 - [ ] 剪贴板图片同步
 - [x] 去重与防循环机制
-- [ ] 权限引导与异常处理（Windows）
+- [ ] 权限引导与异常处理（Windows UI）
 
 **M3 虚拟共享区与文件传输（第 11-14 周）**
 - [ ] 虚拟共享区元数据扫描与展示
