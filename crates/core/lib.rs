@@ -105,6 +105,7 @@ pub fn start_backend() -> AppState {
     ));
     sessions.clone().start_heartbeat_loop();
     sessions.clone().start_clipboard_watch();
+    sessions.clone().start_input_capture();
 
     net::quic::init(
         net::quic::QuicConfig {

@@ -257,6 +257,9 @@ impl SessionManager {
     }
 
     pub fn on_input_received(&self, payload: protocol::InputPayload) {
+        if self.role() == SessionRole::Controller {
+            return;
+        }
         crate::input::apply_input(payload);
     }
 
@@ -289,6 +292,37 @@ impl SessionManager {
         crate::clipboard::start_clipboard_watch(state, local_id, move |text| {
             sessions.send_clipboard_text(text);
         });
+    }
+
+    pub fn start_input_capture(self: Arc<Self>) {
+        let sessions = self.clone();
+        crate::input::start_capture(move |payload| {
+            if sessions.role() != SessionRole::Controller {
+                return;
+            }
+            sessions.send_input(payload);
+        });
+    }
+
+    pub fn send_input(&self, payload: protocol::InputPayload) {
+        let bytes = build_input(payload);
+        let peers = self.list_peers();
+        for p in peers {
+            if p.state != SessionState::Approved || !p.connected_online {
+                continue;
+            }
+            if p.caps & crate::net::CAP_INPUT == 0 {
+                continue;
+            }
+            quic::send_input(
+                &quic::QuicPeer {
+                    peer_id: p.peer_id.clone(),
+                    peer_name: p.peer_name.clone(),
+                    addr: p.peer_addr,
+                },
+                &bytes,
+            );
+        }
     }
 
     pub fn handle_auth_response(
@@ -852,6 +886,13 @@ pub fn build_clipboard_text(source_id: &str, text: String) -> Vec<u8> {
         ts_ms: now_ms(),
     };
     let msg = Message::ClipboardText(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_input(payload: protocol::InputPayload) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::Input(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
 }

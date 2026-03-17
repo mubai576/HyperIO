@@ -105,6 +105,10 @@ pub fn send_clipboard(peer: &QuicPeer, bytes: &[u8]) {
     send_message(peer, bytes, "clipboard");
 }
 
+pub fn send_input(peer: &QuicPeer, bytes: &[u8]) {
+    send_message(peer, bytes, "input");
+}
+
 fn send_message(peer: &QuicPeer, bytes: &[u8], label: &str) {
     let Some(rt) = RUNTIME.get() else {
         crate::logln!("[quic] warn: send without init");
