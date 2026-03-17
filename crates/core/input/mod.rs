@@ -35,10 +35,6 @@ pub fn apply_input(payload: InputPayload) {
         Err(_) => return,
     };
 
-    if let Some(hook) = input_activity_hook() {
-        hook();
-    }
-
     match payload.kind.as_str() {
         KIND_MOUSE_MOVE_REL => {
             let dx = decode_i32(payload.code);
@@ -90,21 +86,6 @@ pub fn apply_input(payload: InputPayload) {
 
 pub fn start_capture(_on_event: impl FnMut(InputPayload) + Send + 'static) {
     // Raw input capture is implemented in apps/desktop on Windows.
-}
-
-fn input_activity_hook() -> Option<Arc<dyn Fn() + Send + Sync>> {
-    static HOOK: OnceLock<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>> = OnceLock::new();
-    HOOK.get_or_init(|| Mutex::new(None))
-        .lock()
-        .ok()
-        .and_then(|v| v.clone())
-}
-
-pub fn set_input_activity_hook(hook: Arc<dyn Fn() + Send + Sync>) {
-    static HOOK: OnceLock<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>> = OnceLock::new();
-    if let Ok(mut slot) = HOOK.get_or_init(|| Mutex::new(None)).lock() {
-        *slot = Some(hook);
-    }
 }
 
 fn mouse_button_from_code(code: u32) -> Option<enigo::MouseButton> {
