@@ -1605,9 +1605,11 @@ name = "hyperio-tauri"
 version = "0.1.0"
 dependencies = [
  "HyperIO",
+ "arboard",
  "serde",
  "tauri",
  "tauri-build",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
