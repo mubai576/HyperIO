@@ -7,23 +7,34 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
+/// 发现模块配置
 #[derive(Clone)]
 pub struct DiscoveryConfig {
+    /// 设备 ID
     pub device_id: String,
+    /// 设备名称
     pub device_name: String,
+    /// 配对码哈希（共享）
     pub pair_code_hash: Arc<RwLock<String>>,
+    /// 监听端口
     pub listen_port: u16,
+    /// 能力位
     pub capabilities: u32,
+    /// 发现广播端口
     pub discovery_port: u16,
+    /// 发现周期（秒）
     pub discovery_interval_secs: u64,
+    /// 会话管理器
     pub sessions: Arc<session::SessionManager>,
 }
 
+/// 发现模块运行句柄
 #[derive(Debug)]
 pub struct DiscoveryHandle {
     running: Arc<AtomicBool>,
 }
 
+/// 启动发现：广播 + 接收
 pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
     let running = Arc::new(AtomicBool::new(true));
 
@@ -39,12 +50,14 @@ pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
 }
 
 impl DiscoveryHandle {
+    /// 停止发现循环
     pub fn stop(&mut self) {
         self.running.store(false, Ordering::SeqCst);
         crate::logln!("[discovery] stop");
     }
 }
 
+/// 后台广播线程
 fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
     thread::spawn(move || {
         use std::net::UdpSocket;
@@ -67,19 +80,20 @@ fn spawn_broadcast_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
         while running.load(Ordering::SeqCst) {
             let bytes = build_discovery_packet(&config, seq);
             if let Err(e) = socket.send_to(&bytes, &addr) {
-                // Windows may return NetworkUnreachable when no active network route.
+                // Windows 在无网络路由时可能返回 NetworkUnreachable
                 if e.kind() != std::io::ErrorKind::NetworkUnreachable {
                     crate::logln!("[discovery] warn: send broadcast failed: {e}");
                 }
             }
             seq = seq.wrapping_add(1);
             let base_ms = config.discovery_interval_secs.saturating_mul(1000);
-            let jitter = jitter_ms(seq);
+            let jitter = jitter_ms(seq); // 加一点抖动避免同步广播
             thread::sleep(Duration::from_millis(base_ms + jitter));
         }
     });
 }
 
+/// 后台接收线程
 fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
     thread::spawn(move || {
         use std::net::UdpSocket;
@@ -107,6 +121,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                             {
                                 if payload.device_id != config.device_id {
                                     let current_hash = read_hash(&config.pair_code_hash);
+                                    // 配对码不匹配则忽略
                                     if !current_hash.is_empty()
                                         && payload.pair_code_hash != current_hash
                                     {
@@ -160,6 +175,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
     });
 }
 
+/// 构建发现广播包
 fn build_discovery_packet(config: &DiscoveryConfig, seq: u64) -> Vec<u8> {
     let codec = protocol::codec_from_env();
     let msg = Message::Discovery(protocol::DiscoveryPayload {
@@ -177,6 +193,7 @@ fn build_discovery_packet(config: &DiscoveryConfig, seq: u64) -> Vec<u8> {
     protocol::encode_envelope(codec, &env)
 }
 
+/// 获取当前毫秒时间戳
 fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
@@ -185,11 +202,12 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
+/// 生成广播抖动（避免同步）
 fn jitter_ms(seq: u64) -> u64 {
-    // Add small jitter (0-250ms) to avoid synchronized broadcasts.
     (now_ms() ^ seq) % 250
 }
 
+/// 读取共享配对码哈希
 fn read_hash(shared: &Arc<RwLock<String>>) -> String {
     shared.read().map(|v| v.clone()).unwrap_or_default()
 }
