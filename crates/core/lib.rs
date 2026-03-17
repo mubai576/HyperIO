@@ -24,10 +24,23 @@ pub struct PeerInfo {
     pub user_initiated: bool,
 }
 
-#[derive(Clone)]
 pub struct AppState {
     sessions: std::sync::Arc<net::session::SessionManager>,
     pair_code_hash: core::crypto::SharedString,
+    mouse_report_interval_ms: std::sync::atomic::AtomicU64,
+}
+
+impl Clone for AppState {
+    fn clone(&self) -> Self {
+        Self {
+            sessions: self.sessions.clone(),
+            pair_code_hash: self.pair_code_hash.clone(),
+            mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(
+                self.mouse_report_interval_ms
+                    .load(std::sync::atomic::Ordering::Relaxed),
+            ),
+        }
+    }
 }
 
 impl AppState {
@@ -79,6 +92,20 @@ impl AppState {
 
     pub fn send_input_to(&self, peer_id: &str, payload: net::protocol::InputPayload) {
         self.sessions.send_input_to(peer_id, payload);
+    }
+
+    pub fn set_mouse_report_rate_hz(&self, hz: u32) {
+        let hz = hz.max(1).min(1000);
+        let interval_ms = (1000u32 + hz - 1) / hz;
+        self.mouse_report_interval_ms
+            .store(interval_ms as u64, std::sync::atomic::Ordering::Relaxed);
+        crate::logln!("[input] report_rate_hz={} interval_ms={}", hz, interval_ms);
+    }
+
+    pub fn mouse_report_interval_ms(&self) -> u64 {
+        self.mouse_report_interval_ms
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .max(1)
     }
 
     pub fn peers(&self) -> Vec<PeerInfo> {
@@ -144,6 +171,7 @@ pub fn start_backend() -> AppState {
     AppState {
         sessions,
         pair_code_hash,
+        mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(8),
     }
 }
 

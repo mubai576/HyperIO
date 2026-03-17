@@ -570,6 +570,22 @@ button:disabled {
   gap: 16px;
 }
 
+.rate-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rate-row input[type="range"] {
+  flex: 1;
+}
+
+.rate-value {
+  min-width: 80px;
+  text-align: right;
+  font-weight: 600;
+}
+
 @media (max-width: 980px) {
   .settings-grid {
     grid-template-columns: 1fr;

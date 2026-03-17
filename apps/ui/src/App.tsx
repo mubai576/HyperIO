@@ -49,6 +49,7 @@ const STORAGE = {
   allowClipboard: "hyperio.allow_clipboard",
   allowStream: "hyperio.allow_stream",
   page: "hyperio.page",
+  mouseRateHz: "hyperio.mouse_rate_hz",
 };
 
 const loadRole = (): AppRole => {
@@ -104,6 +105,7 @@ export default function App() {
   const [allowControlled, setAllowControlled] = useState(true);
   const [allowClipboard, setAllowClipboard] = useState(true);
   const [allowStream, setAllowStream] = useState(false);
+  const [mouseRateHz, setMouseRateHz] = useState(125);
 
   const totalOnline = useMemo(
     () => peers.filter((p) => p.connected_online).length,
@@ -185,6 +187,11 @@ export default function App() {
       setAllowControlled(loadBool(STORAGE.allowControlled, true));
       setAllowClipboard(loadBool(STORAGE.allowClipboard, true));
       setAllowStream(loadBool(STORAGE.allowStream, false));
+      const savedRate = Number(localStorage.getItem(STORAGE.mouseRateHz));
+      if (!Number.isNaN(savedRate)) {
+        const clamped = Math.min(1000, Math.max(125, Math.round(savedRate)));
+        setMouseRateHz(clamped);
+      }
     } catch {
       // ignore
     }
@@ -237,6 +244,17 @@ export default function App() {
       // ignore
     }
   }, [role]);
+
+  useEffect(() => {
+    invoke("set_mouse_report_rate", { hz: mouseRateHz }).catch(() => {
+      // ignore
+    });
+    try {
+      localStorage.setItem(STORAGE.mouseRateHz, String(mouseRateHz));
+    } catch {
+      // ignore
+    }
+  }, [mouseRateHz]);
 
   useEffect(() => {
     try {
@@ -780,6 +798,23 @@ export default function App() {
                 <div className="small">
                   当前仅本地记录，控制逻辑后续接入。
                 </div>
+              </div>
+
+              <div className="capabilities">
+                <div className="cap-title">输入回报率</div>
+                <div className="small">远程鼠标发送频率（控制端生效）</div>
+                <div className="rate-row">
+                  <input
+                    type="range"
+                    min={125}
+                    max={1000}
+                    step={25}
+                    value={mouseRateHz}
+                    onChange={(e) => setMouseRateHz(Number(e.target.value))}
+                  />
+                  <div className="rate-value">{mouseRateHz} Hz</div>
+                </div>
+                <div className="small">默认 125 Hz，最高 1000 Hz。</div>
               </div>
             </div>
           </section>

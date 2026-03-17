@@ -110,6 +110,11 @@ fn relaunch_as_admin() -> Result<(), String> {
     std::process::exit(0);
 }
 
+#[tauri::command]
+fn set_mouse_report_rate(state: tauri::State<Arc<hyperio::AppState>>, hz: u32) {
+    state.set_mouse_report_rate_hz(hz);
+}
+
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     tauri::Builder::default()
@@ -134,7 +139,8 @@ fn main() {
             connect_peer,
             set_role,
             check_permissions,
-            relaunch_as_admin
+            relaunch_as_admin,
+            set_mouse_report_rate
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -530,7 +536,8 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         }
         guard.remote_active = remote_mode;
 
-        if guard.last_move.elapsed().as_millis() >= 8 {
+        let interval_ms = guard.app_state.mouse_report_interval_ms() as u128;
+        if guard.last_move.elapsed().as_millis() >= interval_ms {
             guard.last_move = now;
             if dx != 0 || dy != 0 {
                 if remote_mode {
