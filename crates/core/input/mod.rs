@@ -1,7 +1,7 @@
 ﻿// Input capture/inject (Windows only for now)
 
 use crate::net::protocol::InputPayload;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 const KIND_MOUSE_MOVE_REL: &str = "mouse_move_rel";
 const KIND_MOUSE_BUTTON: &str = "mouse_button";
 const KIND_MOUSE_WHEEL: &str = "mouse_wheel";

@@ -1,5 +1,4 @@
 ﻿use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use HyperIO as hyperio;
 use tauri::Manager;
 
@@ -144,36 +143,105 @@ fn main() {
 #[cfg(windows)]
 struct RawState {
     last_move: std::time::Instant,
-    cursor_hidden: bool,
     local_w: i32,
     local_h: i32,
-    gx: f64,
-    gy: f64,
-    has_pos: bool,
+    cursor: VirtualCursor,
+    remote_active: bool,
+    remote_entered_at: Option<std::time::Instant>,
     app_state: Arc<hyperio::AppState>,
 }
 
 #[cfg(windows)]
-fn set_cursor_visible(visible: bool, guard: &mut RawState) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::ShowCursor;
-    if guard.cursor_hidden == !visible {
-        return;
-    }
-    let mut count = 0;
-    loop {
-        let res = unsafe { ShowCursor(if visible { 1 } else { 0 }) };
-        count += 1;
-        if visible && res >= 0 {
-            break;
-        }
-        if !visible && res < 0 {
-            break;
-        }
-        if count > 32 {
-            break;
+#[derive(Clone, Copy, Debug)]
+struct VirtualCursor {
+    gx: f64,
+    gy: f64,
+    initialized: bool,
+}
+
+#[cfg(windows)]
+impl VirtualCursor {
+    fn new() -> Self {
+        Self {
+            gx: 0.0,
+            gy: 0.0,
+            initialized: false,
         }
     }
-    guard.cursor_hidden = !visible;
+
+    fn init_from_cursor(&mut self, x: i32, y: i32) {
+        if !self.initialized {
+            self.gx = x as f64;
+            self.gy = y as f64;
+            self.initialized = true;
+        }
+    }
+
+    fn update(&mut self, dx: i32, dy: i32, min_gx: f64, max_gx: f64, max_gy: f64) {
+        self.gx = (self.gx + dx as f64).clamp(min_gx, max_gx);
+        self.gy = (self.gy + dy as f64).clamp(0.0, max_gy);
+    }
+
+    fn is_remote(&self) -> bool {
+        self.gx < 0.0
+    }
+}
+
+#[cfg(windows)]
+fn release_local_buttons() {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEUP,
+        MOUSEEVENTF_RIGHTUP, MOUSEINPUT,
+    };
+
+    unsafe {
+        let mut inputs = [
+            INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 {
+                    mi: MOUSEINPUT {
+                        dx: 0,
+                        dy: 0,
+                        mouseData: 0,
+                        dwFlags: MOUSEEVENTF_LEFTUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            },
+            INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 {
+                    mi: MOUSEINPUT {
+                        dx: 0,
+                        dy: 0,
+                        mouseData: 0,
+                        dwFlags: MOUSEEVENTF_RIGHTUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            },
+            INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 {
+                    mi: MOUSEINPUT {
+                        dx: 0,
+                        dy: 0,
+                        mouseData: 0,
+                        dwFlags: MOUSEEVENTF_MIDDLEUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            },
+        ];
+        let _ = SendInput(
+            inputs.len() as u32,
+            inputs.as_mut_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        );
+    }
 }
 
 #[cfg(windows)]
@@ -258,8 +326,6 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
     static STATE: OnceLock<Mutex<RawState>> = OnceLock::new();
     static PREV_WNDPROC: OnceLock<isize> = OnceLock::new();
     static REMOTE_ACTIVE: AtomicBool = AtomicBool::new(false);
-    static LAST_BLOCK_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static LAST_LOG_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static mut MOUSE_HOOK: HHOOK = std::ptr::null_mut();
     static mut KEY_HOOK: HHOOK = std::ptr::null_mut();
 
@@ -282,20 +348,6 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        if msg == WM_SETCURSOR {
-            if let Some(state) = STATE.get() {
-                if let Ok(mut guard) = state.lock() {
-                    let remote_mode = guard.gx < 0.0;
-                    if remote_mode {
-                        set_cursor_visible(false, &mut guard);
-                        unsafe { SetCursor(std::ptr::null_mut()) };
-                        return 1;
-                    } else if guard.cursor_hidden {
-                        set_cursor_visible(true, &mut guard);
-                    }
-                }
-            }
-        }
         if msg == WM_INPUT {
             unsafe { handle_raw_input(lparam) };
             return 0;
@@ -310,13 +362,6 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
 
     unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code >= 0 && REMOTE_ACTIVE.load(Ordering::Relaxed) {
-            let now = now_ms();
-            LAST_BLOCK_MS.store(now, Ordering::Relaxed);
-            let last = LAST_LOG_MS.load(Ordering::Relaxed);
-            if now.saturating_sub(last) > 500 {
-                LAST_LOG_MS.store(now, Ordering::Relaxed);
-                log_line("[input] mouse hook blocked");
-            }
             return 1;
         }
         unsafe { CallNextHookEx(MOUSE_HOOK, code, wparam, lparam) }
@@ -368,7 +413,7 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
                 Ok(v) => v,
                 Err(_) => return,
             };
-            let remote_mode = guard.gx < 0.0;
+            let remote_mode = guard.cursor.is_remote();
             if !remote_mode || guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
                 return;
             }
@@ -412,30 +457,13 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             Err(_) => return,
         };
 
-        let last_block = LAST_BLOCK_MS.load(Ordering::Relaxed);
-        if last_block > 0 && now_ms().saturating_sub(last_block) < 30 {
-            unsafe { SetCursorPos(0, cursor_y) };
-            let now = now_ms();
-            let last = LAST_LOG_MS.load(Ordering::Relaxed);
-            if now.saturating_sub(last) > 500 {
-                LAST_LOG_MS.store(now, Ordering::Relaxed);
-                log_line("[input] cursor snapped");
-            }
-        }
-
         if guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
-            if guard.cursor_hidden {
-                set_cursor_visible(true, &mut guard);
-            }
             return;
         }
 
         let (peer_id, remote_w, remote_h) = match guard.app_state.input_target() {
             Some(v) => v,
             None => {
-                if guard.cursor_hidden {
-                    set_cursor_visible(true, &mut guard);
-                }
                 return;
             }
         };
@@ -450,11 +478,7 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             return;
         }
 
-        if !guard.has_pos {
-            guard.gx = cursor_x as f64;
-            guard.gy = cursor_y as f64;
-            guard.has_pos = true;
-        }
+        guard.cursor.init_from_cursor(cursor_x, cursor_y);
 
         let (remote_w, remote_h) = match remote_dims {
             Some(v) => v,
@@ -462,27 +486,36 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         };
 
         let min_gx = if remote_w > 1.0 { -(remote_w - 1.0) } else { 0.0 };
-        guard.gx = (guard.gx + dx as f64).clamp(min_gx, local_w - 1.0);
-        guard.gy = (guard.gy + dy as f64).clamp(0.0, local_h - 1.0);
+        guard.cursor.update(dx, dy, min_gx, local_w - 1.0, local_h - 1.0);
 
-        let remote_mode = remote_w > 1.0 && remote_h > 1.0 && guard.gx < 0.0;
+        let now = Instant::now();
+        let remote_mode =
+            remote_w > 1.0 && remote_h > 1.0 && guard.cursor.is_remote();
         if remote_mode {
+            if !guard.remote_active {
+                release_local_buttons();
+                guard.remote_entered_at = Some(now);
+            }
             REMOTE_ACTIVE.store(true, Ordering::Relaxed);
             lock_cursor_to_corner(&mut guard);
         } else {
             REMOTE_ACTIVE.store(false, Ordering::Relaxed);
             unlock_cursor();
+            guard.remote_entered_at = None;
             // Smooth handoff back to local cursor position using virtual coordinates.
-            unsafe { SetCursorPos(guard.gx.round() as i32, guard.gy.round() as i32) };
+            unsafe {
+                SetCursorPos(guard.cursor.gx.round() as i32, guard.cursor.gy.round() as i32)
+            };
         }
+        guard.remote_active = remote_mode;
 
         if guard.last_move.elapsed().as_millis() >= 8 {
-            guard.last_move = Instant::now();
+            guard.last_move = now;
             if dx != 0 || dy != 0 {
                 if remote_mode {
-                    let mapped_x = (guard.gx + (remote_w - 1.0)).round() as u32;
+                    let mapped_x = (guard.cursor.gx + (remote_w - 1.0)).round() as u32;
                     let mapped_y =
-                        ((guard.gy / (local_h - 1.0)) * (remote_h - 1.0)).round() as i32;
+                        ((guard.cursor.gy / (local_h - 1.0)) * (remote_h - 1.0)).round() as i32;
                     guard.app_state.send_input_to(
                         &peer_id,
                         hyperio::net::protocol::InputPayload {
@@ -497,35 +530,41 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             }
         }
 
-        if flags & RI_MOUSE_LEFT_BUTTON_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_LEFT, true);
-        }
-        if flags & RI_MOUSE_LEFT_BUTTON_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_LEFT, false);
-        }
-        if flags & RI_MOUSE_RIGHT_BUTTON_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_RIGHT, true);
-        }
-        if flags & RI_MOUSE_RIGHT_BUTTON_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_RIGHT, false);
-        }
-        if flags & RI_MOUSE_MIDDLE_BUTTON_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_MIDDLE, true);
-        }
-        if flags & RI_MOUSE_MIDDLE_BUTTON_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_MIDDLE, false);
-        }
-        if flags & RI_MOUSE_BUTTON_4_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_BACK, true);
-        }
-        if flags & RI_MOUSE_BUTTON_4_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_BACK, false);
-        }
-        if flags & RI_MOUSE_BUTTON_5_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_FORWARD, true);
-        }
-        if flags & RI_MOUSE_BUTTON_5_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_FORWARD, false);
+        let within_enter_cooldown = guard
+            .remote_entered_at
+            .map(|t| now.duration_since(t).as_millis() < 300)
+            .unwrap_or(false);
+        if remote_mode && !within_enter_cooldown {
+            if flags & RI_MOUSE_LEFT_BUTTON_DOWN != 0 {
+                send_button(&mut guard, &peer_id, BTN_LEFT, true);
+            }
+            if flags & RI_MOUSE_LEFT_BUTTON_UP != 0 {
+                send_button(&mut guard, &peer_id, BTN_LEFT, false);
+            }
+            if flags & RI_MOUSE_RIGHT_BUTTON_DOWN != 0 {
+                send_button(&mut guard, &peer_id, BTN_RIGHT, true);
+            }
+            if flags & RI_MOUSE_RIGHT_BUTTON_UP != 0 {
+                send_button(&mut guard, &peer_id, BTN_RIGHT, false);
+            }
+            if flags & RI_MOUSE_MIDDLE_BUTTON_DOWN != 0 {
+                send_button(&mut guard, &peer_id, BTN_MIDDLE, true);
+            }
+            if flags & RI_MOUSE_MIDDLE_BUTTON_UP != 0 {
+                send_button(&mut guard, &peer_id, BTN_MIDDLE, false);
+            }
+            if flags & RI_MOUSE_BUTTON_4_DOWN != 0 {
+                send_button(&mut guard, &peer_id, BTN_BACK, true);
+            }
+            if flags & RI_MOUSE_BUTTON_4_UP != 0 {
+                send_button(&mut guard, &peer_id, BTN_BACK, false);
+            }
+            if flags & RI_MOUSE_BUTTON_5_DOWN != 0 {
+                send_button(&mut guard, &peer_id, BTN_FORWARD, true);
+            }
+            if flags & RI_MOUSE_BUTTON_5_UP != 0 {
+                send_button(&mut guard, &peer_id, BTN_FORWARD, false);
+            }
         }
         if flags & RI_MOUSE_WHEEL != 0 {
             let delta = (data as i32) / WHEEL_DELTA;
@@ -581,12 +620,11 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
 
     let _ = STATE.set(Mutex::new(RawState {
         last_move: Instant::now(),
-        cursor_hidden: false,
         local_w,
         local_h,
-        gx: 0.0,
-        gy: 0.0,
-        has_pos: false,
+        cursor: VirtualCursor::new(),
+        remote_active: false,
+        remote_entered_at: None,
         app_state: state,
     }));
 
