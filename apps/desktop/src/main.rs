@@ -150,8 +150,12 @@ struct RawState {
 }
 
 #[cfg(windows)]
+static CURSOR_HIDDEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(windows)]
 fn set_cursor_visible(visible: bool, guard: &mut RawState) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{LoadCursorW, SetCursor, ShowCursor, IDC_ARROW};
+    use windows_sys::Win32::UI::WindowsAndMessaging::ShowCursor;
     if guard.cursor_hidden == !visible {
         return;
     }
@@ -170,12 +174,9 @@ fn set_cursor_visible(visible: bool, guard: &mut RawState) {
         }
     }
     if visible {
-        let cursor = unsafe { LoadCursorW(std::ptr::null_mut(), IDC_ARROW) };
-        if cursor != std::ptr::null_mut() {
-            unsafe { SetCursor(cursor) };
-        }
+        restore_system_cursors();
     } else {
-        unsafe { SetCursor(std::ptr::null_mut()) };
+        hide_system_cursors();
     }
     guard.cursor_hidden = !visible;
 }
@@ -198,6 +199,71 @@ fn lock_cursor_to_left(guard: &mut RawState) {
 fn unlock_cursor() {
     use windows_sys::Win32::UI::WindowsAndMessaging::ClipCursor;
     unsafe { ClipCursor(std::ptr::null()) };
+}
+
+#[cfg(windows)]
+fn hide_system_cursors() {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateCursor, SetSystemCursor, OCR_APPSTARTING, OCR_CROSS, OCR_HAND, OCR_HELP, OCR_IBEAM,
+        OCR_NO, OCR_NORMAL, OCR_SIZEALL, OCR_SIZENESW, OCR_SIZENS, OCR_SIZENWSE, OCR_SIZEWE,
+        OCR_UP, OCR_WAIT,
+    };
+
+    if CURSOR_HIDDEN.load(Ordering::Relaxed) {
+        return;
+    }
+
+    // Create a 32x32 fully transparent monochrome cursor.
+    let and_mask = [0xFFu8; 128];
+    let xor_mask = [0x00u8; 128];
+    let cursor = unsafe {
+        CreateCursor(
+            std::ptr::null_mut(),
+            0,
+            0,
+            32,
+            32,
+            and_mask.as_ptr() as *const _,
+            xor_mask.as_ptr() as *const _,
+        )
+    };
+    if cursor == std::ptr::null_mut() {
+        return;
+    }
+
+    unsafe {
+        let _ = SetSystemCursor(cursor, OCR_NORMAL);
+        let _ = SetSystemCursor(cursor, OCR_IBEAM);
+        let _ = SetSystemCursor(cursor, OCR_CROSS);
+        let _ = SetSystemCursor(cursor, OCR_HAND);
+        let _ = SetSystemCursor(cursor, OCR_WAIT);
+        let _ = SetSystemCursor(cursor, OCR_APPSTARTING);
+        let _ = SetSystemCursor(cursor, OCR_NO);
+        let _ = SetSystemCursor(cursor, OCR_SIZEALL);
+        let _ = SetSystemCursor(cursor, OCR_SIZENESW);
+        let _ = SetSystemCursor(cursor, OCR_SIZENS);
+        let _ = SetSystemCursor(cursor, OCR_SIZENWSE);
+        let _ = SetSystemCursor(cursor, OCR_SIZEWE);
+        let _ = SetSystemCursor(cursor, OCR_UP);
+        let _ = SetSystemCursor(cursor, OCR_HELP);
+    }
+
+    CURSOR_HIDDEN.store(true, Ordering::Relaxed);
+}
+
+#[cfg(windows)]
+fn restore_system_cursors() {
+    use std::sync::atomic::Ordering;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_SETCURSORS};
+
+    if !CURSOR_HIDDEN.load(Ordering::Relaxed) {
+        return;
+    }
+    unsafe {
+        SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0);
+    }
+    CURSOR_HIDDEN.store(false, Ordering::Relaxed);
 }
 
 #[cfg(windows)]
