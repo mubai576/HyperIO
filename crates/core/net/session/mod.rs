@@ -45,6 +45,8 @@ pub struct SessionPeer {
     pub retry_enabled: bool,
     pub user_initiated: bool,
     pub auth_responded: bool,
+    pub screen_w: Option<u32>,
+    pub screen_h: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,11 +57,12 @@ pub enum SessionState {
     Connected,
 }
 
-#[derive(Clone)]
 pub struct SessionManager {
     local_id: String,
     local_name: String,
     local_caps: u32,
+    local_screen_w: std::sync::atomic::AtomicU32,
+    local_screen_h: std::sync::atomic::AtomicU32,
     peers: Arc<RwLock<HashMap<String, SessionPeer>>>,
     addr_index: Arc<RwLock<HashMap<std::net::SocketAddr, String>>>,
     trusted: Arc<RwLock<HashMap<String, TrustRecord>>>,
@@ -99,6 +102,8 @@ impl SessionManager {
             local_id,
             local_name,
             local_caps,
+            local_screen_w: std::sync::atomic::AtomicU32::new(0),
+            local_screen_h: std::sync::atomic::AtomicU32::new(0),
             peers: Arc::new(RwLock::new(HashMap::new())),
             addr_index: Arc::new(RwLock::new(HashMap::new())),
             trusted: Arc::new(RwLock::new(trusted_map)),
@@ -121,6 +126,23 @@ impl SessionManager {
             *r = role;
         }
         crate::logln!("[session] role set -> {:?}", role);
+    }
+
+    pub fn set_local_screen_size(&self, w: u32, h: u32) {
+        self.local_screen_w
+            .store(w, std::sync::atomic::Ordering::Relaxed);
+        self.local_screen_h
+            .store(h, std::sync::atomic::Ordering::Relaxed);
+        crate::logln!("[session] local screen size set {}x{}", w, h);
+    }
+
+    pub fn local_screen_size(&self) -> (u32, u32) {
+        (
+            self.local_screen_w
+                .load(std::sync::atomic::Ordering::Relaxed),
+            self.local_screen_h
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
     }
 
     pub fn role(&self) -> SessionRole {
@@ -169,6 +191,9 @@ impl SessionManager {
             allowed_caps,
             SessionState::Pending,
         );
+        if let (Some(w), Some(h)) = (payload.screen_w, payload.screen_h) {
+            self.set_peer_screen_size(&payload.device_id, w, h);
+        }
         self.mark_user_initiated(&payload.device_id, false);
         if allowed_caps == 0 {
             self.send_auth_response_with_reason(
@@ -323,6 +348,28 @@ impl SessionManager {
                 &bytes,
             );
         }
+    }
+
+    pub fn send_input_to(&self, peer_id: &str, payload: protocol::InputPayload) {
+        let bytes = build_input(payload);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_INPUT == 0 {
+            return;
+        }
+        quic::send_input(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
     }
 
     pub fn handle_auth_response(
@@ -498,7 +545,14 @@ impl SessionManager {
     }
 
     fn initiate_handshake(&self, intent: HandshakeIntent) {
-        let bytes = build_handshake(&self.local_id, &self.local_name, intent.requested_caps);
+        let (w, h) = self.local_screen_size();
+        let bytes = build_handshake(
+            &self.local_id,
+            &self.local_name,
+            intent.requested_caps,
+            w,
+            h,
+        );
         crate::logln!(
             "[session] handshake -> peer={} name={} bytes={}",
             intent.peer_id,
@@ -560,6 +614,8 @@ impl SessionManager {
                     retry_enabled: false,
                     user_initiated: false,
                     auth_responded: false,
+                    screen_w: None,
+                    screen_h: None,
                 },
             );
             if let Ok(mut idx) = self.addr_index.write() {
@@ -664,6 +720,27 @@ impl SessionManager {
             .read()
             .map(|m| m.values().cloned().collect())
             .unwrap_or_default()
+    }
+
+    pub fn set_peer_screen_size(&self, peer_id: &str, w: u32, h: u32) {
+        if let Ok(mut peers) = self.peers.write() {
+            if let Some(peer) = peers.get_mut(peer_id) {
+                peer.screen_w = Some(w);
+                peer.screen_h = Some(h);
+            }
+        }
+    }
+
+    pub fn first_input_peer(&self) -> Option<SessionPeer> {
+        self.peers.read().ok().and_then(|m| {
+            m.values()
+                .find(|p| {
+                    p.state == SessionState::Approved
+                        && p.connected_online
+                        && (p.caps & crate::net::CAP_INPUT) != 0
+                })
+                .cloned()
+        })
     }
 
     fn is_trusted(&self, peer_id: &str) -> bool {
@@ -806,7 +883,13 @@ impl SessionManager {
     }
 }
 
-pub fn build_handshake(device_id: &str, device_name: &str, caps: u32) -> Vec<u8> {
+pub fn build_handshake(
+    device_id: &str,
+    device_name: &str,
+    caps: u32,
+    screen_w: u32,
+    screen_h: u32,
+) -> Vec<u8> {
     let codec = protocol::codec_from_env();
     let payload = protocol::HandshakePayload {
         device_id: device_id.to_string(),
@@ -816,6 +899,8 @@ pub fn build_handshake(device_id: &str, device_name: &str, caps: u32) -> Vec<u8>
         capabilities: caps,
         nonce: rand_nonce(),
         protocol_version: protocol::PROTOCOL_VERSION,
+        screen_w: if screen_w > 0 { Some(screen_w) } else { None },
+        screen_h: if screen_h > 0 { Some(screen_h) } else { None },
     };
     let msg = Message::Handshake(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);

@@ -35,6 +35,10 @@ pub struct DiscoveryPayload {
     pub capabilities: u32,
     pub listen_port: u16,
     pub protocol_version: u16,
+    #[serde(default)]
+    pub screen_w: Option<u32>,
+    #[serde(default)]
+    pub screen_h: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -46,6 +50,10 @@ pub struct HandshakePayload {
     pub capabilities: u32,
     pub nonce: [u8; 16],
     pub protocol_version: u16,
+    #[serde(default)]
+    pub screen_w: Option<u32>,
+    #[serde(default)]
+    pub screen_h: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

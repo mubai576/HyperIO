@@ -63,6 +63,24 @@ impl AppState {
         self.sessions.clear_trust(peer_id);
     }
 
+    pub fn role(&self) -> net::session::SessionRole {
+        self.sessions.role()
+    }
+
+    pub fn set_local_screen_size(&self, w: u32, h: u32) {
+        self.sessions.set_local_screen_size(w, h);
+    }
+
+    pub fn input_target(&self) -> Option<(String, Option<u32>, Option<u32>)> {
+        self.sessions
+            .first_input_peer()
+            .map(|p| (p.peer_id, p.screen_w, p.screen_h))
+    }
+
+    pub fn send_input_to(&self, peer_id: &str, payload: net::protocol::InputPayload) {
+        self.sessions.send_input_to(peer_id, payload);
+    }
+
     pub fn peers(&self) -> Vec<PeerInfo> {
         self.sessions
             .list_peers()
@@ -105,7 +123,6 @@ pub fn start_backend() -> AppState {
     ));
     sessions.clone().start_heartbeat_loop();
     sessions.clone().start_clipboard_watch();
-    sessions.clone().start_input_capture();
 
     net::quic::init(
         net::quic::QuicConfig {
@@ -218,6 +235,8 @@ fn simulate_rx(kind: &str, sessions: &std::sync::Arc<net::session::SessionManage
                 capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD,
                 nonce: [1u8; 16],
                 protocol_version: net::protocol::PROTOCOL_VERSION,
+                screen_w: None,
+                screen_h: None,
             };
             sessions.on_handshake_received(payload, peer_addr);
         }
@@ -261,6 +280,8 @@ fn send_unicast_discovery(ip: &str, pair_code_hash: &core::crypto::SharedString)
         capabilities: net::CAP_INPUT | net::CAP_CLIPBOARD | net::CAP_FILE | net::CAP_STREAM,
         listen_port: 38601,
         protocol_version: net::protocol::PROTOCOL_VERSION,
+        screen_w: None,
+        screen_h: None,
     });
     let codec = net::protocol::codec_from_env();
     let env = net::protocol::wrap_envelope(1, 0, &msg, codec);

@@ -1,5 +1,6 @@
 ﻿use std::sync::Arc;
 use HyperIO as hyperio;
+use tauri::Manager;
 
 #[derive(Clone, serde::Serialize)]
 struct PermissionStatus {
@@ -106,14 +107,19 @@ fn check_permissions() -> PermissionStatus {
 #[tauri::command]
 fn relaunch_as_admin() -> Result<(), String> {
     relaunch_as_admin_impl()?;
-    // If UAC prompt is accepted, close current instance to avoid duplicates.
     std::process::exit(0);
 }
 
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     tauri::Builder::default()
-        .manage(app_state)
+        .manage(app_state.clone())
+        .setup(move |app| {
+            if let Some(window) = app.get_webview_window("main") {
+                init_raw_input(window, app_state.clone());
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             set_pair_code,
             list_peers,
@@ -131,6 +137,398 @@ fn main() {
 }
 
 #[cfg(windows)]
+struct RawState {
+    last_move: std::time::Instant,
+    cursor_hidden: bool,
+    local_w: i32,
+    local_h: i32,
+    gx: f64,
+    gy: f64,
+    has_pos: bool,
+    app_state: Arc<hyperio::AppState>,
+}
+
+#[cfg(windows)]
+fn set_cursor_visible(visible: bool, guard: &mut RawState) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::ShowCursor;
+    if guard.cursor_hidden == !visible {
+        return;
+    }
+    let mut count = 0;
+    loop {
+        let res = unsafe { ShowCursor(if visible { 1 } else { 0 }) };
+        count += 1;
+        if visible && res >= 0 {
+            break;
+        }
+        if !visible && res < 0 {
+            break;
+        }
+        if count > 10 {
+            break;
+        }
+    }
+    guard.cursor_hidden = !visible;
+}
+
+#[cfg(windows)]
+fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
+    use std::fs::OpenOptions;
+    use std::io::Write;
+    use std::mem::size_of;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+    use windows_sys::Win32::Foundation::{GetLastError, LPARAM, LRESULT, POINT, WPARAM};
+    use windows_sys::Win32::UI::Input::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    const RI_MOUSE_LEFT_BUTTON_DOWN: u16 = 0x0001;
+    const RI_MOUSE_LEFT_BUTTON_UP: u16 = 0x0002;
+    const RI_MOUSE_RIGHT_BUTTON_DOWN: u16 = 0x0004;
+    const RI_MOUSE_RIGHT_BUTTON_UP: u16 = 0x0008;
+    const RI_MOUSE_MIDDLE_BUTTON_DOWN: u16 = 0x0010;
+    const RI_MOUSE_MIDDLE_BUTTON_UP: u16 = 0x0020;
+    const RI_MOUSE_BUTTON_4_DOWN: u16 = 0x0040;
+    const RI_MOUSE_BUTTON_4_UP: u16 = 0x0080;
+    const RI_MOUSE_BUTTON_5_DOWN: u16 = 0x0100;
+    const RI_MOUSE_BUTTON_5_UP: u16 = 0x0200;
+    const RI_MOUSE_WHEEL: u16 = 0x0400;
+    const RI_MOUSE_HWHEEL: u16 = 0x0800;
+    const WHEEL_DELTA: i32 = 120;
+    const KEY_RAW_FLAG: u32 = 0x8000_0000;
+
+    const BTN_LEFT: u32 = 1;
+    const BTN_RIGHT: u32 = 2;
+    const BTN_MIDDLE: u32 = 3;
+    const BTN_BACK: u32 = 4;
+    const BTN_FORWARD: u32 = 5;
+
+    fn log_line(message: &str) {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        if let Ok(mut file) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("data/input.log")
+        {
+            let _ = writeln!(file, "{} {}", ts, message);
+        }
+        eprintln!("{} {}", ts, message);
+    }
+
+    static STATE: OnceLock<Mutex<RawState>> = OnceLock::new();
+    static PREV_WNDPROC: OnceLock<isize> = OnceLock::new();
+
+    fn send_button(state: &mut RawState, peer_id: &str, code: u32, down: bool) {
+        if state.app_state.role() != hyperio::net::session::SessionRole::Controller {
+            return;
+        }
+        state.app_state.send_input_to(peer_id, hyperio::net::protocol::InputPayload {
+            kind: "mouse_button".to_string(),
+            code,
+            value: if down { 1 } else { 0 },
+            flags: 0,
+            ts_ms: now_ms(),
+        });
+    }
+
+    unsafe extern "system" fn raw_wnd_proc(
+        hwnd: windows_sys::Win32::Foundation::HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_INPUT {
+            unsafe { handle_raw_input(lparam) };
+            return 0;
+        }
+        let prev = PREV_WNDPROC.get().copied().unwrap_or(0);
+        if prev != 0 {
+            let prev_proc: WNDPROC = unsafe { std::mem::transmute(prev) };
+            return unsafe { CallWindowProcW(prev_proc, hwnd, msg, wparam, lparam) };
+        }
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    }
+
+    unsafe fn handle_raw_input(lparam: LPARAM) {
+        let Some(state) = STATE.get() else { return; };
+
+        let mut size: u32 = 0;
+        let header_size = size_of::<RAWINPUTHEADER>() as u32;
+        let res = unsafe {
+            GetRawInputData(
+                lparam as HRAWINPUT,
+                RID_INPUT,
+                std::ptr::null_mut(),
+                &mut size,
+                header_size,
+            )
+        };
+        if res == u32::MAX || size == 0 {
+            return;
+        }
+        let mut buf = vec![0u8; size as usize];
+        let res = unsafe {
+            GetRawInputData(
+                lparam as HRAWINPUT,
+                RID_INPUT,
+                buf.as_mut_ptr() as *mut _,
+                &mut size,
+                header_size,
+            )
+        };
+        if res == u32::MAX {
+            return;
+        }
+        let raw = unsafe { &*(buf.as_ptr() as *const RAWINPUT) };
+        if raw.header.dwType == RIM_TYPEKEYBOARD {
+            let kb = unsafe { raw.data.keyboard };
+            let msg = kb.Message;
+            let vkey = kb.VKey as u32;
+            let mut guard = match state.lock() {
+                Ok(v) => v,
+                Err(_) => return,
+            };
+            let remote_mode = guard.gx < 0.0;
+            if !remote_mode || guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
+                return;
+            }
+            let (peer_id, remote_w, remote_h) = match guard.app_state.input_target() {
+                Some(v) => v,
+                None => return,
+            };
+            if remote_w.is_none() || remote_h.is_none() {
+                return;
+            }
+            let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+            let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+            if down || up {
+                guard.app_state.send_input_to(&peer_id, hyperio::net::protocol::InputPayload {
+                    kind: "key".to_string(),
+                    code: KEY_RAW_FLAG | (vkey & 0xFFFF),
+                    value: if down { 1 } else { 0 },
+                    flags: 0,
+                    ts_ms: now_ms(),
+                });
+            }
+            return;
+        }
+
+        if raw.header.dwType != RIM_TYPEMOUSE {
+            return;
+        }
+        let mouse = unsafe { raw.data.mouse };
+        let flags = unsafe { mouse.Anonymous.Anonymous.usButtonFlags };
+        let data = unsafe { mouse.Anonymous.Anonymous.usButtonData } as i16;
+        let dx = mouse.lLastX;
+        let dy = mouse.lLastY;
+
+        let mut pt = POINT { x: 0, y: 0 };
+        let _ = unsafe { GetCursorPos(&mut pt) };
+        let cursor_x = pt.x;
+        let cursor_y = pt.y;
+
+        let mut guard = match state.lock() {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+
+        if guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
+            if guard.cursor_hidden {
+                set_cursor_visible(true, &mut guard);
+            }
+            return;
+        }
+
+        let (peer_id, remote_w, remote_h) = match guard.app_state.input_target() {
+            Some(v) => v,
+            None => {
+                if guard.cursor_hidden {
+                    set_cursor_visible(true, &mut guard);
+                }
+                return;
+            }
+        };
+        let (remote_w, remote_h) = match (remote_w, remote_h) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => (w as f64, h as f64),
+            _ => return,
+        };
+
+        let local_w = guard.local_w.max(1) as f64;
+        let local_h = guard.local_h.max(1) as f64;
+        if local_w <= 1.0 || local_h <= 1.0 || remote_w <= 1.0 || remote_h <= 1.0 {
+            return;
+        }
+
+        if !guard.has_pos {
+            guard.gx = cursor_x as f64;
+            guard.gy = cursor_y as f64;
+            guard.has_pos = true;
+        }
+
+        guard.gx = (guard.gx + dx as f64).clamp(-(remote_w - 1.0), local_w - 1.0);
+        guard.gy = (guard.gy + dy as f64).clamp(0.0, local_h - 1.0);
+
+        let remote_mode = guard.gx < 0.0;
+        if remote_mode {
+            if !guard.cursor_hidden {
+                set_cursor_visible(false, &mut guard);
+            }
+            unsafe { SetCursorPos(0, guard.gy.round() as i32) };
+        } else if guard.cursor_hidden {
+            set_cursor_visible(true, &mut guard);
+        }
+
+        if guard.last_move.elapsed().as_millis() >= 8 {
+            guard.last_move = Instant::now();
+            if dx != 0 || dy != 0 {
+                if remote_mode {
+                    let mapped_x = (guard.gx + (remote_w - 1.0)).round() as u32;
+                    let mapped_y =
+                        ((guard.gy / (local_h - 1.0)) * (remote_h - 1.0)).round() as i32;
+                    guard.app_state.send_input_to(
+                        &peer_id,
+                        hyperio::net::protocol::InputPayload {
+                            kind: "mouse_move_abs".to_string(),
+                            code: mapped_x,
+                            value: mapped_y,
+                            flags: 0,
+                            ts_ms: now_ms(),
+                        },
+                    );
+                } else {
+                    unsafe { SetCursorPos(guard.gx.round() as i32, guard.gy.round() as i32) };
+                }
+            }
+        }
+
+        if flags & RI_MOUSE_LEFT_BUTTON_DOWN != 0 {
+            send_button(&mut guard, &peer_id, BTN_LEFT, true);
+        }
+        if flags & RI_MOUSE_LEFT_BUTTON_UP != 0 {
+            send_button(&mut guard, &peer_id, BTN_LEFT, false);
+        }
+        if flags & RI_MOUSE_RIGHT_BUTTON_DOWN != 0 {
+            send_button(&mut guard, &peer_id, BTN_RIGHT, true);
+        }
+        if flags & RI_MOUSE_RIGHT_BUTTON_UP != 0 {
+            send_button(&mut guard, &peer_id, BTN_RIGHT, false);
+        }
+        if flags & RI_MOUSE_MIDDLE_BUTTON_DOWN != 0 {
+            send_button(&mut guard, &peer_id, BTN_MIDDLE, true);
+        }
+        if flags & RI_MOUSE_MIDDLE_BUTTON_UP != 0 {
+            send_button(&mut guard, &peer_id, BTN_MIDDLE, false);
+        }
+        if flags & RI_MOUSE_BUTTON_4_DOWN != 0 {
+            send_button(&mut guard, &peer_id, BTN_BACK, true);
+        }
+        if flags & RI_MOUSE_BUTTON_4_UP != 0 {
+            send_button(&mut guard, &peer_id, BTN_BACK, false);
+        }
+        if flags & RI_MOUSE_BUTTON_5_DOWN != 0 {
+            send_button(&mut guard, &peer_id, BTN_FORWARD, true);
+        }
+        if flags & RI_MOUSE_BUTTON_5_UP != 0 {
+            send_button(&mut guard, &peer_id, BTN_FORWARD, false);
+        }
+        if flags & RI_MOUSE_WHEEL != 0 {
+            let delta = (data as i32) / WHEEL_DELTA;
+            if delta != 0 {
+                if remote_mode {
+                    guard.app_state.send_input_to(
+                        &peer_id,
+                        hyperio::net::protocol::InputPayload {
+                            kind: "mouse_wheel".to_string(),
+                            code: 0,
+                            value: delta,
+                            flags: 0,
+                            ts_ms: now_ms(),
+                        },
+                    );
+                }
+            }
+        }
+        if flags & RI_MOUSE_HWHEEL != 0 {
+            let delta = (data as i32) / WHEEL_DELTA;
+            if delta != 0 {
+                if remote_mode {
+                    guard.app_state.send_input_to(
+                        &peer_id,
+                        hyperio::net::protocol::InputPayload {
+                            kind: "mouse_wheel".to_string(),
+                            code: delta as u32,
+                            value: 0,
+                            flags: 0,
+                            ts_ms: now_ms(),
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    fn encode_i32(value: i32) -> u32 {
+        ((value << 1) ^ (value >> 31)) as u32
+    }
+
+    fn now_ms() -> u64 {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64
+    }
+
+    let local_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+    let local_h = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+    state.set_local_screen_size(local_w as u32, local_h as u32);
+
+    let _ = STATE.set(Mutex::new(RawState {
+        last_move: Instant::now(),
+        cursor_hidden: false,
+        local_w,
+        local_h,
+        gx: 0.0,
+        gy: 0.0,
+        has_pos: false,
+        app_state: state,
+    }));
+
+    let hwnd = match window.hwnd() {
+        Ok(h) => h.0 as windows_sys::Win32::Foundation::HWND,
+        Err(e) => {
+            log_line(&format!("[input] hwnd failed: {e}"));
+            return;
+        }
+    };
+
+    let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, raw_wnd_proc as _) };
+    if prev == 0 {
+        log_line(&format!("[input] SetWindowLongPtrW failed err={}", unsafe { GetLastError() }));
+        return;
+    }
+    let _ = PREV_WNDPROC.set(prev);
+
+    let rid = RAWINPUTDEVICE {
+        usUsagePage: 0x01,
+        usUsage: 0x02,
+        dwFlags: RIDEV_INPUTSINK,
+        hwndTarget: hwnd,
+    };
+    if unsafe { RegisterRawInputDevices(&rid, 1, size_of::<RAWINPUTDEVICE>() as u32) } == 0 {
+        log_line(&format!("[input] RegisterRawInputDevices failed err={}", unsafe { GetLastError() }));
+    } else {
+        log_line("[input] raw input ready (tauri hwnd)");
+    }
+}
+
+#[cfg(not(windows))]
+fn init_raw_input(_window: tauri::WebviewWindow, _state: Arc<hyperio::AppState>) {}
+
+#[cfg(windows)]
 fn is_elevated() -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::Security::{
@@ -139,7 +537,7 @@ fn is_elevated() -> bool {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     unsafe {
-        let mut token: isize = 0;
+        let mut token: *mut std::ffi::c_void = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
             return false;
         }
@@ -225,7 +623,7 @@ fn relaunch_as_admin_impl() -> Result<(), String> {
 
     let result = unsafe {
         ShellExecuteW(
-            0,
+            std::ptr::null_mut(),
             verb.as_ptr(),
             exe_w.as_ptr(),
             args_w.as_ref().map(|v| v.as_ptr()).unwrap_or(std::ptr::null()),
@@ -233,8 +631,8 @@ fn relaunch_as_admin_impl() -> Result<(), String> {
             SW_SHOW,
         )
     };
-    if result <= 32 {
-        Err(format!("ShellExecuteW failed: {result}"))
+    if (result as isize) <= 32 {
+        Err(format!("ShellExecuteW failed: {:?}", result))
     } else {
         Ok(())
     }

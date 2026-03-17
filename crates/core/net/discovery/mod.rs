@@ -137,6 +137,9 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                                         peer_addr,
                                         payload.capabilities,
                                     );
+                                    if let (Some(w), Some(h)) = (payload.screen_w, payload.screen_h) {
+                                        config.sessions.set_peer_screen_size(&payload.device_id, w, h);
+                                    }
                                     if is_new {
                                         crate::logln!(
                                             "[discovery] found device={} name={} addr={} caps=0x{:x}",
@@ -178,6 +181,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
 /// 构建发现广播包
 fn build_discovery_packet(config: &DiscoveryConfig, seq: u64) -> Vec<u8> {
     let codec = protocol::codec_from_env();
+    let (screen_w, screen_h) = config.sessions.local_screen_size();
     let msg = Message::Discovery(protocol::DiscoveryPayload {
         device_id: config.device_id.clone(),
         device_name: config.device_name.clone(),
@@ -187,6 +191,8 @@ fn build_discovery_packet(config: &DiscoveryConfig, seq: u64) -> Vec<u8> {
         capabilities: config.capabilities,
         listen_port: config.listen_port,
         protocol_version: protocol::PROTOCOL_VERSION,
+        screen_w: if screen_w > 0 { Some(screen_w) } else { None },
+        screen_h: if screen_h > 0 { Some(screen_h) } else { None },
     });
 
     let env = protocol::wrap_envelope(seq, now_ms(), &msg, codec);
