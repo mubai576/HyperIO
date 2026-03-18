@@ -229,6 +229,12 @@ button:hover {
   align-items: center;
 }
 
+.device-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .device-header-actions {
   display: inline-flex;
   align-items: center;
@@ -237,6 +243,12 @@ button:hover {
 
 .device-name {
   font-weight: 600;
+}
+
+.device-id {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .badge {

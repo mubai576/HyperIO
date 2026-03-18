@@ -22,6 +22,8 @@ pub struct PeerInfo {
     pub retry_count: u8,
     pub retry_enabled: bool,
     pub user_initiated: bool,
+    pub screen_w: Option<u32>,
+    pub screen_h: Option<u32>,
 }
 
 pub struct AppState {
@@ -134,6 +136,8 @@ impl AppState {
                 retry_count: p.retry_count,
                 retry_enabled: p.retry_enabled,
                 user_initiated: p.user_initiated,
+                screen_w: p.screen_w,
+                screen_h: p.screen_h,
             })
             .collect()
     }
@@ -142,7 +146,8 @@ impl AppState {
 pub fn start_backend() -> AppState {
     let storage = storage::Storage::new(std::path::PathBuf::from("data"));
     let device_id = storage.load_or_create_device_id();
-    let config = core::Config::load_with_device_id(device_id);
+    let device_name = storage.load_or_create_device_name();
+    let config = core::Config::load_with_device_id_and_name(device_id, device_name);
     crate::logln!("[daemon] starting on port {}", config.listen_port);
 
     let pair_code_hash = core::crypto::shared_string(config.pair_code_hash.clone());

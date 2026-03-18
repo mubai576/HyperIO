@@ -14,6 +14,8 @@ type PeerInfo = {
   retry_count?: number | null;
   retry_enabled?: boolean | null;
   user_initiated?: boolean | null;
+  screen_w?: number | null;
+  screen_h?: number | null;
 };
 
 type PermissionStatus = {
@@ -393,6 +395,11 @@ export default function App() {
     return `等待授权 ${attempt}/5`;
   };
 
+  const screenLabel = (peer: PeerInfo) => {
+    if (!peer.screen_w || !peer.screen_h) return "未知";
+    return `${peer.screen_w}x${peer.screen_h}`;
+  };
+
   const closePermissionGuide = () => {
     setShowPermissionGuide(false);
     try {
@@ -544,7 +551,7 @@ export default function App() {
                       <div className="recent-item" key={r.id}>
                         <div>
                           <div className="device-name">{r.name}</div>
-                          <div className="meta">ID: {r.id}</div>
+                          <div className="device-id">ID: {r.id}</div>
                         </div>
                         <button
                           className="btn-ghost"
@@ -591,7 +598,10 @@ export default function App() {
                 filteredPeers.map((p) => (
                   <div className="device" key={p.id}>
                     <div className="device-header">
-                      <div className="device-name">{p.name}</div>
+                      <div className="device-title">
+                        <div className="device-name">{p.name}</div>
+                        <div className="device-id">ID: {p.id}</div>
+                      </div>
                       <div className="device-header-actions">
                         <div
                           className={`badge ${
@@ -622,8 +632,8 @@ export default function App() {
                     </div>
                     {!collapsed[p.id] && (
                       <>
-                        <div className="meta">ID: {p.id}</div>
                         <div className="meta">ADDR: {p.addr}</div>
+                        <div className="meta">RES: {screenLabel(p)}</div>
                         <div className="meta">STATE: {p.state}</div>
                         <div className="meta">CAPS: 0x{p.caps.toString(16)}</div>
                         {p.last_error && (

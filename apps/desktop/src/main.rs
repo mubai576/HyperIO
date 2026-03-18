@@ -24,6 +24,8 @@ struct PeerInfo {
     retry_count: u8,
     retry_enabled: bool,
     user_initiated: bool,
+    screen_w: Option<u32>,
+    screen_h: Option<u32>,
 }
 
 #[tauri::command]
@@ -51,6 +53,8 @@ fn list_peers(state: tauri::State<Arc<hyperio::AppState>>) -> Vec<PeerInfo> {
             retry_count: p.retry_count,
             retry_enabled: p.retry_enabled,
             user_initiated: p.user_initiated,
+            screen_w: p.screen_w,
+            screen_h: p.screen_h,
         })
         .collect()
 }

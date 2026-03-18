@@ -20,6 +20,10 @@ impl Storage {
         self.base_dir.join("device_id")
     }
 
+    pub fn device_name_path(&self) -> PathBuf {
+        self.base_dir.join("device_name")
+    }
+
     pub fn load_trust(&self) -> Vec<TrustRecord> {
         let path = self.trust_path();
         let data = fs::read_to_string(&path).unwrap_or_default();
@@ -53,5 +57,21 @@ impl Storage {
         }
         let _ = fs::write(path, &id);
         id
+    }
+
+    pub fn load_or_create_device_name(&self) -> String {
+        let path = self.device_name_path();
+        if let Ok(name) = fs::read_to_string(&path) {
+            let name = name.trim().to_string();
+            if !name.is_empty() {
+                return name;
+            }
+        }
+        let name = crate::core::ids::device_name();
+        if let Some(dir) = path.parent() {
+            let _ = fs::create_dir_all(dir);
+        }
+        let _ = fs::write(path, &name);
+        name
     }
 }

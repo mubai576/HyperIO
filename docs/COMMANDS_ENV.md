@@ -30,7 +30,11 @@
 - `HYPERIO_CODEC`
   - 编码格式：`bincode`（默认）或 `json`
   - 例：`set HYPERIO_CODEC=json`
+- `HYPERIO_DEVICE_ID_PREFIX`
+  - 设备 ID 前缀（可用作版本位/兼容标记）
+  - 例：`set HYPERIO_DEVICE_ID_PREFIX=v1`
  
 ## 持久化
 - 信任列表：`data/trust.json`
 - 设备 ID：`data/device_id`
+- 设备名称：`data/device_name`
