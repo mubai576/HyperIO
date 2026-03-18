@@ -46,6 +46,6 @@
 6. M5 体验优化与稳定性
 
 **下一步**
-1. 详见 `doc/TODO.md`
-2. 命令与环境变量参见 `doc/COMMANDS_ENV.md`
-3. 架构梳理参见 `doc/architecture/overview.md`
+1. 详见 `docs/TODO.md`
+2. 命令与环境变量参见 `docs/COMMANDS_ENV.md`
+3. 架构梳理参见 `docs/architecture/overview.md`
