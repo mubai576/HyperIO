@@ -180,7 +180,6 @@ impl SessionManager {
             return;
         }
         let allowed_caps = payload.capabilities & self.local_caps;
-        self.touch_peer_discovery(payload.device_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.device_id.clone(),
@@ -191,6 +190,8 @@ impl SessionManager {
             allowed_caps,
             SessionState::Pending,
         );
+        self.touch_peer_discovery(payload.device_id.as_str(), peer_addr);
+        self.touch_peer_connected(payload.device_id.as_str(), peer_addr);
         if let (Some(w), Some(h)) = (payload.screen_w, payload.screen_h) {
             self.set_peer_screen_size(&payload.device_id, w, h);
         }
@@ -221,7 +222,6 @@ impl SessionManager {
         peer_addr: std::net::SocketAddr,
     ) {
         let allowed_caps = payload.requested_caps & self.local_caps;
-        self.touch_peer_discovery(payload.requester_id.as_str(), peer_addr);
         self.insert_peer(
             HandshakeIntent {
                 peer_id: payload.requester_id.clone(),
@@ -232,6 +232,8 @@ impl SessionManager {
             allowed_caps,
             SessionState::Pending,
         );
+        self.touch_peer_discovery(payload.requester_id.as_str(), peer_addr);
+        self.touch_peer_connected(payload.requester_id.as_str(), peer_addr);
         self.mark_user_initiated(&payload.requester_id, false);
         if allowed_caps == 0 {
             self.send_auth_response_with_reason(

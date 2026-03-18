@@ -124,12 +124,15 @@ export default function App() {
     [peers]
   );
 
+  const isPendingPeer = (peer: PeerInfo) =>
+    peer.state === "pending" || peer.pending_since_ms != null;
+
   const filteredPeers = useMemo(() => {
     switch (filter) {
       case "online":
         return peers.filter((p) => p.connected_online);
       case "pending":
-        return peers.filter((p) => p.state === "pending");
+        return peers.filter((p) => isPendingPeer(p));
       default:
         return peers;
     }
@@ -605,7 +608,9 @@ export default function App() {
                       <div className="device-header-actions">
                         <div
                           className={`badge ${
-                            p.last_error === "waiting_reconnect"
+                            isPendingPeer(p)
+                              ? "waiting"
+                              : p.last_error === "waiting_reconnect"
                               ? "waiting"
                               : p.connected_online
                               ? "online"
@@ -614,7 +619,9 @@ export default function App() {
                               : "offline"
                           }`}
                         >
-                          {p.last_error === "waiting_reconnect"
+                          {isPendingPeer(p)
+                            ? "pending"
+                            : p.last_error === "waiting_reconnect"
                             ? "waiting"
                             : p.connected_online
                             ? "online"
