@@ -27,7 +27,6 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
             <div className="panel-title">被控端</div>
             <div className="panel-sub">仅保留接入请求信息与授权操作</div>
           </div>
-          <div className="controlled-badge">等待确认</div>
         </div>
 
         <div className="controlled-card">

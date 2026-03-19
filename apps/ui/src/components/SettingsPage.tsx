@@ -2,8 +2,6 @@ import type { PermissionStatus } from "../types";
 
 type SettingsPageProps = {
   permission: PermissionStatus | null;
-  permissionLoading: boolean;
-  loadPermissionStatus: () => void;
   code: string;
   setCode: (next: string) => void;
   submitCode: () => void;
@@ -20,8 +18,6 @@ type SettingsPageProps = {
 export function SettingsPage(props: SettingsPageProps) {
   const {
     permission,
-    permissionLoading,
-    loadPermissionStatus,
     code,
     setCode,
     submitCode,
@@ -64,9 +60,6 @@ export function SettingsPage(props: SettingsPageProps) {
         <div className="settings-group">
           <div className="settings-group-head">
             <div className="settings-group-title">启动行为</div>
-            <button className="btn ghost tiny-btn" type="button" onClick={loadPermissionStatus} disabled={permissionLoading}>
-              {permissionLoading ? "检测中..." : "刷新状态"}
-            </button>
           </div>
 
           <div className="setting-row">

@@ -13,7 +13,6 @@ export default function App() {
   const [mode, setMode] = useState<AppMode>(() => loadMode());
   const [code, setCode] = useState("");
   const [peers, setPeers] = useState<PeerInfo[]>([]);
-  const [lastSync, setLastSync] = useState("-");
   const [recents, setRecents] = useState<RecentPeer[]>([]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [permission, setPermission] = useState<PermissionStatus | null>(null);
@@ -82,7 +81,6 @@ export default function App() {
       try {
         const list = await invoke<PeerInfo[]>("list_peers");
         setPeers(list);
-        setLastSync(new Date().toLocaleTimeString());
         localStorage.setItem(STORAGE.peersCache, JSON.stringify(list));
       } catch {
         if (peers.length !== 0) return;
@@ -90,7 +88,6 @@ export default function App() {
           const cached = localStorage.getItem(STORAGE.peersCache);
           if (cached) {
             setPeers(JSON.parse(cached) as PeerInfo[]);
-            setLastSync("缓存");
           }
         } catch {
           // ignore
@@ -249,19 +246,7 @@ export default function App() {
   };
 
   const rightActions =
-    mode === "controller" ? (
-      <div className="top-mode-actions active">
-        <button className="btn ghost" onClick={clearRecents}>
-          清空记录
-        </button>
-      </div>
-    ) : mode === "controlled" ? (
-      <div className="top-mode-actions active">
-        <button className="btn ghost" onClick={loadPermissionStatus} disabled={permissionLoading}>
-          {permissionLoading ? "检测中..." : "刷新状态"}
-        </button>
-      </div>
-    ) : (
+    mode === "controller" ? null : mode === "controlled" ? null : (
       <div className="top-mode-actions active">
         <button className="btn ghost">查看日志</button>
       </div>
@@ -286,7 +271,6 @@ export default function App() {
           peers={peers}
           clearRecents={clearRecents}
           connectPeer={connectPeer}
-          lastSync={lastSync}
           filteredPeers={peers}
           collapsed={collapsed}
           toggleCollapsed={toggleCollapsed}
@@ -307,8 +291,6 @@ export default function App() {
       {mode === "settings" && (
         <SettingsPage
           permission={permission}
-          permissionLoading={permissionLoading}
-          loadPermissionStatus={loadPermissionStatus}
           code={code}
           setCode={setCode}
           submitCode={submitCode}

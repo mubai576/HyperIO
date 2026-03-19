@@ -10,7 +10,6 @@ type ControllerPageProps = {
   peers: PeerInfo[];
   clearRecents: () => void;
   connectPeer: (peerId: string) => void;
-  lastSync: string;
   filteredPeers: PeerInfo[];
   collapsed: Record<string, boolean>;
   toggleCollapsed: (peerId: string) => void;
@@ -51,7 +50,6 @@ export function ControllerPage(props: ControllerPageProps) {
     peers,
     clearRecents,
     connectPeer,
-    lastSync,
     filteredPeers,
     collapsed,
     toggleCollapsed,
@@ -70,7 +68,6 @@ export function ControllerPage(props: ControllerPageProps) {
             <div className="panel-title">设备</div>
             <div className="panel-sub">控制端设备列表与连接动作</div>
           </div>
-          <div className="panel-badge">同步 {lastSync}</div>
         </div>
 
         {mismatchPeers.length > 0 && (
