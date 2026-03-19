@@ -9,33 +9,51 @@
   <body>
     <div class="app">
       <header class="topbar">
-        <div class="brand">
-          <div class="brand-mark">H</div>
-          <div class="brand-text">
-            <div class="brand-name">HyperIO</div>
-            <div class="brand-sub">屏幕布局与设备协作</div>
+        <div class="topbar-left">
+          <div class="brand">
+            <div class="brand-mark">H</div>
+            <div class="brand-text">
+              <div class="brand-name">HyperIO</div>
+              <div class="brand-sub">屏幕布局与设备协作</div>
+            </div>
           </div>
-        </div>
-        <div class="top-actions">
-          <div class="mode-switch" id="modeSwitch">
-            <div class="mode-switch-pill" id="modeSwitchPill"></div>
-            <button class="mode-btn active" type="button" data-mode="controller">控制端</button>
-            <button class="mode-btn" type="button" data-mode="controlled">被控端</button>
-          </div>
-          <div class="top-mode-actions mode-actions-controller active" data-actions="controller">
-            <div class="status-pill">
+
+          <div class="top-status-stack">
+            <div class="status-pill top-mode-status active" data-status="controller">
               <span class="dot"></span>
               在线 3 / 6
             </div>
+            <div class="status-pill top-mode-status" data-status="controlled">
+              <span class="dot"></span>
+              等待接入请求
+            </div>
+            <div class="status-pill top-mode-status" data-status="settings">
+              <span class="dot"></span>
+              启动与输入设置
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <div class="mode-switch" id="modeSwitch">
+            <div class="mode-switch-pill" id="modeSwitchPill"></div>
+            <button class="mode-btn" type="button" data-mode="controlled">被控端</button>
+            <button class="mode-btn active" type="button" data-mode="controller">控制端</button>
+            <button class="mode-btn" type="button" data-mode="settings">设置</button>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <div class="top-mode-actions mode-actions-controller active" data-actions="controller">
             <button class="btn ghost" type="button">保存布局</button>
             <button class="btn primary" type="button">开始控制</button>
           </div>
 
           <div class="top-mode-actions mode-actions-controlled" data-actions="controlled">
-            <div class="status-pill">
-              <span class="dot"></span>
-              等待接入请求
-            </div>
+          </div>
+
+          <div class="top-mode-actions mode-actions-settings" data-actions="settings">
+            <button class="btn ghost" type="button">查看日志</button>
           </div>
         </div>
       </header>
@@ -249,6 +267,72 @@
                   <div class="history-meta">192.168.31.33 · 曾被拒绝 1 次</div>
                 </div>
                 <button class="btn tiny ghost" type="button">清除记录</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <main class="settings-shell mode-panel" data-panel="settings">
+        <section class="settings-preview">
+          <div class="settings-header-card">
+            <div>
+              <div class="panel-title">设置</div>
+              <div class="panel-sub">仅保留启动行为与输入回报率</div>
+            </div>
+            <div class="controlled-badge">简化设置页</div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">启动行为</div>
+
+            <div class="setting-row">
+              <div class="setting-copy">
+                <div class="setting-name">管理员模式运行</div>
+                <div class="setting-desc">下次启动时优先以管理员权限运行，打开后通常需要重启应用。</div>
+              </div>
+              <button class="switch active" type="button" aria-label="管理员模式运行">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-copy">
+                <div class="setting-name">开机自启</div>
+                <div class="setting-desc">系统登录后自动启动 HyperIO，适合长期常驻协作场景。</div>
+              </div>
+              <button class="switch active" type="button" aria-label="开机自启">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-copy">
+                <div class="setting-name">静默启动</div>
+                <div class="setting-desc">启动后不主动展示主窗口，直接进入后台等待连接请求。</div>
+              </div>
+              <button class="switch" type="button" aria-label="静默启动">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="settings-group-title">输入回报率</div>
+
+            <div class="rate-card">
+              <div class="rate-copy">
+                <div class="setting-name">鼠标回报率</div>
+                <div class="setting-desc">控制端发送远程鼠标事件的频率，频率越高，输入越细腻。</div>
+              </div>
+
+              <div class="rate-control">
+                <input type="range" min="125" max="1000" step="25" value="250" />
+                <div class="rate-markers">
+                  <span>125 Hz</span>
+                  <span class="rate-value">250 Hz</span>
+                  <span>1000 Hz</span>
+                </div>
               </div>
             </div>
           </div>
@@ -663,7 +747,12 @@
       const updateModePill = (mode) => {
         const pill = document.getElementById("modeSwitchPill");
         if (!pill) return;
-        pill.style.transform = mode === "controlled" ? "translateX(100%)" : "translateX(0)";
+        const offsets = {
+          controlled: "0%",
+          controller: "100%",
+          settings: "200%",
+        };
+        pill.style.transform = `translateX(${offsets[mode] || "0%"})`;
       };
 
       document.querySelectorAll(".mode-btn").forEach((button) => {
@@ -700,6 +789,9 @@
           });
           document.querySelectorAll(".top-mode-actions").forEach((actions) => {
             actions.classList.toggle("active", actions.dataset.actions === currentMode);
+          });
+          document.querySelectorAll(".top-mode-status").forEach((status) => {
+            status.classList.toggle("active", status.dataset.status === currentMode);
           });
           window.setTimeout(() => {
             isAnimatingMode = false;
