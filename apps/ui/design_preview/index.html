@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HyperIO UI 设计稿预览</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">H</div>
+          <div class="brand-text">
+            <div class="brand-name">HyperIO</div>
+            <div class="brand-sub">屏幕布局与设备协作</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <div class="mode-switch" id="modeSwitch">
+            <div class="mode-switch-pill" id="modeSwitchPill"></div>
+            <button class="mode-btn active" type="button" data-mode="controller">控制端</button>
+            <button class="mode-btn" type="button" data-mode="controlled">被控端</button>
+          </div>
+          <div class="top-mode-actions mode-actions-controller active" data-actions="controller">
+            <div class="status-pill">
+              <span class="dot"></span>
+              在线 3 / 6
+            </div>
+            <button class="btn ghost" type="button">保存布局</button>
+            <button class="btn primary" type="button">开始控制</button>
+          </div>
+
+          <div class="top-mode-actions mode-actions-controlled" data-actions="controlled">
+            <div class="status-pill">
+              <span class="dot"></span>
+              等待接入请求
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="layout mode-panel active" data-panel="controller">
+        <aside class="panel left">
+          <div class="panel-title">设备</div>
+
+          <div class="device-list">
+            <div
+              class="device-card active"
+              draggable="true"
+              data-device="alpha"
+              data-name="DESKTOP-ALPHA"
+            >
+              <div class="device-head">
+                <div class="device-name">DESKTOP-ALPHA</div>
+                <span class="tag online">本机</span>
+              </div>
+              <div class="device-meta">ID: v1-10:2A:3B:4C:5D:6E:7F</div>
+              <div class="device-meta">1920 x 1080 · 100%</div>
+              <div class="device-actions">
+                <button class="btn tiny" type="button" disabled>当前控制端</button>
+                <button class="btn tiny ghost" type="button">布局基准</button>
+              </div>
+            </div>
+
+            <div
+              class="device-card"
+              draggable="true"
+              data-device="laptop"
+              data-name="WORK-LAPTOP"
+            >
+              <div class="device-head">
+                <div class="device-name">WORK-LAPTOP</div>
+                <span class="tag pending">待授权</span>
+              </div>
+              <div class="device-meta">ID: v1-44:55:66:77:88:99:AA</div>
+              <div class="device-meta">2560 x 1600 · 150%</div>
+              <div class="device-meta">状态：对端已发起接入请求</div>
+              <div class="device-actions">
+                <button class="btn tiny" type="button">允许</button>
+                <button class="btn tiny ghost" type="button">拒绝</button>
+              </div>
+            </div>
+
+            <div
+              class="device-card"
+              draggable="true"
+              data-device="studio"
+              data-name="STUDIO-MINI"
+            >
+              <div class="device-head">
+                <div class="device-name">STUDIO-MINI</div>
+                <span class="tag online">在线</span>
+              </div>
+              <div class="device-meta">ID: v1-AA:BB:CC:DD:EE:FF:12</div>
+              <div class="device-meta">3840 x 2160 · 100%</div>
+              <div class="device-meta">状态：已授权，可建立远程控制</div>
+              <div class="device-actions">
+                <button class="btn tiny" type="button">连接</button>
+                <button class="btn tiny ghost" type="button">移除</button>
+              </div>
+            </div>
+
+            <div
+              class="device-card muted"
+              draggable="true"
+              data-device="tablet"
+              data-name="TABLET-01"
+            >
+              <div class="device-head">
+                <div class="device-name">TABLET-01</div>
+                <span class="tag offline">离线</span>
+              </div>
+              <div class="device-meta">ID: v1-12:34:56:78:90:AB:CD</div>
+              <div class="device-meta">2160 x 1440 · 125%</div>
+              <div class="device-meta">状态：设备离线，保留历史信任记录</div>
+              <div class="device-actions">
+                <button class="btn tiny ghost" type="button">重新发现</button>
+                <button class="btn tiny ghost" type="button">清除授权</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <main class="panel canvas">
+          <div class="panel-title">屏幕布局</div>
+          <div class="panel-sub">拖动屏幕调整相对位置，靠近边缘时自动吸附并形成连接</div>
+
+          <div class="canvas-toolbar">
+            <div class="legend">
+              <span class="legend-dot primary"></span>
+              主显示器
+            </div>
+            <div class="legend">
+              <span class="legend-dot crossing"></span>
+              吸附连接
+            </div>
+            <div class="canvas-copy">初始化会居中平铺，拖动过程中实时吸附</div>
+          </div>
+
+          <div class="selection-bar">
+            <div class="selection-main">
+              <div class="selection-title">当前选中</div>
+              <div class="selection-name" id="selectedName">STUDIO-MINI</div>
+            </div>
+            <div class="selection-meta">
+              <span>锚点 <strong id="anchorName">DESKTOP-ALPHA</strong></span>
+              <span>接触边 <strong id="sideLabel">右侧</strong></span>
+              <span>共享边长 <strong id="sharedEdge">112 px</strong></span>
+            </div>
+          </div>
+
+          <div class="canvas-area cross-enabled edge-enabled" id="canvas">
+            <div class="grid-bg"></div>
+            <div class="origin-tag">主显示器锚点</div>
+
+            <div class="screen" data-device="alpha">
+              <div class="screen-index">1</div>
+              <div class="screen-title">DESKTOP-ALPHA</div>
+              <div class="screen-meta">1920 x 1080</div>
+              <div class="screen-badge local">主显示器</div>
+            </div>
+
+            <div class="screen" data-device="studio">
+              <div class="screen-index">2</div>
+              <div class="screen-title">STUDIO-MINI</div>
+              <div class="screen-meta">3840 x 2160</div>
+              <div class="screen-badge">右侧</div>
+            </div>
+
+            <div class="screen" data-device="laptop">
+              <div class="screen-index">3</div>
+              <div class="screen-title">WORK-LAPTOP</div>
+              <div class="screen-meta">2560 x 1600</div>
+              <div class="screen-badge pending">待授权</div>
+            </div>
+
+            <div class="screen" data-device="tablet">
+              <div class="screen-index">4</div>
+              <div class="screen-title">TABLET-01</div>
+              <div class="screen-meta">2160 x 1440</div>
+              <div class="screen-badge offline">离线</div>
+            </div>
+
+            <div class="align-line x" id="alignX"></div>
+            <div class="align-line y" id="alignY"></div>
+
+            <div class="hint" id="hint">
+              拖动副屏时会优先吸附到最近的主边，布局始终保持屏幕边缘相接。
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <main class="controlled-shell mode-panel" data-panel="controlled">
+        <section class="controlled-preview">
+          <div class="controlled-header">
+            <div>
+              <div class="panel-title">被控端</div>
+              <div class="panel-sub">仅保留接入请求信息与授权操作</div>
+            </div>
+            <div class="controlled-badge">等待确认</div>
+          </div>
+
+          <div class="controlled-card">
+            <div class="controlled-request">
+              <div class="request-title">DESKTOP-ALPHA 请求控制此设备</div>
+              <div class="request-meta">来源 IP: 192.168.31.15</div>
+              <div class="request-meta">设备 ID: v1-10:2A:3B:4C:5D:6E:7F</div>
+            </div>
+
+            <div class="request-capabilities">
+              <span class="request-chip">键鼠控制</span>
+              <span class="request-chip">剪贴板同步</span>
+            </div>
+
+            <div class="request-tip">
+              允许后，对端可控制当前设备。拒绝后，本次请求立即失效。
+            </div>
+
+            <div class="controlled-actions">
+              <button class="btn ghost" type="button">拒绝</button>
+              <button class="btn primary" type="button">允许</button>
+            </div>
+          </div>
+
+          <div class="connected-history">
+            <div class="history-title">连接过的设备</div>
+            <div class="history-list">
+              <div class="history-item">
+                <div class="history-main">
+                  <div class="history-name">DESKTOP-ALPHA</div>
+                  <div class="history-meta">192.168.31.15 · 上次连接 2 分钟前</div>
+                </div>
+                <button class="btn tiny ghost" type="button">查看记录</button>
+              </div>
+
+              <div class="history-item">
+                <div class="history-main">
+                  <div class="history-name">STUDIO-MINI</div>
+                  <div class="history-meta">192.168.31.21 · 上次连接 昨天 22:14</div>
+                </div>
+                <button class="btn tiny ghost" type="button">查看记录</button>
+              </div>
+
+              <div class="history-item">
+                <div class="history-main">
+                  <div class="history-name">WORK-LAPTOP</div>
+                  <div class="history-meta">192.168.31.33 · 曾被拒绝 1 次</div>
+                </div>
+                <button class="btn tiny ghost" type="button">清除记录</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const state = {
+        selected: "studio",
+        positions: {},
+        layout: {
+          studio: { anchor: "alpha", side: "right", align: "start", offset: 0 },
+          laptop: { anchor: "alpha", side: "top", align: "center", offset: 0 },
+          tablet: { anchor: "alpha", side: "left", align: "end", offset: 0 },
+        },
+        sizes: {
+          alpha: { w: 240, h: 136 },
+          studio: { w: 198, h: 112 },
+          laptop: { w: 192, h: 120 },
+          tablet: { w: 180, h: 120 },
+        },
+      };
+
+      const SIDE_LABELS = {
+        left: "左侧",
+        right: "右侧",
+        top: "上方",
+        bottom: "下方",
+      };
+      const SNAP_THRESHOLD = 88;
+
+      const canvas = document.getElementById("canvas");
+      const alignX = document.getElementById("alignX");
+      const alignY = document.getElementById("alignY");
+      const hint = document.getElementById("hint");
+      const selectedName = document.getElementById("selectedName");
+      const anchorName = document.getElementById("anchorName");
+      const sideLabel = document.getElementById("sideLabel");
+      const sharedEdge = document.getElementById("sharedEdge");
+
+      const screens = Array.from(document.querySelectorAll(".screen"));
+      const cards = Array.from(document.querySelectorAll(".device-card"));
+
+      let dragState = null;
+      let currentMode = "controller";
+      let isAnimatingMode = false;
+
+      const getScreen = (device) => screens.find((screen) => screen.dataset.device === device);
+      const getCard = (device) => cards.find((card) => card.dataset.device === device);
+
+      const getRect = (device, pos = state.positions[device]) => {
+        const size = state.sizes[device];
+        return {
+          left: pos.x,
+          top: pos.y,
+          right: pos.x + size.w,
+          bottom: pos.y + size.h,
+          width: size.w,
+          height: size.h,
+        };
+      };
+
+      const clearGuides = () => {
+        alignX.style.opacity = "0";
+        alignY.style.opacity = "0";
+      };
+
+      const showGuides = (x, y) => {
+        if (typeof x === "number") {
+          alignX.style.left = `${x}px`;
+          alignX.style.opacity = "1";
+        } else {
+          alignX.style.opacity = "0";
+        }
+
+        if (typeof y === "number") {
+          alignY.style.top = `${y}px`;
+          alignY.style.opacity = "1";
+        } else {
+          alignY.style.opacity = "0";
+        }
+      };
+
+      const renderPositions = () => {
+        screens.forEach((screen) => {
+          const device = screen.dataset.device;
+          const pos = state.positions[device];
+          const size = state.sizes[device];
+          if (!pos || !size) return;
+          screen.style.left = `${pos.x}px`;
+          screen.style.top = `${pos.y}px`;
+          screen.style.width = `${size.w}px`;
+          screen.style.height = `${size.h}px`;
+        });
+      };
+
+      const updateBadge = (device) => {
+        const badge = getScreen(device)?.querySelector(".screen-badge");
+        if (!badge) return;
+
+        if (device === "alpha") {
+          badge.className = "screen-badge local";
+          badge.textContent = "主显示器";
+          return;
+        }
+
+        const tagText = getCard(device)?.querySelector(".tag")?.textContent?.trim() || "";
+        badge.className = "screen-badge";
+
+        if (tagText === "待授权") {
+          badge.classList.add("pending");
+          badge.textContent = "待授权";
+          return;
+        }
+
+        if (tagText === "离线") {
+          badge.classList.add("offline");
+          badge.textContent = "离线";
+          return;
+        }
+
+        badge.textContent = SIDE_LABELS[state.layout[device]?.side] || "已连接";
+      };
+
+      const updateBadges = () => {
+        Object.keys(state.sizes).forEach(updateBadge);
+      };
+
+      const centerLayout = () => {
+        const devices = Object.keys(state.positions);
+        if (devices.length === 0) return;
+
+        const bounds = devices.reduce(
+          (acc, device) => {
+            const rect = getRect(device);
+            return {
+              left: Math.min(acc.left, rect.left),
+              top: Math.min(acc.top, rect.top),
+              right: Math.max(acc.right, rect.right),
+              bottom: Math.max(acc.bottom, rect.bottom),
+            };
+          },
+          { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+        );
+
+        const width = bounds.right - bounds.left;
+        const height = bounds.bottom - bounds.top;
+        const targetLeft = Math.round((canvas.clientWidth - width) / 2);
+        const targetTop = Math.round((canvas.clientHeight - height) / 2);
+        const dx = targetLeft - bounds.left;
+        const dy = targetTop - bounds.top;
+
+        devices.forEach((device) => {
+          state.positions[device] = {
+            x: state.positions[device].x + dx,
+            y: state.positions[device].y + dy,
+          };
+        });
+      };
+
+      const applyRelation = (device) => {
+        const relation = state.layout[device];
+        if (!relation) return;
+
+        const anchor = getRect(relation.anchor);
+        const size = state.sizes[device];
+        let x = anchor.left;
+        let y = anchor.top;
+
+        if (relation.side === "left") x = anchor.left - size.w;
+        if (relation.side === "right") x = anchor.right;
+        if (relation.side === "top") y = anchor.top - size.h;
+        if (relation.side === "bottom") y = anchor.bottom;
+
+        if (relation.side === "left" || relation.side === "right") {
+          const start = anchor.top;
+          const center = anchor.top + Math.round((anchor.height - size.h) / 2);
+          const end = anchor.bottom - size.h;
+          const base = relation.align === "start" ? start : relation.align === "end" ? end : center;
+          y = base + relation.offset;
+        } else {
+          const start = anchor.left;
+          const center = anchor.left + Math.round((anchor.width - size.w) / 2);
+          const end = anchor.right - size.w;
+          const base = relation.align === "start" ? start : relation.align === "end" ? end : center;
+          x = base + relation.offset;
+        }
+
+        state.positions[device] = { x, y };
+      };
+
+      const computeSharedEdge = (device) => {
+        if (device === "alpha") return 0;
+        const relation = state.layout[device];
+        if (!relation) return 0;
+
+        const current = getRect(device);
+        const anchor = getRect(relation.anchor);
+
+        if (relation.side === "left" || relation.side === "right") {
+          return Math.max(0, Math.min(current.bottom, anchor.bottom) - Math.max(current.top, anchor.top));
+        }
+
+        return Math.max(0, Math.min(current.right, anchor.right) - Math.max(current.left, anchor.left));
+      };
+
+      const updateSelection = () => {
+        if (state.selected === "alpha") {
+          selectedName.textContent = "DESKTOP-ALPHA";
+          anchorName.textContent = "固定锚点";
+          sideLabel.textContent = "主显示器";
+          sharedEdge.textContent = "全屏";
+          return;
+        }
+
+        const relation = state.layout[state.selected];
+        selectedName.textContent = getCard(state.selected)?.dataset.name || "未知设备";
+        anchorName.textContent = getCard(relation.anchor)?.dataset.name || "DESKTOP-ALPHA";
+        sideLabel.textContent = SIDE_LABELS[relation.side] || "右侧";
+        sharedEdge.textContent = `${Math.round(computeSharedEdge(state.selected))} px`;
+      };
+
+      const setSelected = (device) => {
+        state.selected = device;
+        screens.forEach((screen) => {
+          screen.classList.toggle("is-selected", screen.dataset.device === device);
+        });
+        cards.forEach((card) => {
+          card.classList.toggle("active", card.dataset.device === device);
+        });
+        updateSelection();
+      };
+
+      const buildCandidate = (device, anchorDevice, side, pointer) => {
+        const anchor = getRect(anchorDevice);
+        const size = state.sizes[device];
+
+        if (side === "left" || side === "right") {
+          const x = side === "left" ? anchor.left - size.w : anchor.right;
+          const start = anchor.top;
+          const center = anchor.top + Math.round((anchor.height - size.h) / 2);
+          const end = anchor.bottom - size.h;
+          const variants = [
+            { align: "start", value: start },
+            { align: "center", value: center },
+            { align: "end", value: end },
+          ];
+          const nearest = variants.reduce((best, current) =>
+            Math.abs(pointer.y - current.value) < Math.abs(pointer.y - best.value) ? current : best
+          );
+          return {
+            anchor: anchorDevice,
+            side,
+            align: nearest.align,
+            offset: Math.round(pointer.y - nearest.value),
+            x,
+            y: pointer.y,
+            guideX: side === "left" ? x + size.w : x,
+            guideY: nearest.value + (nearest.align === "center" ? size.h / 2 : nearest.align === "end" ? size.h : 0),
+            score: Math.abs(pointer.x - x),
+          };
+        }
+
+        const y = side === "top" ? anchor.top - size.h : anchor.bottom;
+        const start = anchor.left;
+        const center = anchor.left + Math.round((anchor.width - size.w) / 2);
+        const end = anchor.right - size.w;
+        const variants = [
+          { align: "start", value: start },
+          { align: "center", value: center },
+          { align: "end", value: end },
+        ];
+        const nearest = variants.reduce((best, current) =>
+          Math.abs(pointer.x - current.value) < Math.abs(pointer.x - best.value) ? current : best
+        );
+        return {
+          anchor: anchorDevice,
+          side,
+          align: nearest.align,
+          offset: Math.round(pointer.x - nearest.value),
+          x: pointer.x,
+          y,
+          guideX: nearest.value + (nearest.align === "center" ? size.w / 2 : nearest.align === "end" ? size.w : 0),
+          guideY: side === "top" ? y + size.h : y,
+          score: Math.abs(pointer.y - y),
+        };
+      };
+
+      const chooseBestAttachment = (device, pointer) => {
+        const candidates = [];
+        Object.keys(state.positions).forEach((anchorDevice) => {
+          if (anchorDevice === device) return;
+          ["left", "right", "top", "bottom"].forEach((side) => {
+            candidates.push(buildCandidate(device, anchorDevice, side, pointer));
+          });
+        });
+        candidates.sort((a, b) => a.score - b.score);
+        return candidates[0];
+      };
+
+      const commitAttachment = (device, candidate) => {
+        state.layout[device] = {
+          anchor: candidate.anchor,
+          side: candidate.side,
+          align: candidate.align,
+          offset: candidate.offset,
+        };
+        state.positions[device] = { x: candidate.x, y: candidate.y };
+        updateBadge(device);
+      };
+
+      const resetLayout = () => {
+        state.layout = {
+          studio: { anchor: "alpha", side: "right", align: "start", offset: 0 },
+          laptop: { anchor: "alpha", side: "top", align: "center", offset: 0 },
+          tablet: { anchor: "alpha", side: "left", align: "end", offset: 0 },
+        };
+
+        state.positions = {
+          alpha: { x: 0, y: 0 },
+          studio: { x: 0, y: 0 },
+          laptop: { x: 0, y: 0 },
+          tablet: { x: 0, y: 0 },
+        };
+
+        ["studio", "laptop", "tablet"].forEach(applyRelation);
+        centerLayout();
+        renderPositions();
+        updateBadges();
+        updateSelection();
+      };
+
+      const onPointerMove = (event) => {
+        if (!dragState) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const pointer = {
+          x: event.clientX - rect.left - dragState.offsetX,
+          y: event.clientY - rect.top - dragState.offsetY,
+        };
+
+        const device = dragState.device;
+        const candidate = chooseBestAttachment(device, pointer);
+
+        if (candidate && candidate.score <= SNAP_THRESHOLD) {
+          state.positions[device] = { x: candidate.x, y: candidate.y };
+          dragState.candidate = candidate;
+          showGuides(candidate.guideX, candidate.guideY);
+        } else {
+          state.positions[device] = pointer;
+          dragState.candidate = null;
+          clearGuides();
+        }
+
+        renderPositions();
+      };
+
+      const onPointerUp = () => {
+        if (!dragState) return;
+
+        const { device, screen, candidate } = dragState;
+        screen.classList.remove("dragging");
+        clearGuides();
+
+        if (candidate) {
+          commitAttachment(device, candidate);
+        }
+
+        renderPositions();
+        updateSelection();
+        hint.textContent = "拖动副屏时会优先吸附到最近的主边，布局始终保持屏幕边缘相接。";
+        dragState = null;
+      };
+
+      screens.forEach((screen) => {
+        const device = screen.dataset.device;
+
+        screen.addEventListener("pointerdown", (event) => {
+          if (device === "alpha") {
+            setSelected(device);
+            return;
+          }
+
+          event.preventDefault();
+          const rect = canvas.getBoundingClientRect();
+          const pos = state.positions[device];
+
+          dragState = {
+            device,
+            screen,
+            offsetX: event.clientX - rect.left - pos.x,
+            offsetY: event.clientY - rect.top - pos.y,
+            candidate: null,
+          };
+
+          setSelected(device);
+          screen.classList.add("dragging");
+          hint.textContent = "拖动中，靠近其它屏幕边缘时会自动吸附。";
+        });
+
+        screen.addEventListener("click", () => {
+          setSelected(device);
+        });
+      });
+
+      cards.forEach((card) => {
+        const device = card.dataset.device;
+        card.addEventListener("click", () => setSelected(device));
+      });
+
+      const updateModePill = (mode) => {
+        const pill = document.getElementById("modeSwitchPill");
+        if (!pill) return;
+        pill.style.transform = mode === "controlled" ? "translateX(100%)" : "translateX(0)";
+      };
+
+      document.querySelectorAll(".mode-btn").forEach((button) => {
+        button.addEventListener("click", () => {
+          const nextMode = button.dataset.mode;
+          if (nextMode === currentMode || isAnimatingMode) return;
+          currentMode = nextMode;
+          isAnimatingMode = true;
+
+          document.querySelectorAll(".mode-btn").forEach((item) => {
+            item.classList.toggle("active", item === button);
+          });
+          updateModePill(currentMode);
+
+          const panels = Array.from(document.querySelectorAll(".mode-panel"));
+          panels.forEach((panel) => {
+            const isTarget = panel.dataset.panel === currentMode;
+            panel.classList.remove("entering");
+            panel.classList.remove("leaving");
+            if (panel.classList.contains("active") && !isTarget) {
+              panel.classList.add("leaving");
+              window.setTimeout(() => {
+                panel.classList.remove("active");
+                panel.classList.remove("leaving");
+              }, 180);
+            }
+            if (isTarget) {
+              panel.classList.add("active");
+              panel.classList.add("entering");
+              window.setTimeout(() => {
+                panel.classList.remove("entering");
+              }, 260);
+            }
+          });
+          document.querySelectorAll(".top-mode-actions").forEach((actions) => {
+            actions.classList.toggle("active", actions.dataset.actions === currentMode);
+          });
+          window.setTimeout(() => {
+            isAnimatingMode = false;
+          }, 260);
+        });
+      });
+
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
+
+      window.addEventListener("resize", () => {
+        resetLayout();
+      });
+
+      resetLayout();
+      setSelected("studio");
+      updateModePill(currentMode);
+    </script>
+  </body>
+</html>
