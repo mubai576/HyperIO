@@ -30,79 +30,69 @@ export function SettingsPage(props: SettingsPageProps) {
   } = props;
 
   return (
-    <main className="page settings-page">
-      <section className="settings-shell">
-        <div className="panel settings-header-panel">
-          <div>
-            <h2>设置</h2>
-            <div className="muted">仅保留启动行为与输入回报率</div>
+    <main className="settings-shell mode-panel active">
+      <section className="settings-preview">
+        <div className="settings-group">
+          <div className="settings-group-head">
+            <div className="settings-group-title">启动行为</div>
+            <button className="btn ghost tiny-btn" type="button" onClick={loadPermissionStatus} disabled={permissionLoading}>
+              {permissionLoading ? "检测中..." : "刷新状态"}
+            </button>
           </div>
-          <button className="btn-secondary compact" onClick={loadPermissionStatus} disabled={permissionLoading}>
-            {permissionLoading ? "检测中..." : "刷新状态"}
-          </button>
+
+          <div className="setting-row">
+            <div className="setting-copy">
+              <div className="setting-name">管理员模式运行</div>
+              <div className="setting-desc">下次启动时优先以管理员权限运行，打开后通常需要重启应用。</div>
+              <div className="setting-note">当前权限：{permission ? (permission.is_admin ? "管理员" : "标准用户") : "检测中"}</div>
+            </div>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={runAsAdmin}
+                onChange={(e) => {
+                  void toggleAdminMode(e.target.checked);
+                }}
+              />
+              <span className="slider" />
+            </label>
+          </div>
+
+          <div className="setting-row">
+            <div className="setting-copy">
+              <div className="setting-name">开机自启</div>
+              <div className="setting-desc">系统登录后自动启动 HyperIO，适合长期常驻协作场景。</div>
+            </div>
+            <label className="switch">
+              <input type="checkbox" checked={launchOnBoot} onChange={(e) => setLaunchOnBoot(e.target.checked)} />
+              <span className="slider" />
+            </label>
+          </div>
+
+          <div className="setting-row">
+            <div className="setting-copy">
+              <div className="setting-name">静默启动</div>
+              <div className="setting-desc">启动后不主动显示主窗口，直接进入后台等待连接请求。</div>
+            </div>
+            <label className="switch">
+              <input type="checkbox" checked={silentStart} onChange={(e) => setSilentStart(e.target.checked)} />
+              <span className="slider" />
+            </label>
+          </div>
+
+          {permission?.clipboard_error && <div className="inline-error">{permission.clipboard_error}</div>}
         </div>
 
-        <div className="panel settings-group-panel">
-          <div className="surface-title">启动行为</div>
+        <div className="settings-group">
+          <div className="settings-group-title">输入回报率</div>
 
-          <div className="settings-card">
-            <div className="row-between">
-              <div>
-                <div className="surface-title">管理员模式运行</div>
-                <div className="muted">下次启动时优先以管理员权限运行，打开后通常需要重启应用。</div>
-              </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  checked={runAsAdmin}
-                  onChange={(e) => {
-                    void toggleAdminMode(e.target.checked);
-                  }}
-                />
-                <span className="slider" />
-              </label>
+          <div className="rate-card">
+            <div className="rate-copy">
+              <div className="setting-name">鼠标回报率</div>
+              <div className="setting-desc">控制端发送远程鼠标事件的频率，频率越高，输入越细腻。</div>
             </div>
-            <div className="settings-meta">
-              当前权限：{permission ? (permission.is_admin ? "管理员" : "标准用户") : "检测中"}
-            </div>
-            {permission?.clipboard_error && <div className="peer-error">{permission.clipboard_error}</div>}
-          </div>
 
-          <div className="settings-card">
-            <div className="row-between">
-              <div>
-                <div className="surface-title">开机自启</div>
-                <div className="muted">系统登录后自动启动 HyperIO，适合长期常驻协作场景。</div>
-              </div>
-              <label className="switch">
-                <input type="checkbox" checked={launchOnBoot} onChange={(e) => setLaunchOnBoot(e.target.checked)} />
-                <span className="slider" />
-              </label>
-            </div>
-          </div>
-
-          <div className="settings-card">
-            <div className="row-between">
-              <div>
-                <div className="surface-title">静默启动</div>
-                <div className="muted">启动后不主动展示主窗口，直接进入后台等待连接请求。</div>
-              </div>
-              <label className="switch">
-                <input type="checkbox" checked={silentStart} onChange={(e) => setSilentStart(e.target.checked)} />
-                <span className="slider" />
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div className="panel settings-group-panel">
-          <div className="surface-title">输入回报率</div>
-          <div className="settings-card rate-card">
-            <div>
-              <div className="surface-title">鼠标回报率</div>
-              <div className="muted">控制端发送远程鼠标事件的频率，频率越高，输入越细腻。</div>
-            </div>
-            <div className="rate-block">
+            <div className="rate-control">
               <input
                 type="range"
                 min={125}
@@ -111,9 +101,9 @@ export function SettingsPage(props: SettingsPageProps) {
                 value={mouseRateHz}
                 onChange={(e) => setMouseRateHz(Number(e.target.value))}
               />
-              <div className="rate-row">
+              <div className="rate-markers">
                 <span>125 Hz</span>
-                <strong>{mouseRateHz} Hz</strong>
+                <span className="rate-value">{mouseRateHz} Hz</span>
                 <span>1000 Hz</span>
               </div>
             </div>

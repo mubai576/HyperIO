@@ -5,7 +5,7 @@ import { ControllerPage } from "./components/ControllerPage";
 import { PermissionGuide } from "./components/PermissionGuide";
 import { SettingsPage } from "./components/SettingsPage";
 import { TopBar } from "./components/TopBar";
-import type { AppMode, AppRole, PeerFilter, PeerInfo, PermissionStatus, RecentPeer } from "./types";
+import type { AppMode, AppRole, PeerInfo, PermissionStatus, RecentPeer } from "./types";
 import { isPendingPeer, loadBool, loadMode, loadRole, statusLabel, STORAGE } from "./utils";
 
 export default function App() {
@@ -16,7 +16,6 @@ export default function App() {
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [lastSync, setLastSync] = useState("-");
   const [recents, setRecents] = useState<RecentPeer[]>([]);
-  const [filter, setFilter] = useState<PeerFilter>("all");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [permission, setPermission] = useState<PermissionStatus | null>(null);
   const [permissionLoading, setPermissionLoading] = useState(false);
@@ -36,11 +35,6 @@ export default function App() {
     () => peers.filter((peer) => peer.state === "discovered" && peer.discovery_online),
     [peers]
   );
-  const filteredPeers = useMemo(() => {
-    if (filter === "online") return peers.filter((peer) => peer.connected_online);
-    if (filter === "pending") return peers.filter((peer) => isPendingPeer(peer));
-    return peers;
-  }, [filter, peers]);
   const mismatchPeers = useMemo(
     () => peers.filter((peer) => peer.last_error === "fingerprint mismatch"),
     [peers]
@@ -75,8 +69,6 @@ export default function App() {
       if (savedCode && remember !== "0") setCode(savedCode);
       const savedRecents = localStorage.getItem(STORAGE.recents);
       if (savedRecents) setRecents(JSON.parse(savedRecents) as RecentPeer[]);
-      const savedFilter = localStorage.getItem(STORAGE.filter);
-      if (savedFilter === "all" || savedFilter === "online" || savedFilter === "pending") setFilter(savedFilter);
       const savedCollapsed = localStorage.getItem(STORAGE.collapsed);
       if (savedCollapsed) setCollapsed(JSON.parse(savedCollapsed) as Record<string, boolean>);
       setSuppressPermissionGuide(loadBool(STORAGE.permissionSuppress, false));
@@ -237,15 +229,6 @@ export default function App() {
     }
   };
 
-  const setPeerFilter = (next: PeerFilter) => {
-    setFilter(next);
-    try {
-      localStorage.setItem(STORAGE.filter, next);
-    } catch {
-      // ignore
-    }
-  };
-
   const toggleCollapsed = (peerId: string) => {
     const next = { ...collapsed, [peerId]: !collapsed[peerId] };
     setCollapsed(next);
@@ -282,23 +265,23 @@ export default function App() {
 
   const rightActions =
     mode === "controller" ? (
-      <div className="top-actions-group">
-        <button className="btn-secondary" onClick={clearRecents}>
+      <div className="top-mode-actions active">
+        <button className="btn ghost" onClick={clearRecents}>
           清空记录
         </button>
-        <button className="btn-primary" onClick={submitCode}>
-          应用配对码
+        <button className="btn primary" onClick={submitCode}>
+          开始控制
         </button>
       </div>
     ) : mode === "controlled" ? (
-      <div className="top-actions-group">
-        <button className="btn-secondary" onClick={loadPermissionStatus} disabled={permissionLoading}>
+      <div className="top-mode-actions active">
+        <button className="btn ghost" onClick={loadPermissionStatus} disabled={permissionLoading}>
           {permissionLoading ? "检测中..." : "刷新状态"}
         </button>
       </div>
     ) : (
-      <div className="top-actions-group">
-        <button className="btn-secondary">查看日志</button>
+      <div className="top-mode-actions active">
+        <button className="btn ghost">查看日志</button>
       </div>
     );
 
@@ -327,9 +310,7 @@ export default function App() {
           clearRecents={clearRecents}
           connectPeer={connectPeer}
           lastSync={lastSync}
-          filter={filter}
-          setPeerFilter={setPeerFilter}
-          filteredPeers={filteredPeers}
+          filteredPeers={peers}
           collapsed={collapsed}
           toggleCollapsed={toggleCollapsed}
           disconnectPeer={disconnectPeer}

@@ -33,11 +33,11 @@ export function PermissionGuide({
           不再提示
         </label>
         <div className="action-row right">
-          <button className="btn-secondary" onClick={closePermissionGuide}>
+          <button className="btn ghost" onClick={closePermissionGuide}>
             继续标准模式
           </button>
           {!permission?.is_admin && permission?.platform === "windows" && (
-            <button className="btn-primary" onClick={relaunchAsAdmin}>
+            <button className="btn primary" onClick={relaunchAsAdmin}>
               以管理员模式重启
             </button>
           )}

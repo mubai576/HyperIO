@@ -24,7 +24,6 @@ export type PermissionStatus = {
 
 export type AppRole = "controller" | "controlled";
 export type AppMode = "controlled" | "controller" | "settings";
-export type PeerFilter = "all" | "online" | "pending";
 
 export type RecentPeer = {
   id: string;

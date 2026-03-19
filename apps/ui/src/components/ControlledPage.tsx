@@ -17,66 +17,69 @@ const formatTimestamp = (ts: number) =>
   });
 
 export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, denyPeer }: ControlledPageProps) {
+  const activeRequest = pendingPeers[0] ?? null;
+
   return (
-    <main className="page controlled-page">
-      <section className="controlled-stage">
-        <div className="controlled-panel-shell">
-          <div className="panel controlled-panel">
-            <div className="controlled-header-bar">
-              <div>
-                <h2>被控端</h2>
-                <div className="muted">仅保留接入请求信息与授权操作</div>
+    <main className="controlled-shell mode-panel active">
+      <section className="controlled-preview">
+        <div className="controlled-header">
+          <div>
+            <div className="panel-title">被控端</div>
+            <div className="panel-sub">仅保留接入请求信息与授权操作</div>
+          </div>
+          <div className="controlled-badge">等待确认</div>
+        </div>
+
+        <div className="controlled-card">
+          {activeRequest ? (
+            <>
+              <div className="controlled-request">
+                <div className="request-title">{activeRequest.name} 请求控制此设备</div>
+                <div className="request-meta">来源 IP: {activeRequest.addr}</div>
+                <div className="request-meta">设备 ID: {activeRequest.id}</div>
               </div>
-              <div className="pill subtle good">等待确认</div>
+
+              <div className="request-capabilities">
+                <span className="request-chip">键鼠控制</span>
+                <span className="request-chip">剪贴板同步</span>
+              </div>
+
+              <div className="request-tip">{pendingLabel(activeRequest)}。允许后，对端可控制当前设备。</div>
+
+              <div className="controlled-actions">
+                <button className="btn ghost" type="button" onClick={() => denyPeer(activeRequest.id)}>
+                  拒绝
+                </button>
+                <button className="btn" type="button" onClick={() => allowPeer(activeRequest.id)}>
+                  允许
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="empty-box large">当前没有等待处理的控制请求。</div>
+          )}
+        </div>
+
+        <div className="connected-history">
+          <div className="history-title">连接过的设备</div>
+          {controlledHistory.length === 0 ? (
+            <div className="empty-box">暂无历史记录。</div>
+          ) : (
+            <div className="history-list">
+              {controlledHistory.map((peer) => (
+                <div className="history-item" key={peer.id}>
+                  <div className="history-main">
+                    <div className="history-name">{peer.name}</div>
+                    <div className="history-meta">{peer.addr}</div>
+                    <div className="history-meta">上次连接 {formatTimestamp(peer.lastSeen)}</div>
+                  </div>
+                  <button className="btn tiny-btn ghost" type="button">
+                    查看记录
+                  </button>
+                </div>
+              ))}
             </div>
-
-            {pendingPeers.length === 0 ? (
-              <div className="empty-box large">当前没有等待处理的控制请求。</div>
-            ) : (
-              <div className="request-list">
-                {pendingPeers.map((peer) => (
-                  <div className="request-card highlight" key={peer.id}>
-                    <div className="request-title">{peer.name} 请求控制此设备</div>
-                    <div className="peer-meta mono">来源 IP: {peer.addr}</div>
-                    <div className="peer-meta mono">设备 ID: {peer.id}</div>
-                    <div className="request-tags">
-                      <span className="request-chip">键鼠控制</span>
-                      <span className="request-chip">剪贴板同步</span>
-                    </div>
-                    <div className="muted">{pendingLabel(peer)}。允许后，对端可控制当前设备。</div>
-                    <div className="action-row right">
-                      <button className="btn-secondary" onClick={() => denyPeer(peer.id)}>
-                        拒绝
-                      </button>
-                      <button className="btn-primary" onClick={() => allowPeer(peer.id)}>
-                        允许
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="panel controlled-history-panel">
-            <div className="surface-title">连接过的设备</div>
-            {controlledHistory.length === 0 ? (
-              <div className="empty-box">暂无历史记录。</div>
-            ) : (
-              <div className="history-list">
-                {controlledHistory.map((peer) => (
-                  <div className="history-item" key={peer.id}>
-                    <div className="history-main">
-                      <div className="peer-name">{peer.name}</div>
-                      <div className="peer-meta">{peer.addr}</div>
-                      <div className="peer-meta">上次连接：{formatTimestamp(peer.lastSeen)}</div>
-                    </div>
-                    <button className="btn-secondary compact">查看记录</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </section>
     </main>
