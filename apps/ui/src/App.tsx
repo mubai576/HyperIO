@@ -11,7 +11,6 @@ import { isPendingPeer, loadBool, loadMode, loadRole, statusLabel, STORAGE } fro
 export default function App() {
   const [role, setRole] = useState<AppRole>(() => loadRole());
   const [mode, setMode] = useState<AppMode>(() => loadMode());
-  const [rememberPairCode, setRememberPairCode] = useState(true);
   const [code, setCode] = useState("");
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [lastSync, setLastSync] = useState("-");
@@ -63,10 +62,8 @@ export default function App() {
 
   useEffect(() => {
     try {
-      const remember = localStorage.getItem(STORAGE.rememberPairCode);
-      if (remember === "0") setRememberPairCode(false);
       const savedCode = localStorage.getItem(STORAGE.pairCode);
-      if (savedCode && remember !== "0") setCode(savedCode);
+      if (savedCode) setCode(savedCode);
       const savedRecents = localStorage.getItem(STORAGE.recents);
       if (savedRecents) setRecents(JSON.parse(savedRecents) as RecentPeer[]);
       const savedCollapsed = localStorage.getItem(STORAGE.collapsed);
@@ -148,8 +145,7 @@ export default function App() {
     if (!trimmed) return;
     await invoke("set_pair_code", { code: trimmed });
     try {
-      if (rememberPairCode) localStorage.setItem(STORAGE.pairCode, trimmed);
-      else localStorage.removeItem(STORAGE.pairCode);
+      localStorage.setItem(STORAGE.pairCode, trimmed);
     } catch {
       // ignore
     }
@@ -218,17 +214,6 @@ export default function App() {
     }
   };
 
-  const toggleRememberPairCode = () => {
-    const next = !rememberPairCode;
-    setRememberPairCode(next);
-    try {
-      localStorage.setItem(STORAGE.rememberPairCode, next ? "1" : "0");
-      if (!next) localStorage.removeItem(STORAGE.pairCode);
-    } catch {
-      // ignore
-    }
-  };
-
   const toggleCollapsed = (peerId: string) => {
     const next = { ...collapsed, [peerId]: !collapsed[peerId] };
     setCollapsed(next);
@@ -269,9 +254,6 @@ export default function App() {
         <button className="btn ghost" onClick={clearRecents}>
           清空记录
         </button>
-        <button className="btn primary" onClick={submitCode}>
-          开始控制
-        </button>
       </div>
     ) : mode === "controlled" ? (
       <div className="top-mode-actions active">
@@ -296,11 +278,6 @@ export default function App() {
 
       {mode === "controller" && (
         <ControllerPage
-          code={code}
-          setCode={setCode}
-          rememberPairCode={rememberPairCode}
-          toggleRememberPairCode={toggleRememberPairCode}
-          submitCode={submitCode}
           pendingPeers={pendingPeers}
           discoveredPeers={discoveredPeers}
           mismatchPeers={mismatchPeers}
@@ -332,6 +309,9 @@ export default function App() {
           permission={permission}
           permissionLoading={permissionLoading}
           loadPermissionStatus={loadPermissionStatus}
+          code={code}
+          setCode={setCode}
+          submitCode={submitCode}
           runAsAdmin={runAsAdmin}
           toggleAdminMode={toggleAdminMode}
           launchOnBoot={launchOnBoot}

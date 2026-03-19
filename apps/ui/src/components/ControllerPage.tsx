@@ -2,11 +2,6 @@ import type { PeerInfo, RecentPeer } from "../types";
 import { isPendingPeer, peerErrorLabel, screenLabel } from "../utils";
 
 type ControllerPageProps = {
-  code: string;
-  setCode: (next: string) => void;
-  rememberPairCode: boolean;
-  toggleRememberPairCode: () => void;
-  submitCode: () => void;
   pendingPeers: PeerInfo[];
   discoveredPeers: PeerInfo[];
   mismatchPeers: PeerInfo[];
@@ -48,11 +43,6 @@ const deviceSummary = (peer: PeerInfo) => {
 
 export function ControllerPage(props: ControllerPageProps) {
   const {
-    code,
-    setCode,
-    rememberPairCode,
-    toggleRememberPairCode,
-    submitCode,
     pendingPeers,
     discoveredPeers,
     mismatchPeers,
@@ -83,34 +73,6 @@ export function ControllerPage(props: ControllerPageProps) {
           <div className="panel-badge">同步 {lastSync}</div>
         </div>
 
-        <div className="pair-card">
-          <div className="pair-card-head">
-            <div className="pair-card-title">配对码</div>
-            <button className="btn ghost tiny-btn" type="button" onClick={submitCode}>
-              应用
-            </button>
-          </div>
-
-          <div className="pair-code-row">
-            <input
-              type="text"
-              placeholder="输入 6 位码"
-              value={code}
-              maxLength={6}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            />
-          </div>
-
-          <label className="check-row">
-            <input type="checkbox" checked={rememberPairCode} onChange={toggleRememberPairCode} />
-            记住配对码
-          </label>
-
-          <div className="pair-footnote">
-            在线 {discoveredPeers.length} 台，待处理 {pendingPeers.length} 台
-          </div>
-        </div>
-
         {mismatchPeers.length > 0 && (
           <div className="warning-card">
             <div className="warning-title">设备身份变化</div>
@@ -126,6 +88,8 @@ export function ControllerPage(props: ControllerPageProps) {
         )}
 
         <div className="device-list">
+          <div className="panel-sub">在线 {discoveredPeers.length} 台，待处理 {pendingPeers.length} 台</div>
+
           <div className="device-card active">
             <div className="device-head">
               <div className="device-name">DESKTOP-ALPHA</div>

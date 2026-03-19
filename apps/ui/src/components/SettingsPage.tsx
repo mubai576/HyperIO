@@ -4,6 +4,9 @@ type SettingsPageProps = {
   permission: PermissionStatus | null;
   permissionLoading: boolean;
   loadPermissionStatus: () => void;
+  code: string;
+  setCode: (next: string) => void;
+  submitCode: () => void;
   runAsAdmin: boolean;
   toggleAdminMode: (next: boolean) => Promise<void>;
   launchOnBoot: boolean;
@@ -19,6 +22,9 @@ export function SettingsPage(props: SettingsPageProps) {
     permission,
     permissionLoading,
     loadPermissionStatus,
+    code,
+    setCode,
+    submitCode,
     runAsAdmin,
     toggleAdminMode,
     launchOnBoot,
@@ -32,6 +38,29 @@ export function SettingsPage(props: SettingsPageProps) {
   return (
     <main className="settings-shell mode-panel active">
       <section className="settings-preview">
+        <div className="settings-group">
+          <div className="settings-group-title">HyperIO设置</div>
+
+          <div className="pair-card">
+            <div className="pair-card-head">
+              <div className="pair-card-title">当前配对码</div>
+            </div>
+
+            <div className="pair-inline-row">
+              <input
+                type="text"
+                placeholder="输入 6 位码"
+                value={code}
+                maxLength={6}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              />
+              <button className="btn ghost tiny-btn" type="button" onClick={submitCode}>
+                应用
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div className="settings-group">
           <div className="settings-group-head">
             <div className="settings-group-title">启动行为</div>

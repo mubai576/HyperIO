@@ -4,7 +4,6 @@ export const STORAGE = {
   role: "hyperio.role",
   mode: "hyperio.mode",
   pairCode: "hyperio.pair_code",
-  rememberPairCode: "hyperio.remember_pair_code",
   peersCache: "hyperio.peers_cache",
   recents: "hyperio.recents",
   collapsed: "hyperio.peer_collapsed",
