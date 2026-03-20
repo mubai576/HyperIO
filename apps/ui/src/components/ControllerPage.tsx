@@ -1,7 +1,10 @@
 import { ControllerDevicePanel } from "./controller/ControllerDevicePanel";
 import { ControllerLayoutCanvas } from "./controller/ControllerLayoutCanvas";
 import type { ControllerPageProps } from "./controller/types";
-import { LOCAL_DEVICE_NAME, useControllerLayout } from "../hooks/useControllerLayout";
+import {
+  LOCAL_DEVICE_NAME,
+  useControllerLayout,
+} from "../hooks/useControllerLayout";
 
 export function ControllerPage(props: ControllerPageProps) {
   const layout = useControllerLayout(props.filteredPeers);

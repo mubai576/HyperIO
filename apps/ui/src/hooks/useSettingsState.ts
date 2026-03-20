@@ -45,9 +45,18 @@ export function useSettingsState(role: AppRole) {
         setLaunchOnBoot(settings.launch_on_boot);
         setSilentStart(settings.silent_start);
         try {
-          localStorage.setItem(STORAGE.runAsAdmin, settings.run_as_admin ? "1" : "0");
-          localStorage.setItem(STORAGE.launchOnBoot, settings.launch_on_boot ? "1" : "0");
-          localStorage.setItem(STORAGE.silentStart, settings.silent_start ? "1" : "0");
+          localStorage.setItem(
+            STORAGE.runAsAdmin,
+            settings.run_as_admin ? "1" : "0"
+          );
+          localStorage.setItem(
+            STORAGE.launchOnBoot,
+            settings.launch_on_boot ? "1" : "0"
+          );
+          localStorage.setItem(
+            STORAGE.silentStart,
+            settings.silent_start ? "1" : "0"
+          );
         } catch {
           // ignore
         }
@@ -153,7 +162,9 @@ export function useSettingsState(role: AppRole) {
     setRunAsAdmin(next);
     setSettingsBusy(true);
     try {
-      const settings = await invoke<StartupSettings>("set_run_as_admin", { enabled: next });
+      const settings = await invoke<StartupSettings>("set_run_as_admin", {
+        enabled: next,
+      });
       applyStartupSettings(settings);
       showToast({
         tone: "success",
@@ -179,7 +190,9 @@ export function useSettingsState(role: AppRole) {
     setLaunchOnBoot(next);
     setSettingsBusy(true);
     try {
-      const settings = await invoke<StartupSettings>("set_launch_on_boot", { enabled: next });
+      const settings = await invoke<StartupSettings>("set_launch_on_boot", {
+        enabled: next,
+      });
       applyStartupSettings(settings);
       showToast({
         tone: "success",
@@ -199,7 +212,9 @@ export function useSettingsState(role: AppRole) {
     setSilentStart(next);
     setSettingsBusy(true);
     try {
-      const settings = await invoke<StartupSettings>("set_silent_start", { enabled: next });
+      const settings = await invoke<StartupSettings>("set_silent_start", {
+        enabled: next,
+      });
       applyStartupSettings(settings);
       showToast({
         tone: "success",
@@ -219,7 +234,10 @@ export function useSettingsState(role: AppRole) {
 
     try {
       localStorage.setItem(STORAGE.permissionAck, "1");
-      localStorage.setItem(STORAGE.permissionSuppress, suppressPermissionGuide ? "1" : "0");
+      localStorage.setItem(
+        STORAGE.permissionSuppress,
+        suppressPermissionGuide ? "1" : "0"
+      );
     } catch {
       // ignore
     }

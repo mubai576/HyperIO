@@ -6,7 +6,7 @@ import { isPendingPeer, STORAGE } from "../utils";
 const RECENT_LIMIT = 8;
 const CONTROLLED_HISTORY_LIMIT = 6;
 
-const loadJson = <T,>(key: string, fallback: T): T => {
+const loadJson = <T>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
@@ -17,7 +17,9 @@ const loadJson = <T,>(key: string, fallback: T): T => {
 
 export function usePeerState() {
   const [peers, setPeers] = useState<PeerInfo[]>([]);
-  const [recents, setRecents] = useState<RecentPeer[]>(() => loadJson(STORAGE.recents, [] as RecentPeer[]));
+  const [recents, setRecents] = useState<RecentPeer[]>(() =>
+    loadJson(STORAGE.recents, [] as RecentPeer[])
+  );
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
     loadJson(STORAGE.collapsed, {} as Record<string, boolean>)
   );
@@ -66,20 +68,29 @@ export function usePeerState() {
     };
   }, []);
 
-  const totalOnline = useMemo(() => peers.filter((peer) => peer.connected_online).length, [peers]);
+  const totalOnline = useMemo(
+    () => peers.filter((peer) => peer.connected_online).length,
+    [peers]
+  );
   const pendingPeers = useMemo(
     () => peers.filter((peer) => isPendingPeer(peer) && peer.connected_online),
     [peers]
   );
   const discoveredPeers = useMemo(
-    () => peers.filter((peer) => peer.state === "discovered" && peer.discovery_online),
+    () =>
+      peers.filter(
+        (peer) => peer.state === "discovered" && peer.discovery_online
+      ),
     [peers]
   );
   const mismatchPeers = useMemo(
     () => peers.filter((peer) => peer.last_error === "fingerprint mismatch"),
     [peers]
   );
-  const controlledHistory = useMemo(() => recents.slice(0, CONTROLLED_HISTORY_LIMIT), [recents]);
+  const controlledHistory = useMemo(
+    () => recents.slice(0, CONTROLLED_HISTORY_LIMIT),
+    [recents]
+  );
 
   const recordRecent = (peerId: string) => {
     const peer = peersRef.current.find((item) => item.id === peerId);

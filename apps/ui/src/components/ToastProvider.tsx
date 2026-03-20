@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
 type ToastTone = "success" | "error";
 
@@ -53,7 +60,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <div className="global-toast-layer" aria-live="polite" aria-atomic="true">
-        {toast ? <div className={`global-toast ${toast.tone}`}>{toast.message}</div> : null}
+        {toast ? (
+          <div className={`global-toast ${toast.tone}`}>{toast.message}</div>
+        ) : null}
       </div>
     </ToastContext.Provider>
   );

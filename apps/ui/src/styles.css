@@ -37,7 +37,12 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   overflow-y: hidden;
-  background: radial-gradient(1200px 800px at 20% 10%, #1c2533 0%, #0d1015 55%, #0a0d12 100%);
+  background: radial-gradient(
+    1200px 800px at 20% 10%,
+    #1c2533 0%,
+    #0d1015 55%,
+    #0a0d12 100%
+  );
   color: var(--text);
   font-family: "Manrope", system-ui, sans-serif;
 }
@@ -146,7 +151,9 @@ button {
   top: 0;
   opacity: 0;
   transform: translateY(4px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
 }
 
 .top-mode-status.active {
@@ -218,7 +225,9 @@ button {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  transition: color 0.2s ease, transform 0.2s ease;
+  transition:
+    color 0.2s ease,
+    transform 0.2s ease;
 }
 
 .mode-btn.active {
@@ -255,7 +264,11 @@ button {
 }
 
 .panel {
-  background: linear-gradient(165deg, rgba(26, 35, 48, 0.92), rgba(16, 22, 30, 0.92));
+  background: linear-gradient(
+    165deg,
+    rgba(26, 35, 48, 0.92),
+    rgba(16, 22, 30, 0.92)
+  );
   border: 1px solid var(--stroke);
   border-radius: 18px;
   padding: 16px;
@@ -481,7 +494,9 @@ input[type="text"] {
   font-weight: 700;
   padding: 10px 14px;
   border-radius: 10px;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .btn.primary {
@@ -598,7 +613,11 @@ button:disabled {
   border: 1px dashed rgba(148, 163, 184, 0.18);
   overflow: hidden;
   background:
-    radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.08), transparent 32%),
+    radial-gradient(
+      circle at 20% 20%,
+      rgba(59, 130, 246, 0.08),
+      transparent 32%
+    ),
     rgba(10, 14, 20, 0.66);
 }
 
@@ -659,7 +678,9 @@ button:disabled {
   user-select: none;
   cursor: grab;
   touch-action: none;
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  transition:
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .screen[data-device="alpha"] {
@@ -782,7 +803,9 @@ button:disabled {
   border: 1px solid var(--stroke);
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.18);
-  transition: background 0.2s ease, border-color 0.2s ease;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .slider::after {
@@ -794,7 +817,9 @@ button:disabled {
   height: 20px;
   border-radius: 999px;
   background: #dbe7f6;
-  transition: transform 0.2s ease, background 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
 }
 
 .switch input:checked + .slider {
@@ -873,7 +898,11 @@ button:disabled {
   padding: 20px;
   border-radius: 18px;
   border: 1px solid var(--stroke);
-  background: linear-gradient(165deg, rgba(26, 35, 48, 0.95), rgba(16, 22, 30, 0.95));
+  background: linear-gradient(
+    165deg,
+    rgba(26, 35, 48, 0.95),
+    rgba(16, 22, 30, 0.95)
+  );
   box-shadow: var(--shadow);
 }
 

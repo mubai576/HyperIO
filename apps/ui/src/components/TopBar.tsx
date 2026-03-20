@@ -8,7 +8,12 @@ type TopBarProps = {
   rightActions: ReactNode;
 };
 
-export function TopBar({ mode, statusText, onModeChange, rightActions }: TopBarProps) {
+export function TopBar({
+  mode,
+  statusText,
+  onModeChange,
+  rightActions,
+}: TopBarProps) {
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -41,13 +46,22 @@ export function TopBar({ mode, statusText, onModeChange, rightActions }: TopBarP
                     : "translateX(200%)",
             }}
           />
-          <button className={`mode-btn ${mode === "controlled" ? "active" : ""}`} onClick={() => onModeChange("controlled")}>
+          <button
+            className={`mode-btn ${mode === "controlled" ? "active" : ""}`}
+            onClick={() => onModeChange("controlled")}
+          >
             被控端
           </button>
-          <button className={`mode-btn ${mode === "controller" ? "active" : ""}`} onClick={() => onModeChange("controller")}>
+          <button
+            className={`mode-btn ${mode === "controller" ? "active" : ""}`}
+            onClick={() => onModeChange("controller")}
+          >
             控制端
           </button>
-          <button className={`mode-btn ${mode === "settings" ? "active" : ""}`} onClick={() => onModeChange("settings")}>
+          <button
+            className={`mode-btn ${mode === "settings" ? "active" : ""}`}
+            onClick={() => onModeChange("settings")}
+          >
             设置
           </button>
         </nav>

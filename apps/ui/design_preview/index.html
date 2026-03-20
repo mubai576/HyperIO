@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
@@ -19,7 +19,10 @@
           </div>
 
           <div class="top-status-stack">
-            <div class="status-pill top-mode-status active" data-status="controller">
+            <div
+              class="status-pill top-mode-status active"
+              data-status="controller"
+            >
               <span class="dot"></span>
               在线 3 / 6
             </div>
@@ -37,22 +40,40 @@
         <div class="topbar-center">
           <div class="mode-switch" id="modeSwitch">
             <div class="mode-switch-pill" id="modeSwitchPill"></div>
-            <button class="mode-btn" type="button" data-mode="controlled">被控端</button>
-            <button class="mode-btn active" type="button" data-mode="controller">控制端</button>
-            <button class="mode-btn" type="button" data-mode="settings">设置</button>
+            <button class="mode-btn" type="button" data-mode="controlled">
+              被控端
+            </button>
+            <button
+              class="mode-btn active"
+              type="button"
+              data-mode="controller"
+            >
+              控制端
+            </button>
+            <button class="mode-btn" type="button" data-mode="settings">
+              设置
+            </button>
           </div>
         </div>
 
         <div class="top-actions">
-          <div class="top-mode-actions mode-actions-controller active" data-actions="controller">
+          <div
+            class="top-mode-actions mode-actions-controller active"
+            data-actions="controller"
+          >
             <button class="btn ghost" type="button">保存布局</button>
             <button class="btn primary" type="button">开始控制</button>
           </div>
 
-          <div class="top-mode-actions mode-actions-controlled" data-actions="controlled">
-          </div>
+          <div
+            class="top-mode-actions mode-actions-controlled"
+            data-actions="controlled"
+          ></div>
 
-          <div class="top-mode-actions mode-actions-settings" data-actions="settings">
+          <div
+            class="top-mode-actions mode-actions-settings"
+            data-actions="settings"
+          >
             <button class="btn ghost" type="button">查看日志</button>
           </div>
         </div>
@@ -76,7 +97,9 @@
               <div class="device-meta">ID: v1-10:2A:3B:4C:5D:6E:7F</div>
               <div class="device-meta">1920 x 1080 · 100%</div>
               <div class="device-actions">
-                <button class="btn tiny" type="button" disabled>当前控制端</button>
+                <button class="btn tiny" type="button" disabled>
+                  当前控制端
+                </button>
                 <button class="btn tiny ghost" type="button">布局基准</button>
               </div>
             </div>
@@ -142,7 +165,9 @@
 
         <main class="panel canvas">
           <div class="panel-title">屏幕布局</div>
-          <div class="panel-sub">拖动屏幕调整相对位置，靠近边缘时自动吸附并形成连接</div>
+          <div class="panel-sub">
+            拖动屏幕调整相对位置，靠近边缘时自动吸附并形成连接
+          </div>
 
           <div class="canvas-toolbar">
             <div class="legend">
@@ -248,7 +273,9 @@
               <div class="history-item">
                 <div class="history-main">
                   <div class="history-name">DESKTOP-ALPHA</div>
-                  <div class="history-meta">192.168.31.15 · 上次连接 2 分钟前</div>
+                  <div class="history-meta">
+                    192.168.31.15 · 上次连接 2 分钟前
+                  </div>
                 </div>
                 <button class="btn tiny ghost" type="button">查看记录</button>
               </div>
@@ -256,7 +283,9 @@
               <div class="history-item">
                 <div class="history-main">
                   <div class="history-name">STUDIO-MINI</div>
-                  <div class="history-meta">192.168.31.21 · 上次连接 昨天 22:14</div>
+                  <div class="history-meta">
+                    192.168.31.21 · 上次连接 昨天 22:14
+                  </div>
                 </div>
                 <button class="btn tiny ghost" type="button">查看记录</button>
               </div>
@@ -289,9 +318,15 @@
             <div class="setting-row">
               <div class="setting-copy">
                 <div class="setting-name">管理员模式运行</div>
-                <div class="setting-desc">下次启动时优先以管理员权限运行，打开后通常需要重启应用。</div>
+                <div class="setting-desc">
+                  下次启动时优先以管理员权限运行，打开后通常需要重启应用。
+                </div>
               </div>
-              <button class="switch active" type="button" aria-label="管理员模式运行">
+              <button
+                class="switch active"
+                type="button"
+                aria-label="管理员模式运行"
+              >
                 <span class="switch-thumb"></span>
               </button>
             </div>
@@ -299,7 +334,9 @@
             <div class="setting-row">
               <div class="setting-copy">
                 <div class="setting-name">开机自启</div>
-                <div class="setting-desc">系统登录后自动启动 HyperIO，适合长期常驻协作场景。</div>
+                <div class="setting-desc">
+                  系统登录后自动启动 HyperIO，适合长期常驻协作场景。
+                </div>
               </div>
               <button class="switch active" type="button" aria-label="开机自启">
                 <span class="switch-thumb"></span>
@@ -309,7 +346,9 @@
             <div class="setting-row">
               <div class="setting-copy">
                 <div class="setting-name">静默启动</div>
-                <div class="setting-desc">启动后不主动展示主窗口，直接进入后台等待连接请求。</div>
+                <div class="setting-desc">
+                  启动后不主动展示主窗口，直接进入后台等待连接请求。
+                </div>
               </div>
               <button class="switch" type="button" aria-label="静默启动">
                 <span class="switch-thumb"></span>
@@ -323,11 +362,19 @@
             <div class="rate-card">
               <div class="rate-copy">
                 <div class="setting-name">鼠标回报率</div>
-                <div class="setting-desc">控制端发送远程鼠标事件的频率，频率越高，输入越细腻。</div>
+                <div class="setting-desc">
+                  控制端发送远程鼠标事件的频率，频率越高，输入越细腻。
+                </div>
               </div>
 
               <div class="rate-control">
-                <input type="range" min="125" max="1000" step="25" value="250" />
+                <input
+                  type="range"
+                  min="125"
+                  max="1000"
+                  step="25"
+                  value="250"
+                />
                 <div class="rate-markers">
                   <span>125 Hz</span>
                   <span class="rate-value">250 Hz</span>
@@ -381,8 +428,10 @@
       let currentMode = "controller";
       let isAnimatingMode = false;
 
-      const getScreen = (device) => screens.find((screen) => screen.dataset.device === device);
-      const getCard = (device) => cards.find((card) => card.dataset.device === device);
+      const getScreen = (device) =>
+        screens.find((screen) => screen.dataset.device === device);
+      const getCard = (device) =>
+        cards.find((card) => card.dataset.device === device);
 
       const getRect = (device, pos = state.positions[device]) => {
         const size = state.sizes[device];
@@ -440,7 +489,8 @@
           return;
         }
 
-        const tagText = getCard(device)?.querySelector(".tag")?.textContent?.trim() || "";
+        const tagText =
+          getCard(device)?.querySelector(".tag")?.textContent?.trim() || "";
         badge.className = "screen-badge";
 
         if (tagText === "待授权") {
@@ -512,13 +562,23 @@
           const start = anchor.top;
           const center = anchor.top + Math.round((anchor.height - size.h) / 2);
           const end = anchor.bottom - size.h;
-          const base = relation.align === "start" ? start : relation.align === "end" ? end : center;
+          const base =
+            relation.align === "start"
+              ? start
+              : relation.align === "end"
+                ? end
+                : center;
           y = base + relation.offset;
         } else {
           const start = anchor.left;
           const center = anchor.left + Math.round((anchor.width - size.w) / 2);
           const end = anchor.right - size.w;
-          const base = relation.align === "start" ? start : relation.align === "end" ? end : center;
+          const base =
+            relation.align === "start"
+              ? start
+              : relation.align === "end"
+                ? end
+                : center;
           x = base + relation.offset;
         }
 
@@ -534,10 +594,18 @@
         const anchor = getRect(relation.anchor);
 
         if (relation.side === "left" || relation.side === "right") {
-          return Math.max(0, Math.min(current.bottom, anchor.bottom) - Math.max(current.top, anchor.top));
+          return Math.max(
+            0,
+            Math.min(current.bottom, anchor.bottom) -
+              Math.max(current.top, anchor.top)
+          );
         }
 
-        return Math.max(0, Math.min(current.right, anchor.right) - Math.max(current.left, anchor.left));
+        return Math.max(
+          0,
+          Math.min(current.right, anchor.right) -
+            Math.max(current.left, anchor.left)
+        );
       };
 
       const updateSelection = () => {
@@ -550,8 +618,10 @@
         }
 
         const relation = state.layout[state.selected];
-        selectedName.textContent = getCard(state.selected)?.dataset.name || "未知设备";
-        anchorName.textContent = getCard(relation.anchor)?.dataset.name || "DESKTOP-ALPHA";
+        selectedName.textContent =
+          getCard(state.selected)?.dataset.name || "未知设备";
+        anchorName.textContent =
+          getCard(relation.anchor)?.dataset.name || "DESKTOP-ALPHA";
         sideLabel.textContent = SIDE_LABELS[relation.side] || "右侧";
         sharedEdge.textContent = `${Math.round(computeSharedEdge(state.selected))} px`;
       };
@@ -559,7 +629,10 @@
       const setSelected = (device) => {
         state.selected = device;
         screens.forEach((screen) => {
-          screen.classList.toggle("is-selected", screen.dataset.device === device);
+          screen.classList.toggle(
+            "is-selected",
+            screen.dataset.device === device
+          );
         });
         cards.forEach((card) => {
           card.classList.toggle("active", card.dataset.device === device);
@@ -582,7 +655,10 @@
             { align: "end", value: end },
           ];
           const nearest = variants.reduce((best, current) =>
-            Math.abs(pointer.y - current.value) < Math.abs(pointer.y - best.value) ? current : best
+            Math.abs(pointer.y - current.value) <
+            Math.abs(pointer.y - best.value)
+              ? current
+              : best
           );
           return {
             anchor: anchorDevice,
@@ -592,7 +668,13 @@
             x,
             y: pointer.y,
             guideX: side === "left" ? x + size.w : x,
-            guideY: nearest.value + (nearest.align === "center" ? size.h / 2 : nearest.align === "end" ? size.h : 0),
+            guideY:
+              nearest.value +
+              (nearest.align === "center"
+                ? size.h / 2
+                : nearest.align === "end"
+                  ? size.h
+                  : 0),
             score: Math.abs(pointer.x - x),
           };
         }
@@ -607,7 +689,9 @@
           { align: "end", value: end },
         ];
         const nearest = variants.reduce((best, current) =>
-          Math.abs(pointer.x - current.value) < Math.abs(pointer.x - best.value) ? current : best
+          Math.abs(pointer.x - current.value) < Math.abs(pointer.x - best.value)
+            ? current
+            : best
         );
         return {
           anchor: anchorDevice,
@@ -616,7 +700,13 @@
           offset: Math.round(pointer.x - nearest.value),
           x: pointer.x,
           y,
-          guideX: nearest.value + (nearest.align === "center" ? size.w / 2 : nearest.align === "end" ? size.w : 0),
+          guideX:
+            nearest.value +
+            (nearest.align === "center"
+              ? size.w / 2
+              : nearest.align === "end"
+                ? size.w
+                : 0),
           guideY: side === "top" ? y + size.h : y,
           score: Math.abs(pointer.y - y),
         };
@@ -627,7 +717,9 @@
         Object.keys(state.positions).forEach((anchorDevice) => {
           if (anchorDevice === device) return;
           ["left", "right", "top", "bottom"].forEach((side) => {
-            candidates.push(buildCandidate(device, anchorDevice, side, pointer));
+            candidates.push(
+              buildCandidate(device, anchorDevice, side, pointer)
+            );
           });
         });
         candidates.sort((a, b) => a.score - b.score);
@@ -704,7 +796,8 @@
 
         renderPositions();
         updateSelection();
-        hint.textContent = "拖动副屏时会优先吸附到最近的主边，布局始终保持屏幕边缘相接。";
+        hint.textContent =
+          "拖动副屏时会优先吸附到最近的主边，布局始终保持屏幕边缘相接。";
         dragState = null;
       };
 
@@ -788,10 +881,16 @@
             }
           });
           document.querySelectorAll(".top-mode-actions").forEach((actions) => {
-            actions.classList.toggle("active", actions.dataset.actions === currentMode);
+            actions.classList.toggle(
+              "active",
+              actions.dataset.actions === currentMode
+            );
           });
           document.querySelectorAll(".top-mode-status").forEach((status) => {
-            status.classList.toggle("active", status.dataset.status === currentMode);
+            status.classList.toggle(
+              "active",
+              status.dataset.status === currentMode
+            );
           });
           window.setTimeout(() => {
             isAnimatingMode = false;
