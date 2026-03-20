@@ -38,9 +38,11 @@ export function useSettingsState(role: AppRole) {
   useEffect(() => {
     void invoke<StartupSettings>("get_startup_settings")
       .then((settings) => {
+        setRunAsAdmin(settings.run_as_admin);
         setLaunchOnBoot(settings.launch_on_boot);
         setSilentStart(settings.silent_start);
         try {
+          localStorage.setItem(STORAGE.runAsAdmin, settings.run_as_admin ? "1" : "0");
           localStorage.setItem(STORAGE.launchOnBoot, settings.launch_on_boot ? "1" : "0");
           localStorage.setItem(STORAGE.silentStart, settings.silent_start ? "1" : "0");
         } catch {
@@ -126,9 +128,11 @@ export function useSettingsState(role: AppRole) {
   };
 
   const applyStartupSettings = (settings: StartupSettings) => {
+    setRunAsAdmin(settings.run_as_admin);
     setLaunchOnBoot(settings.launch_on_boot);
     setSilentStart(settings.silent_start);
     try {
+      localStorage.setItem(STORAGE.runAsAdmin, settings.run_as_admin ? "1" : "0");
       localStorage.setItem(STORAGE.launchOnBoot, settings.launch_on_boot ? "1" : "0");
       localStorage.setItem(STORAGE.silentStart, settings.silent_start ? "1" : "0");
     } catch {
@@ -137,9 +141,18 @@ export function useSettingsState(role: AppRole) {
   };
 
   const toggleAdminMode = async (next: boolean) => {
-    updateBoolSetting(STORAGE.runAsAdmin, next, setRunAsAdmin);
-    if (next && !permission?.is_admin) {
-      await relaunchAsAdmin();
+    setRunAsAdmin(next);
+    try {
+      const settings = await invoke<StartupSettings>("set_run_as_admin", { enabled: next });
+      applyStartupSettings(settings);
+      if (next && !permission?.is_admin) {
+        await relaunchAsAdmin();
+      }
+    } catch {
+      updateBoolSetting(STORAGE.runAsAdmin, next, setRunAsAdmin);
+      if (next && !permission?.is_admin) {
+        await relaunchAsAdmin();
+      }
     }
   };
 

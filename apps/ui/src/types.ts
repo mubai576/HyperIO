@@ -23,6 +23,7 @@ export type PermissionStatus = {
 };
 
 export type StartupSettings = {
+  run_as_admin: boolean;
   launch_on_boot: boolean;
   silent_start: boolean;
 };

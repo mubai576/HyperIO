@@ -39,7 +39,7 @@
 - 设备 ID：`data/device_id`
 - 设备名称：`data/device_name`
 - 启动设置：`data/settings.json`
-  - 当前保存 `launch_on_boot` 与 `silent_start`
+  - 当前保存 `run_as_admin`、`launch_on_boot` 与 `silent_start`
   - Windows 下启用开机自启时，会同步写入当前用户的 `Run` 注册表项
 - 控制台日志：`data/console.log`
   - 核心库的 `logln!` 输出和桌面端输入诊断日志都会写入这一份文件

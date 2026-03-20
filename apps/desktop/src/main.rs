@@ -32,6 +32,7 @@ struct PeerInfo {
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 struct StartupSettings {
+    run_as_admin: bool,
     launch_on_boot: bool,
     silent_start: bool,
 }
@@ -178,6 +179,14 @@ fn set_silent_start(enabled: bool) -> Result<StartupSettings, String> {
 }
 
 #[tauri::command]
+fn set_run_as_admin(enabled: bool) -> Result<StartupSettings, String> {
+    let mut settings = StartupSettings::load();
+    settings.run_as_admin = enabled;
+    settings.save()?;
+    Ok(settings)
+}
+
+#[tauri::command]
 fn open_logs() -> Result<(), String> {
     let data_dir = std::path::PathBuf::from("data");
     let log_path = data_dir.join("console.log");
@@ -195,6 +204,12 @@ fn open_logs() -> Result<(), String> {
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     let startup_settings = StartupSettings::load();
+    #[cfg(windows)]
+    if startup_settings.run_as_admin && !is_elevated() && !has_cli_flag("--no-admin") {
+        if relaunch_as_admin_impl().is_ok() {
+            std::process::exit(0);
+        }
+    }
     tauri::Builder::default()
         .on_menu_event(|app, event| match event.id().as_ref() {
             "tray_show" => {
@@ -258,6 +273,7 @@ fn main() {
             get_startup_settings,
             set_launch_on_boot,
             set_silent_start,
+            set_run_as_admin,
             open_logs
         ])
         .run(tauri::generate_context!())
