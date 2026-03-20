@@ -1,5 +1,10 @@
 use HyperIO as hyperio;
+mod support;
 use std::sync::Arc;
+use support::{
+    StartupSettings, clear_console_logs_at_path, console_log_path, data_dir_path, log_open_target,
+    read_console_logs_from_path, startup_command_line,
+};
 use tauri::menu::MenuBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
@@ -28,40 +33,6 @@ struct PeerInfo {
     user_initiated: bool,
     screen_w: Option<u32>,
     screen_h: Option<u32>,
-}
-
-#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
-struct StartupSettings {
-    run_as_admin: bool,
-    launch_on_boot: bool,
-    silent_start: bool,
-}
-
-impl StartupSettings {
-    fn load() -> Self {
-        Self::load_from_path(&startup_settings_path())
-    }
-
-    fn load_from_path(path: &std::path::Path) -> Self {
-        let data = std::fs::read_to_string(path).unwrap_or_default();
-        if data.trim().is_empty() {
-            return Self::default();
-        }
-        serde_json::from_str(&data).unwrap_or_default()
-    }
-
-    fn save(&self) -> Result<(), String> {
-        self.save_to_path(&startup_settings_path())
-    }
-
-    fn save_to_path(&self, path: &std::path::Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("create settings dir failed: {e}"))?;
-        }
-        let data = serde_json::to_string_pretty(self)
-            .map_err(|e| format!("serialize settings failed: {e}"))?;
-        std::fs::write(path, data).map_err(|e| format!("write settings failed: {e}"))
-    }
 }
 
 #[tauri::command]
@@ -188,29 +159,23 @@ fn set_run_as_admin(enabled: bool) -> Result<StartupSettings, String> {
 
 #[tauri::command]
 fn open_logs() -> Result<(), String> {
-    let data_dir = std::path::PathBuf::from("data");
-    let log_path = data_dir.join("console.log");
+    let data_dir = data_dir_path();
+    let log_path = console_log_path();
     if let Some(dir) = log_path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("create log dir failed: {e}"))?;
     }
 
-    if log_path.exists() { open_path(&log_path) } else { open_path(&data_dir) }
+    open_path(&log_open_target(&log_path, &data_dir))
 }
 
 #[tauri::command]
 fn get_console_logs(limit: Option<usize>) -> Result<String, String> {
-    let path = std::path::PathBuf::from("data").join("console.log");
-    let content = std::fs::read_to_string(path).unwrap_or_default();
-    Ok(trim_console_logs(&content, limit))
+    Ok(read_console_logs_from_path(&console_log_path(), limit))
 }
 
 #[tauri::command]
 fn clear_console_logs() -> Result<(), String> {
-    let path = std::path::PathBuf::from("data").join("console.log");
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("create log dir failed: {e}"))?;
-    }
-    std::fs::write(path, "").map_err(|e| format!("clear log failed: {e}"))
+    clear_console_logs_at_path(&console_log_path())
 }
 
 fn main() {
@@ -296,32 +261,8 @@ fn main() {
         .expect("error while running tauri application");
 }
 
-fn startup_settings_path() -> std::path::PathBuf {
-    std::path::PathBuf::from("data").join("settings.json")
-}
-
 fn has_cli_flag(flag: &str) -> bool {
     std::env::args().any(|arg| arg == flag)
-}
-
-fn startup_command_line(settings: &StartupSettings) -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
-    Ok(startup_command_line_for_path(&exe, settings))
-}
-
-fn startup_command_line_for_path(exe: &std::path::Path, settings: &StartupSettings) -> String {
-    let mut command = format!("\"{}\"", exe.to_string_lossy());
-    if settings.silent_start {
-        command.push_str(" --silent");
-    }
-    command
-}
-
-fn trim_console_logs(content: &str, limit: Option<usize>) -> String {
-    let limit = limit.unwrap_or(300).clamp(1, 300);
-    let lines: Vec<&str> = content.lines().collect();
-    let start = lines.len().saturating_sub(limit);
-    lines[start..].join("\n")
 }
 
 fn sync_launch_on_boot(settings: &StartupSettings) -> Result<(), String> {
@@ -1170,84 +1111,4 @@ fn relaunch_as_admin_impl() -> Result<(), String> {
 #[cfg(not(windows))]
 fn relaunch_as_admin_impl() -> Result<(), String> {
     Err("relaunch_as_admin is only supported on Windows".to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{StartupSettings, startup_command_line_for_path, trim_console_logs};
-
-    fn temp_path(name: &str) -> std::path::PathBuf {
-        let mut path = std::env::temp_dir();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        path.push(format!("hyperio_desktop_test_{name}_{stamp}"));
-        path
-    }
-
-    #[test]
-    fn startup_settings_roundtrip_uses_json_file() {
-        let path = temp_path("settings").join("settings.json");
-        let settings =
-            StartupSettings { run_as_admin: true, launch_on_boot: true, silent_start: false };
-
-        settings.save_to_path(&path).unwrap();
-        let loaded = StartupSettings::load_from_path(&path);
-
-        assert!(loaded.run_as_admin);
-        assert!(loaded.launch_on_boot);
-        assert!(!loaded.silent_start);
-    }
-
-    #[test]
-    fn startup_settings_load_defaults_on_invalid_json() {
-        let path = temp_path("invalid").join("settings.json");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "{not-json").unwrap();
-
-        let loaded = StartupSettings::load_from_path(&path);
-
-        assert!(!loaded.run_as_admin);
-        assert!(!loaded.launch_on_boot);
-        assert!(!loaded.silent_start);
-    }
-
-    #[test]
-    fn startup_command_line_appends_silent_flag() {
-        let exe = std::path::Path::new(r"C:\Program Files\HyperIO\HyperIO.exe");
-        let settings =
-            StartupSettings { run_as_admin: false, launch_on_boot: false, silent_start: true };
-
-        let command = startup_command_line_for_path(exe, &settings);
-
-        assert_eq!(command, r#""C:\Program Files\HyperIO\HyperIO.exe" --silent"#);
-    }
-
-    #[test]
-    fn trim_console_logs_keeps_latest_lines_and_caps_limit() {
-        let content = (1..=5).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-
-        assert_eq!(trim_console_logs(&content, Some(2)), "line 4\nline 5");
-        assert_eq!(trim_console_logs(&content, Some(999)), content);
-        assert_eq!(trim_console_logs(&content, Some(0)), "line 5");
-    }
-
-    #[test]
-    fn trim_console_logs_handles_empty_and_trailing_newlines() {
-        assert_eq!(trim_console_logs("", Some(10)), "");
-        assert_eq!(trim_console_logs("\n", Some(10)), "");
-        assert_eq!(trim_console_logs("line 1\nline 2\n", Some(10)), "line 1\nline 2");
-    }
-
-    #[test]
-    fn trim_console_logs_caps_to_latest_three_hundred_lines() {
-        let content = (1..=350).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-        let trimmed = trim_console_logs(&content, Some(350));
-        let lines = trimmed.lines().collect::<Vec<_>>();
-
-        assert_eq!(lines.len(), 300);
-        assert_eq!(lines.first().copied(), Some("line 51"));
-        assert_eq!(lines.last().copied(), Some("line 350"));
-    }
 }
