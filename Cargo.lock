@@ -3,27 +3,6 @@
 version = 4
 
 [[package]]
-name = "HyperIO"
-version = "0.1.0"
-dependencies = [
- "arboard",
- "bincode",
- "chrono",
- "enigo",
- "hex",
- "mac_address",
- "quinn",
- "rcgen",
- "rustls",
- "rustls-pemfile",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "windows-sys 0.52.0",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1532,11 +1511,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "hyperio"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "bincode",
+ "chrono",
+ "enigo",
+ "hex",
+ "mac_address",
+ "quinn",
+ "rcgen",
+ "rustls",
+ "rustls-pemfile",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
 name = "hyperio-tauri"
 version = "0.1.0"
 dependencies = [
- "HyperIO",
  "arboard",
+ "hyperio",
  "serde",
  "serde_json",
  "tauri",

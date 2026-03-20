@@ -7,7 +7,7 @@ edition = "2024"
 tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-HyperIO = { path = "../../crates/core", package = "HyperIO" }
+HyperIO = { path = "../../crates/core", package = "hyperio" }
 arboard = "3"
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
