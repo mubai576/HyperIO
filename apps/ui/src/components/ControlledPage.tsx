@@ -16,7 +16,12 @@ const formatTimestamp = (ts: number) =>
     minute: "2-digit",
   });
 
-export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, denyPeer }: ControlledPageProps) {
+export function ControlledPage({
+  pendingPeers,
+  controlledHistory,
+  allowPeer,
+  denyPeer,
+}: ControlledPageProps) {
   const activeRequest = pendingPeers[0] ?? null;
 
   return (
@@ -25,7 +30,9 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
         <div className="controlled-header">
           <div>
             <div className="panel-title">被控端</div>
-            <div className="panel-sub">这里集中处理接入请求，并查看最近接入过当前设备的控制端。</div>
+            <div className="panel-sub">
+              这里集中处理接入请求，并查看最近连接过当前设备的控制端。
+            </div>
           </div>
         </div>
 
@@ -33,8 +40,12 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
           {activeRequest ? (
             <>
               <div className="controlled-request">
-                <div className="request-title">{activeRequest.name} 请求控制此设备</div>
-                <div className="request-meta">来源 IP: {activeRequest.addr}</div>
+                <div className="request-title">
+                  {activeRequest.name} 请求控制此设备
+                </div>
+                <div className="request-meta">
+                  来源 IP: {activeRequest.addr}
+                </div>
                 <div className="request-meta">设备 ID: {activeRequest.id}</div>
               </div>
 
@@ -43,13 +54,23 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
                 <span className="request-chip">剪贴板同步</span>
               </div>
 
-              <div className="request-tip">{pendingLabel(activeRequest)}。允许后，对端即可控制当前设备。</div>
+              <div className="request-tip">
+                {pendingLabel(activeRequest)}。允许后，对端即可控制当前设备。
+              </div>
 
               <div className="controlled-actions">
-                <button className="btn ghost" type="button" onClick={() => denyPeer(activeRequest.id)}>
+                <button
+                  className="btn ghost"
+                  type="button"
+                  onClick={() => denyPeer(activeRequest.id)}
+                >
                   拒绝
                 </button>
-                <button className="btn" type="button" onClick={() => allowPeer(activeRequest.id)}>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => allowPeer(activeRequest.id)}
+                >
                   允许
                 </button>
               </div>
@@ -70,7 +91,9 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
                   <div className="history-main">
                     <div className="history-name">{peer.name}</div>
                     <div className="history-meta">{peer.addr}</div>
-                    <div className="history-meta">上次连接 {formatTimestamp(peer.lastSeen)}</div>
+                    <div className="history-meta">
+                      上次连接 {formatTimestamp(peer.lastSeen)}
+                    </div>
                   </div>
                   <button className="btn tiny-btn ghost" type="button">
                     查看记录

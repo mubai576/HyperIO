@@ -54,7 +54,12 @@ export function SettingsPage(props: SettingsPageProps) {
                 maxLength={6}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               />
-              <button className="btn ghost tiny-btn" type="button" onClick={submitCode} disabled={settingsBusy}>
+              <button
+                className="btn ghost tiny-btn"
+                type="button"
+                onClick={submitCode}
+                disabled={settingsBusy}
+              >
                 应用
               </button>
             </div>
@@ -69,9 +74,16 @@ export function SettingsPage(props: SettingsPageProps) {
           <div className="setting-row">
             <div className="setting-copy">
               <div className="setting-name">以管理员模式运行</div>
-              <div className="setting-desc">下次启动时优先以管理员权限运行。启用后通常需要重新启动应用。</div>
+              <div className="setting-desc">
+                下次启动时优先以管理员权限运行。启用后通常需要重新启动应用。
+              </div>
               <div className="setting-note">
-                当前权限：{permission ? (permission.is_admin ? "管理员" : "标准用户") : "检测中"}
+                当前权限：
+                {permission
+                  ? permission.is_admin
+                    ? "管理员"
+                    : "标准用户"
+                  : "检测中"}
               </div>
             </div>
             <label className="switch">
@@ -90,7 +102,9 @@ export function SettingsPage(props: SettingsPageProps) {
           <div className="setting-row">
             <div className="setting-copy">
               <div className="setting-name">开机自启</div>
-              <div className="setting-desc">系统登录后自动启动 HyperIO，适合长期常驻协作场景。</div>
+              <div className="setting-desc">
+                系统登录后自动启动 HyperIO，适合长期常驻协作场景。
+              </div>
             </div>
             <label className="switch">
               <input
@@ -108,7 +122,9 @@ export function SettingsPage(props: SettingsPageProps) {
           <div className="setting-row">
             <div className="setting-copy">
               <div className="setting-name">静默启动</div>
-              <div className="setting-desc">启动后不主动显示主窗口，直接进入后台等待连接请求。</div>
+              <div className="setting-desc">
+                启动后不主动显示主窗口，直接进入后台等待连接请求。
+              </div>
             </div>
             <label className="switch">
               <input
@@ -123,7 +139,9 @@ export function SettingsPage(props: SettingsPageProps) {
             </label>
           </div>
 
-          {permission?.clipboard_error && <div className="inline-error">{permission.clipboard_error}</div>}
+          {permission?.clipboard_error ? (
+            <div className="inline-error">{permission.clipboard_error}</div>
+          ) : null}
         </div>
 
         <div className="settings-group">
@@ -132,7 +150,9 @@ export function SettingsPage(props: SettingsPageProps) {
           <div className="rate-card">
             <div className="rate-copy">
               <div className="setting-name">鼠标回报率</div>
-              <div className="setting-desc">控制端发送远程鼠标事件的频率。数值越高，输入越细腻，但开销也更高。</div>
+              <div className="setting-desc">
+                控制端发送远程鼠标事件的频率。数值越高，输入越细腻，但开销也更高。
+              </div>
             </div>
 
             <div className="rate-control">

@@ -13,7 +13,19 @@ type LogViewerModalProps = {
 };
 
 export function LogViewerModal(props: LogViewerModalProps) {
-  const { content, loading, autoRefresh, filterText, onFilterChange, onToggleAutoRefresh, onRefresh, onClear, onCopy, onOpenFile, onClose } = props;
+  const {
+    content,
+    loading,
+    autoRefresh,
+    filterText,
+    onFilterChange,
+    onToggleAutoRefresh,
+    onRefresh,
+    onClear,
+    onCopy,
+    onOpenFile,
+    onClose,
+  } = props;
 
   return (
     <div className="modal-backdrop">
@@ -21,7 +33,9 @@ export function LogViewerModal(props: LogViewerModalProps) {
         <div className="panel-title-row">
           <div>
             <div className="modal-title">控制台日志</div>
-            <div className="modal-body">按倒序显示最新 300 行日志，支持实时刷新、过滤和复制。</div>
+            <div className="modal-body">
+              按倒序显示最新 300 行日志，支持实时刷新、过滤和复制。
+            </div>
           </div>
         </div>
 
@@ -36,20 +50,38 @@ export function LogViewerModal(props: LogViewerModalProps) {
         </div>
 
         <div className="log-actions">
-          <button className="btn ghost tiny-btn" type="button" onClick={onRefresh} disabled={loading}>
-            {loading ? "刷新中" : "刷新"}
+          <button
+            className="btn ghost tiny-btn"
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+          >
+            {loading ? "刷新中..." : "刷新"}
           </button>
-          <button className="btn ghost tiny-btn" type="button" onClick={onClear} disabled={loading}>
+          <button
+            className="btn ghost tiny-btn"
+            type="button"
+            onClick={onClear}
+            disabled={loading}
+          >
             清空日志
           </button>
           <button className="btn ghost tiny-btn" type="button" onClick={onCopy}>
             复制日志
           </button>
-          <button className="btn ghost tiny-btn" type="button" onClick={onOpenFile}>
+          <button
+            className="btn ghost tiny-btn"
+            type="button"
+            onClick={onOpenFile}
+          >
             打开文件
           </button>
           <label className="check-row log-toggle">
-            <input type="checkbox" checked={autoRefresh} onChange={(e) => onToggleAutoRefresh(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={(e) => onToggleAutoRefresh(e.target.checked)}
+            />
             实时刷新
           </label>
         </div>

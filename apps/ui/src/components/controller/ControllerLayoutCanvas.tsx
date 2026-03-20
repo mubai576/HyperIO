@@ -1,5 +1,8 @@
 import type { PointerEvent as ReactPointerEvent, Ref } from "react";
-import { LOCAL_DEVICE_ID, LOCAL_DEVICE_NAME } from "../../hooks/useControllerLayout";
+import {
+  LOCAL_DEVICE_ID,
+  LOCAL_DEVICE_NAME,
+} from "../../hooks/useControllerLayout";
 import type { PeerInfo } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
 import type { ScreenPosition, ScreenSize } from "./types";
@@ -17,7 +20,10 @@ type ControllerLayoutCanvasProps = {
   sharedEdge: string;
   canvasRef: Ref<HTMLDivElement>;
   onSelect: (deviceId: string) => void;
-  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>, deviceId: string) => void;
+  onPointerDown: (
+    event: ReactPointerEvent<HTMLDivElement>,
+    deviceId: string
+  ) => void;
 };
 
 const LOCAL_SCREEN_SIZE: ScreenSize = { width: 240, height: 136 };
@@ -42,7 +48,9 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
   return (
     <main className="panel canvas">
       <div className="panel-title">屏幕布局</div>
-      <div className="panel-sub">所有布局坐标都基于虚拟屏幕，画布只负责居中显示，不直接改写实际屏幕坐标。</div>
+      <div className="panel-sub">
+        所有布局坐标都基于虚拟屏幕，画布只负责居中显示，不会直接改动实际屏幕坐标。
+      </div>
 
       <div className="selection-bar">
         <div className="selection-main">
@@ -112,7 +120,11 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
               <div className="screen-meta">{screenLabel(peer)}</div>
               <div
                 className={`screen-badge ${
-                  isPendingPeer(peer) ? "pending" : !peer.connected_online && !peer.discovery_online ? "offline" : ""
+                  isPendingPeer(peer)
+                    ? "pending"
+                    : !peer.connected_online && !peer.discovery_online
+                      ? "offline"
+                      : ""
                 }`}
               >
                 {isPendingPeer(peer)

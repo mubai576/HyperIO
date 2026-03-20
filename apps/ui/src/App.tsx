@@ -86,7 +86,9 @@ export default function App() {
   const refreshLogs = async () => {
     setLogLoading(true);
     try {
-      const content = await invoke<string>("get_console_logs", { limit: LOG_LIMIT });
+      const content = await invoke<string>("get_console_logs", {
+        limit: LOG_LIMIT,
+      });
       setLogContent(reverseLogLines(content));
     } catch {
       setLogContent("日志读取失败。");
@@ -149,7 +151,11 @@ export default function App() {
   const rightActions =
     mode === "settings" ? (
       <div className="top-mode-actions active">
-        <button className="btn ghost" type="button" onClick={() => void openLogViewer()}>
+        <button
+          className="btn ghost"
+          type="button"
+          onClick={() => void openLogViewer()}
+        >
           查看日志
         </button>
       </div>
@@ -164,7 +170,7 @@ export default function App() {
         rightActions={rightActions}
       />
 
-      {mode === "controller" && (
+      {mode === "controller" ? (
         <ControllerPage
           pendingPeers={pendingPeers}
           discoveredPeers={discoveredPeers}
@@ -180,18 +186,18 @@ export default function App() {
           disconnectPeer={disconnectPeer}
           removePeer={removePeer}
         />
-      )}
+      ) : null}
 
-      {mode === "controlled" && (
+      {mode === "controlled" ? (
         <ControlledPage
           pendingPeers={pendingPeers}
           controlledHistory={controlledHistory}
           allowPeer={allowPeer}
           denyPeer={denyPeer}
         />
-      )}
+      ) : null}
 
-      {mode === "settings" && (
+      {mode === "settings" ? (
         <SettingsPage
           permission={permission}
           code={code}
@@ -207,9 +213,9 @@ export default function App() {
           setMouseRateHz={setMouseRateHz}
           settingsBusy={settingsBusy}
         />
-      )}
+      ) : null}
 
-      {showPermissionGuide && (
+      {showPermissionGuide ? (
         <PermissionGuide
           permission={permission}
           suppressPermissionGuide={suppressPermissionGuide}
@@ -217,9 +223,9 @@ export default function App() {
           closePermissionGuide={closePermissionGuide}
           relaunchAsAdmin={relaunchAsAdmin}
         />
-      )}
+      ) : null}
 
-      {showLogViewer && (
+      {showLogViewer ? (
         <LogViewerModal
           content={filteredLogContent}
           loading={logLoading}
@@ -233,7 +239,7 @@ export default function App() {
           onOpenFile={() => void openLogFile()}
           onClose={() => setShowLogViewer(false)}
         />
-      )}
+      ) : null}
     </div>
   );
 }

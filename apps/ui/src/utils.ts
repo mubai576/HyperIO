@@ -28,7 +28,11 @@ export const loadRole = (): AppRole => {
 export const loadMode = (): AppMode => {
   try {
     const saved = localStorage.getItem(STORAGE.mode);
-    if (saved === "controller" || saved === "controlled" || saved === "settings") {
+    if (
+      saved === "controller" ||
+      saved === "controlled" ||
+      saved === "settings"
+    ) {
       return saved;
     }
   } catch {
@@ -56,8 +60,13 @@ export const formatTimestamp = (ts: number) =>
     minute: "2-digit",
   });
 
-export const statusLabel = (mode: AppMode, totalOnline: number, pendingCount: number) => {
-  if (mode === "controlled") return pendingCount > 0 ? `等待接入请求 ${pendingCount}` : "等待接入请求";
+export const statusLabel = (
+  mode: AppMode,
+  totalOnline: number,
+  pendingCount: number
+) => {
+  if (mode === "controlled")
+    return pendingCount > 0 ? `等待接入请求 ${pendingCount}` : "等待接入请求";
   if (mode === "settings") return "启动与输入设置";
   return `在线 ${totalOnline}`;
 };

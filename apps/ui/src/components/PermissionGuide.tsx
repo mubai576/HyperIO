@@ -21,8 +21,12 @@ export function PermissionGuide({
         <div className="modal-title">权限提示</div>
         <div className="modal-body">
           <div>标准权限下可以正常发现设备、处理授权请求和同步剪贴板。</div>
-          <div>如果要控制管理员权限窗口或通过 UAC 界面，通常需要以管理员模式运行。</div>
-          <div>部分安全软件可能会拦截全局输入注入，这是系统层面的常见限制。</div>
+          <div>
+            如果要控制管理员权限窗口或通过 UAC 界面，通常需要以管理员模式运行。
+          </div>
+          <div>
+            部分安全软件可能会拦截全局输入注入，这是系统层面的常见限制。
+          </div>
         </div>
         <label className="check-row">
           <input
@@ -36,11 +40,11 @@ export function PermissionGuide({
           <button className="btn ghost" onClick={closePermissionGuide}>
             继续标准模式
           </button>
-          {!permission?.is_admin && permission?.platform === "windows" && (
+          {!permission?.is_admin && permission?.platform === "windows" ? (
             <button className="btn primary" onClick={relaunchAsAdmin}>
               以管理员模式重启
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

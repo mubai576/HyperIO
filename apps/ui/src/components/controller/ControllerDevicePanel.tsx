@@ -1,6 +1,9 @@
+import {
+  LOCAL_DEVICE_ID,
+  LOCAL_DEVICE_NAME,
+} from "../../hooks/useControllerLayout";
 import type { PeerInfo, RecentPeer } from "../../types";
 import { isPendingPeer, peerErrorLabel, screenLabel } from "../../utils";
-import { LOCAL_DEVICE_ID, LOCAL_DEVICE_NAME } from "../../hooks/useControllerLayout";
 
 type ControllerDevicePanelProps = {
   pendingPeers: PeerInfo[];
@@ -73,26 +76,36 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
         </div>
       </div>
 
-      {mismatchPeers.length > 0 && (
+      {mismatchPeers.length > 0 ? (
         <div className="warning-card">
           <div className="warning-title">设备身份已变化</div>
-          <div className="warning-copy">证书指纹发生变化的设备需要重新授权后才能继续使用。</div>
+          <div className="warning-copy">
+            证书指纹发生变化的设备需要重新授权后才能继续使用。
+          </div>
           <div className="warning-actions">
             {mismatchPeers.map((peer) => (
-              <button key={peer.id} className="btn ghost tiny-btn" type="button" onClick={() => clearTrust(peer.id)}>
+              <button
+                key={peer.id}
+                className="btn ghost tiny-btn"
+                type="button"
+                onClick={() => clearTrust(peer.id)}
+              >
                 重新授权 · {peer.name}
               </button>
             ))}
           </div>
         </div>
-      )}
+      ) : null}
 
       <div className="device-list">
         <div className="panel-sub">
           已发现 {discoveredPeers.length} 台，待处理 {pendingPeers.length} 台
         </div>
 
-        <div className={`device-card ${selectedId === LOCAL_DEVICE_ID ? "active" : ""}`} onClick={() => onSelect(LOCAL_DEVICE_ID)}>
+        <div
+          className={`device-card ${selectedId === LOCAL_DEVICE_ID ? "active" : ""}`}
+          onClick={() => onSelect(LOCAL_DEVICE_ID)}
+        >
           <div className="device-head">
             <div className="device-name">{LOCAL_DEVICE_NAME}</div>
             <span className="tag online">本机</span>
@@ -103,20 +116,29 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
             <button className="btn tiny-btn" type="button" disabled>
               当前控制端
             </button>
-            <button className="btn tiny-btn ghost" type="button" onClick={resetLayout}>
+            <button
+              className="btn tiny-btn ghost"
+              type="button"
+              onClick={resetLayout}
+            >
               布局归位
             </button>
           </div>
         </div>
 
         {filteredPeers.length === 0 ? (
-          <div className="empty-box">暂无设备，请确认网络环境和配对码一致。</div>
+          <div className="empty-box">
+            暂无设备，请确认网络环境和配对码一致。
+          </div>
         ) : (
           filteredPeers.map((peer) => {
             const status = deviceStatus(peer);
             const isCollapsed = collapsed[peer.id];
             const isSelected = selectedId === peer.id;
-            const isMuted = !isPendingPeer(peer) && !peer.connected_online && !peer.discovery_online;
+            const isMuted =
+              !isPendingPeer(peer) &&
+              !peer.connected_online &&
+              !peer.discovery_online;
 
             return (
               <div
@@ -126,7 +148,9 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
               >
                 <div className="device-head">
                   <div className="device-name">{peer.name}</div>
-                  <span className={`tag ${status.className}`}>{status.text}</span>
+                  <span className={`tag ${status.className}`}>
+                    {status.text}
+                  </span>
                 </div>
 
                 <div className="device-meta">ID: {peer.id}</div>
@@ -134,42 +158,76 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                   {screenLabel(peer)} · {peer.addr}
                 </div>
 
-                {!isCollapsed && <div className="device-meta">{deviceSummary(peer)}</div>}
+                {!isCollapsed ? (
+                  <div className="device-meta">{deviceSummary(peer)}</div>
+                ) : null}
 
                 <div className="device-actions">
                   {isPendingPeer(peer) ? (
                     <>
-                      <button className="btn tiny-btn" type="button" onClick={() => connectPeer(peer.id)}>
+                      <button
+                        className="btn tiny-btn"
+                        type="button"
+                        onClick={() => connectPeer(peer.id)}
+                      >
                         查看请求
                       </button>
-                      <button className="btn tiny-btn ghost" type="button" onClick={() => toggleCollapsed(peer.id)}>
+                      <button
+                        className="btn tiny-btn ghost"
+                        type="button"
+                        onClick={() => toggleCollapsed(peer.id)}
+                      >
                         {isCollapsed ? "展开" : "收起"}
                       </button>
                     </>
                   ) : peer.connected_online ? (
                     <>
-                      <button className="btn tiny-btn" type="button" onClick={() => disconnectPeer(peer.id)}>
+                      <button
+                        className="btn tiny-btn"
+                        type="button"
+                        onClick={() => disconnectPeer(peer.id)}
+                      >
                         断开
                       </button>
-                      <button className="btn tiny-btn ghost" type="button" onClick={() => removePeer(peer.id)}>
+                      <button
+                        className="btn tiny-btn ghost"
+                        type="button"
+                        onClick={() => removePeer(peer.id)}
+                      >
                         移除
                       </button>
                     </>
                   ) : peer.discovery_online ? (
                     <>
-                      <button className="btn tiny-btn" type="button" onClick={() => connectPeer(peer.id)}>
+                      <button
+                        className="btn tiny-btn"
+                        type="button"
+                        onClick={() => connectPeer(peer.id)}
+                      >
                         连接
                       </button>
-                      <button className="btn tiny-btn ghost" type="button" onClick={() => toggleCollapsed(peer.id)}>
+                      <button
+                        className="btn tiny-btn ghost"
+                        type="button"
+                        onClick={() => toggleCollapsed(peer.id)}
+                      >
                         {isCollapsed ? "展开" : "详情"}
                       </button>
                     </>
                   ) : (
                     <>
-                      <button className="btn tiny-btn ghost" type="button" onClick={() => toggleCollapsed(peer.id)}>
+                      <button
+                        className="btn tiny-btn ghost"
+                        type="button"
+                        onClick={() => toggleCollapsed(peer.id)}
+                      >
                         {isCollapsed ? "展开" : "详情"}
                       </button>
-                      <button className="btn tiny-btn ghost" type="button" onClick={() => removePeer(peer.id)}>
+                      <button
+                        className="btn tiny-btn ghost"
+                        type="button"
+                        onClick={() => removePeer(peer.id)}
+                      >
                         清除
                       </button>
                     </>
@@ -184,7 +242,11 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
       <div className="recent-section">
         <div className="section-inline-head">
           <div className="history-title">最近设备</div>
-          <button className="btn ghost tiny-btn" type="button" onClick={clearRecents}>
+          <button
+            className="btn ghost tiny-btn"
+            type="button"
+            onClick={clearRecents}
+          >
             清空
           </button>
         </div>
@@ -195,15 +257,25 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
           <div className="history-list">
             {recents.map((peer) => {
               const current = peers.find((item) => item.id === peer.id);
-              const canConnect = !!current && current.state === "discovered" && current.discovery_online;
+              const canConnect =
+                !!current &&
+                current.state === "discovered" &&
+                current.discovery_online;
               return (
                 <div className="history-item" key={peer.id}>
                   <div className="history-main">
                     <div className="history-name">{peer.name}</div>
                     <div className="history-meta">{peer.addr}</div>
-                    <div className="history-meta">上次连接 {formatTimestamp(peer.lastSeen)}</div>
+                    <div className="history-meta">
+                      上次连接 {formatTimestamp(peer.lastSeen)}
+                    </div>
                   </div>
-                  <button className="btn tiny-btn ghost" type="button" disabled={!canConnect} onClick={() => connectPeer(peer.id)}>
+                  <button
+                    className="btn tiny-btn ghost"
+                    type="button"
+                    disabled={!canConnect}
+                    onClick={() => connectPeer(peer.id)}
+                  >
                     再次连接
                   </button>
                 </div>
