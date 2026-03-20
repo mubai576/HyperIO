@@ -62,10 +62,10 @@ const deviceStatus = (peer: PeerInfo) => {
 
 const deviceSummary = (peer: PeerInfo) => {
   if (peer.last_error) return `状态：${peerErrorLabel(peer.last_error)}`;
-  if (isPendingPeer(peer)) return "状态：对端已发起接入请求。";
-  if (peer.connected_online) return "状态：已授权，可建立远程控制。";
-  if (peer.discovery_online) return "状态：已发现，可发起连接。";
-  return "状态：设备离线，保留历史信任记录。";
+  if (isPendingPeer(peer)) return "状态：对端已发起接入请求，等待本端处理。";
+  if (peer.connected_online) return "状态：已完成授权，可建立远程控制。";
+  if (peer.discovery_online) return "状态：设备已发现，可以发起连接。";
+  return "状态：设备当前离线，但仍保留历史信任记录。";
 };
 
 const getPeerScreenSize = (peer: PeerInfo): ScreenSize => {
@@ -344,7 +344,6 @@ export function ControllerPage(props: ControllerPageProps) {
   const dragRef = useRef<DragState | null>(null);
   const virtualPositionsRef = useRef<Record<string, ScreenPosition>>({});
   const sizesRef = useRef<Record<string, ScreenSize>>({});
-  const viewportOffsetRef = useRef<ViewportOffset>({ x: 0, y: 0 });
   const suppressClickRef = useRef<string | null>(null);
 
   const layoutPeers = useMemo(() => filteredPeers, [filteredPeers]);
@@ -362,7 +361,7 @@ export function ControllerPage(props: ControllerPageProps) {
   const [virtualPositions, setVirtualPositions] = useState<Record<string, ScreenPosition>>({});
   const [selectedId, setSelectedId] = useState<string>(LOCAL_DEVICE_ID);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [hintText, setHintText] = useState("拖拽时自由移动，松开后计算贴靠，画布会自动居中。");
+  const [hintText, setHintText] = useState("拖拽设备卡片可以自由摆放，松开后会自动吸附并保持画布居中。");
   const [snapState, setSnapState] = useState<Record<string, SnapDetails | null>>({});
   const [viewportOffset, setViewportOffset] = useState<ViewportOffset>({ x: 0, y: 0 });
 
@@ -407,7 +406,6 @@ export function ControllerPage(props: ControllerPageProps) {
     if (draggingId) return;
     const nextViewportOffset = getViewportOffset(virtualPositions, sizes, canvasSize.width, canvasSize.height);
     setViewportOffset(nextViewportOffset);
-    viewportOffsetRef.current = nextViewportOffset;
   }, [canvasSize.height, canvasSize.width, draggingId, sizes, virtualPositions]);
 
   useEffect(() => {
@@ -466,7 +464,7 @@ export function ControllerPage(props: ControllerPageProps) {
     setHintText(
       snapped.snap
         ? `已贴靠到 ${snapped.snap.anchorId}，${sideLabel(snapped.snap.side)}。`
-        : "已保留当前位置。"
+        : "已保留当前摆放位置。"
     );
 
     suppressClickRef.current = drag.deviceId;
@@ -545,8 +543,7 @@ export function ControllerPage(props: ControllerPageProps) {
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingId(deviceId);
     setSelectedId(deviceId);
-    viewportOffsetRef.current = viewportOffset;
-    setHintText("拖拽中自由摆放，松开后计算贴靠。");
+    setHintText("拖拽中可以自由调整位置，松开后会自动计算贴靠关系。");
   };
 
   const resetLayout = () => {
@@ -576,14 +573,14 @@ export function ControllerPage(props: ControllerPageProps) {
         <div className="panel-title-row">
           <div>
             <div className="panel-title">设备</div>
-            <div className="panel-sub">控制端设备列表与连接动作</div>
+            <div className="panel-sub">控制端设备列表与连接动作。</div>
           </div>
         </div>
 
         {mismatchPeers.length > 0 && (
           <div className="warning-card">
-            <div className="warning-title">设备身份变化</div>
-            <div className="warning-copy">证书指纹变化的设备需要重新授权。</div>
+            <div className="warning-title">设备身份已变化</div>
+            <div className="warning-copy">证书指纹发生变化的设备需要重新授权后才能继续使用。</div>
             <div className="warning-actions">
               {mismatchPeers.map((peer) => (
                 <button key={peer.id} className="btn ghost tiny-btn" type="button" onClick={() => clearTrust(peer.id)}>
@@ -596,7 +593,7 @@ export function ControllerPage(props: ControllerPageProps) {
 
         <div className="device-list">
           <div className="panel-sub">
-            在线 {discoveredPeers.length} 台，待处理 {pendingPeers.length} 台
+            已发现 {discoveredPeers.length} 台，待处理 {pendingPeers.length} 台
           </div>
 
           <div className={`device-card ${selectedId === LOCAL_DEVICE_ID ? "active" : ""}`} onClick={() => setSelectedId(LOCAL_DEVICE_ID)}>
@@ -617,7 +614,7 @@ export function ControllerPage(props: ControllerPageProps) {
           </div>
 
           {filteredPeers.length === 0 ? (
-            <div className="empty-box">暂无设备，请确认网络与配对码一致。</div>
+            <div className="empty-box">暂无设备，请确认网络环境和配对码一致。</div>
           ) : (
             filteredPeers.map((peer) => {
               const status = deviceStatus(peer);
@@ -723,7 +720,7 @@ export function ControllerPage(props: ControllerPageProps) {
 
       <main className="panel canvas">
         <div className="panel-title">屏幕布局</div>
-        <div className="panel-sub">所有布局坐标基于虚拟屏幕；画布只负责居中显示，不改写实际布局坐标。</div>
+        <div className="panel-sub">所有布局坐标都基于虚拟屏幕，画布只负责居中显示，不直接改写实际屏幕坐标。</div>
 
         <div className="selection-bar">
           <div className="selection-main">

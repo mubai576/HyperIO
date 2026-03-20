@@ -25,7 +25,7 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
         <div className="controlled-header">
           <div>
             <div className="panel-title">被控端</div>
-            <div className="panel-sub">仅保留接入请求信息与授权操作</div>
+            <div className="panel-sub">这里集中处理接入请求，并查看最近接入过当前设备的控制端。</div>
           </div>
         </div>
 
@@ -43,7 +43,7 @@ export function ControlledPage({ pendingPeers, controlledHistory, allowPeer, den
                 <span className="request-chip">剪贴板同步</span>
               </div>
 
-              <div className="request-tip">{pendingLabel(activeRequest)}。允许后，对端可控制当前设备。</div>
+              <div className="request-tip">{pendingLabel(activeRequest)}。允许后，对端即可控制当前设备。</div>
 
               <div className="controlled-actions">
                 <button className="btn ghost" type="button" onClick={() => denyPeer(activeRequest.id)}>

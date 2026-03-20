@@ -66,7 +66,7 @@ export const isPendingPeer = (peer: PeerInfo) =>
   peer.state === "pending" || peer.pending_since_ms != null;
 
 export const screenLabel = (peer: PeerInfo) => {
-  if (!peer.screen_w || !peer.screen_h) return "未知";
+  if (!peer.screen_w || !peer.screen_h) return "未知分辨率";
   return `${peer.screen_w}x${peer.screen_h}`;
 };
 
@@ -76,7 +76,7 @@ export const pendingLabel = (peer: PeerInfo) => {
 };
 
 export const peerErrorLabel = (error: string) => {
-  if (error === "fingerprint mismatch") return "设备身份变化，需要重新授权";
+  if (error === "fingerprint mismatch") return "设备身份已变化，需要重新授权";
   if (error === "waiting_reconnect") return "等待对端重新连接";
   if (error === "no_common_caps") return "能力不匹配，无法建立连接";
   if (error === "timeout") return "等待超时，请重试";

@@ -35,7 +35,7 @@ export function SettingsPage(props: SettingsPageProps) {
     <main className="settings-shell mode-panel active">
       <section className="settings-preview">
         <div className="settings-group">
-          <div className="settings-group-title">HyperIO设置</div>
+          <div className="settings-group-title">HyperIO 设置</div>
 
           <div className="pair-card">
             <div className="pair-card-head">
@@ -45,7 +45,7 @@ export function SettingsPage(props: SettingsPageProps) {
             <div className="pair-inline-row">
               <input
                 type="text"
-                placeholder="输入 6 位码"
+                placeholder="输入 6 位数字"
                 value={code}
                 maxLength={6}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
@@ -64,9 +64,11 @@ export function SettingsPage(props: SettingsPageProps) {
 
           <div className="setting-row">
             <div className="setting-copy">
-              <div className="setting-name">管理员模式运行</div>
-              <div className="setting-desc">下次启动时优先以管理员权限运行，打开后通常需要重启应用。</div>
-              <div className="setting-note">当前权限：{permission ? (permission.is_admin ? "管理员" : "标准用户") : "检测中"}</div>
+              <div className="setting-name">以管理员模式运行</div>
+              <div className="setting-desc">下次启动时优先以管理员权限运行。启用后通常需要重新启动应用。</div>
+              <div className="setting-note">
+                当前权限：{permission ? (permission.is_admin ? "管理员" : "标准用户") : "检测中"}
+              </div>
             </div>
             <label className="switch">
               <input
@@ -111,7 +113,7 @@ export function SettingsPage(props: SettingsPageProps) {
           <div className="rate-card">
             <div className="rate-copy">
               <div className="setting-name">鼠标回报率</div>
-              <div className="setting-desc">控制端发送远程鼠标事件的频率，频率越高，输入越细腻。</div>
+              <div className="setting-desc">控制端发送远程鼠标事件的频率。数值越高，输入越细腻，但开销也更高。</div>
             </div>
 
             <div className="rate-control">
