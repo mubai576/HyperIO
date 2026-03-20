@@ -70,6 +70,15 @@ const getDefaultVirtualPositions = (
   return positions;
 };
 
+const buildPeerLayoutSignature = (peers: PeerInfo[]) =>
+  peers
+    .map(
+      (peer) =>
+        `${peer.id}:${peer.screen_w ?? "?"}x${peer.screen_h ?? "?"}:${peer.state}`
+    )
+    .sort()
+    .join("|");
+
 const readStoredPositions = (peerIds: string[]) => {
   try {
     const raw = localStorage.getItem(POSITION_STORAGE_KEY);
@@ -352,6 +361,7 @@ export function useControllerLayout(peers: PeerInfo[]) {
   const virtualPositionsRef = useRef<Record<string, ScreenPosition>>({});
   const sizesRef = useRef<Record<string, ScreenSize>>({});
   const suppressClickRef = useRef<string | null>(null);
+  const appliedLayoutSignatureRef = useRef<string>("");
 
   const sizes = useMemo<Record<string, ScreenSize>>(() => {
     const result: Record<string, ScreenSize> = {
@@ -362,6 +372,10 @@ export function useControllerLayout(peers: PeerInfo[]) {
     });
     return result;
   }, [peers]);
+  const peerLayoutSignature = useMemo(
+    () => buildPeerLayoutSignature(peers),
+    [peers]
+  );
 
   const [canvasSize, setCanvasSize] = useState({ width: 820, height: 560 });
   const [virtualPositions, setVirtualPositions] = useState<
@@ -370,7 +384,7 @@ export function useControllerLayout(peers: PeerInfo[]) {
   const [selectedId, setSelectedId] = useState<string>(LOCAL_DEVICE_ID);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [hintText, setHintText] = useState(
-    "拖拽设备卡片可以自由摆放，松开后会自动吸附并保持画布居中。"
+    "拖拽设备卡片可以自由摆放，松开后才会开始计算吸附关系。"
   );
   const [snapState, setSnapState] = useState<
     Record<string, SnapDetails | null>
@@ -403,16 +417,35 @@ export function useControllerLayout(peers: PeerInfo[]) {
   }, []);
 
   useEffect(() => {
+    if (dragRef.current) {
+      return;
+    }
+    if (appliedLayoutSignatureRef.current === peerLayoutSignature) {
+      return;
+    }
+
     const peerIds = peers.map((peer) => peer.id);
     const defaults = getDefaultVirtualPositions(peers, sizes);
     const stored = readStoredPositions(peerIds);
-    setVirtualPositions({
-      ...defaults,
-      ...stored,
-      [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
+
+    setVirtualPositions((current) => {
+      const next: Record<string, ScreenPosition> = {
+        [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
+      };
+
+      peerIds.forEach((peerId) => {
+        next[peerId] = current[peerId] ?? stored[peerId] ?? defaults[peerId];
+      });
+
+      return next;
     });
-    setSnapState({});
-  }, [peers, sizes]);
+    setSnapState((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([peerId]) => peerIds.includes(peerId))
+      )
+    );
+    appliedLayoutSignatureRef.current = peerLayoutSignature;
+  }, [peerLayoutSignature, peers, sizes]);
 
   useEffect(() => {
     if (draggingId) return;
@@ -597,7 +630,7 @@ export function useControllerLayout(peers: PeerInfo[]) {
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingId(deviceId);
     setSelectedId(deviceId);
-    setHintText("拖拽中可以自由调整位置，松开后会自动计算贴靠关系。");
+    setHintText("拖拽中只预览位置，松开鼠标后才会开始计算吸附。");
   };
 
   const resetLayout = () => {
@@ -622,7 +655,24 @@ export function useControllerLayout(peers: PeerInfo[]) {
     selectedId === LOCAL_DEVICE_ID
       ? null
       : (peers.find((peer) => peer.id === selectedId) ?? null);
-  const selectedSnap = snapState[selectedId] ?? null;
+  const selectedSnap = draggingId ? null : (snapState[selectedId] ?? null);
+  const selectedAnchorName = draggingId
+    ? "拖拽中"
+    : selectedId === LOCAL_DEVICE_ID
+      ? "本机基准"
+      : selectedSnap
+        ? getDeviceName(selectedSnap.anchorId, peers)
+        : "自由摆放";
+  const selectedSide = draggingId
+    ? "未计算"
+    : selectedId === LOCAL_DEVICE_ID
+      ? "主显示器"
+      : selectedSnap
+        ? sideLabel(selectedSnap.side)
+        : "未贴边";
+  const sharedEdge = draggingId
+    ? "--"
+    : getSharedEdgeLength(selectedId, selectedSnap, virtualPositions, sizes);
 
   return {
     canvasRef,
@@ -632,24 +682,9 @@ export function useControllerLayout(peers: PeerInfo[]) {
     draggingId,
     hintText,
     selectedPeer,
-    selectedAnchorName:
-      selectedId === LOCAL_DEVICE_ID
-        ? "本机基准"
-        : selectedSnap
-          ? getDeviceName(selectedSnap.anchorId, peers)
-          : "自由摆放",
-    selectedSide:
-      selectedId === LOCAL_DEVICE_ID
-        ? "主显示器"
-        : selectedSnap
-          ? sideLabel(selectedSnap.side)
-          : "未贴边",
-    sharedEdge: getSharedEdgeLength(
-      selectedId,
-      selectedSnap,
-      virtualPositions,
-      sizes
-    ),
+    selectedAnchorName,
+    selectedSide,
+    sharedEdge,
     resetLayout,
     handleScreenClick,
     startDragging,

@@ -52,6 +52,20 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
         所有布局坐标都基于虚拟屏幕，画布只负责居中显示，不会直接改动实际屏幕坐标。
       </div>
 
+      <div className="canvas-toolbar">
+        <div className="legend">
+          <span className="legend-dot primary" />
+          主显示器
+        </div>
+        <div className="legend">
+          <span className="legend-dot crossing" />
+          吸附连接
+        </div>
+        <div className="canvas-copy">
+          初始布局会居中铺开，拖拽过程中会自动贴边吸附。
+        </div>
+      </div>
+
       <div className="selection-bar">
         <div className="selection-main">
           <div className="selection-title">当前选中</div>
@@ -65,7 +79,7 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
             位置 <strong>{selectedSide}</strong>
           </span>
           <span>
-            贴边距离 <strong>{sharedEdge}</strong>
+            共享边长 <strong>{sharedEdge}</strong>
           </span>
         </div>
       </div>
