@@ -177,6 +177,21 @@ fn set_silent_start(enabled: bool) -> Result<StartupSettings, String> {
     Ok(settings)
 }
 
+#[tauri::command]
+fn open_logs() -> Result<(), String> {
+    let data_dir = std::path::PathBuf::from("data");
+    let log_path = data_dir.join("console.log");
+    if let Some(dir) = log_path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("create log dir failed: {e}"))?;
+    }
+
+    if log_path.exists() {
+        open_path(&log_path)
+    } else {
+        open_path(&data_dir)
+    }
+}
+
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     let startup_settings = StartupSettings::load();
@@ -242,7 +257,8 @@ fn main() {
             set_mouse_report_rate,
             get_startup_settings,
             set_launch_on_boot,
-            set_silent_start
+            set_silent_start,
+            open_logs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -271,6 +287,33 @@ fn sync_launch_on_boot(settings: &StartupSettings) -> Result<(), String> {
     } else {
         clear_launch_on_boot_impl()
     }
+}
+
+#[cfg(windows)]
+fn open_path(path: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("cmd")
+        .args(["/C", "start", "", &path.to_string_lossy()])
+        .spawn()
+        .map_err(|e| format!("open path failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn open_path(path: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg(path)
+        .spawn()
+        .map_err(|e| format!("open path failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_path(path: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(path)
+        .spawn()
+        .map_err(|e| format!("open path failed: {e}"))?;
+    Ok(())
 }
 
 fn init_tray(app: &tauri::App) -> Result<(), tauri::Error> {
@@ -447,8 +490,6 @@ fn restore_system_cursors() {
 
 #[cfg(windows)]
 fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
-    use std::fs::OpenOptions;
-    use std::io::Write;
     use std::mem::size_of;
     use std::sync::{Mutex, OnceLock};
     use std::time::Instant;
@@ -484,14 +525,9 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis();
-        if let Ok(mut file) = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open("data/input.log")
-        {
-            let _ = writeln!(file, "{} {}", ts, message);
-        }
-        eprintln!("{} {}", ts, message);
+        let line = format!("{} {}", ts, message);
+        hyperio::core::log::append_console_log_line(&line);
+        eprintln!("{line}");
     }
 
     static STATE: OnceLock<Mutex<RawState>> = OnceLock::new();
@@ -795,10 +831,6 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         }
     }
 
-    fn encode_i32(value: i32) -> u32 {
-        ((value << 1) ^ (value >> 31)) as u32
-    }
-
     fn now_ms() -> u64 {
         use std::time::{SystemTime, UNIX_EPOCH};
         SystemTime::now()
@@ -829,7 +861,7 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         }
     };
 
-    let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, raw_wnd_proc as _) };
+    let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, raw_wnd_proc as *const () as _) };
     if prev == 0 {
         log_line(&format!("[input] SetWindowLongPtrW failed err={}", unsafe { GetLastError() }));
         return;

@@ -56,10 +56,18 @@ export default function App() {
     }
   };
 
+  const openLogs = async () => {
+    try {
+      await invoke("open_logs");
+    } catch {
+      // ignore
+    }
+  };
+
   const rightActions =
     mode === "settings" ? (
       <div className="top-mode-actions active">
-        <button className="btn ghost" type="button">
+        <button className="btn ghost" type="button" onClick={() => void openLogs()}>
           查看日志
         </button>
       </div>

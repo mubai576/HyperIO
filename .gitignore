@@ -1,9 +1,12 @@
 ﻿/.idea/*
 !/.idea/.gitignore
 !/.idea/runConfigurations/
+
+*.log
 /target
 /data/
 /apps/ui/node_modules
 /apps/ui/dist
 /apps/desktop/target
 /apps/desktop/gen/schemas
+/apps/desktop/data/
