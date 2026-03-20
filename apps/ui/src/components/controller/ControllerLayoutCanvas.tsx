@@ -62,10 +62,10 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
             锚点 <strong>{selectedAnchorName}</strong>
           </span>
           <span>
-            状态 <strong>{selectedSide}</strong>
+            位置 <strong>{selectedSide}</strong>
           </span>
           <span>
-            贴靠距离 <strong>{sharedEdge}</strong>
+            贴边距离 <strong>{sharedEdge}</strong>
           </span>
         </div>
       </div>

@@ -151,7 +151,7 @@ export function SettingsPage(props: SettingsPageProps) {
             <div className="rate-copy">
               <div className="setting-name">鼠标回报率</div>
               <div className="setting-desc">
-                控制端发送远程鼠标事件的频率。数值越高，输入越细腻，但开销也更高。
+                控制端发送远程鼠标事件的频率。数值越高，输入越细腻，但开销也会更高。
               </div>
             </div>
 

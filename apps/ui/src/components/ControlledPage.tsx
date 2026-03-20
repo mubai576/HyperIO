@@ -34,6 +34,9 @@ export function ControlledPage({
               这里集中处理接入请求，并查看最近连接过当前设备的控制端。
             </div>
           </div>
+          <div className="controlled-badge">
+            {activeRequest ? "等待确认" : "空闲"}
+          </div>
         </div>
 
         <div className="controlled-card">

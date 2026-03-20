@@ -65,8 +65,9 @@ export const statusLabel = (
   totalOnline: number,
   pendingCount: number
 ) => {
-  if (mode === "controlled")
+  if (mode === "controlled") {
     return pendingCount > 0 ? `等待接入请求 ${pendingCount}` : "等待接入请求";
+  }
   if (mode === "settings") return "启动与输入设置";
   return `在线 ${totalOnline}`;
 };
