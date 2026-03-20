@@ -18,7 +18,7 @@
 - payload: bytes (bincode/json)
 
 ## 设备标识
-- device_id: String (UUIDv4 or stable id)
+- device_id: String (hex id, stable id)
 - device_name: String
 - platform: "windows"
 - version: semver

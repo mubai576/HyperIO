@@ -177,7 +177,7 @@ export function ControlledPage({
                 <div className="request-meta">
                   来源 IP: {activeRequest.addr}
                 </div>
-                <div className="request-meta">设备 ID: {activeRequest.id}</div>
+                <div className="request-meta">设备编号: {activeRequest.id}</div>
               </div>
 
               <div className="request-capabilities">
@@ -280,7 +280,7 @@ export function ControlledPage({
                   </div>
                   <div className="history-detail-grid">
                     <div className="empty-box">
-                      <strong>设备 ID</strong>
+                      <strong>设备编号</strong>
                       <div className="history-meta">{selectedHistory.id}</div>
                     </div>
                     <div className="empty-box">

@@ -1,3 +1,5 @@
+use serde_json::{Map, Value};
+
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct StartupSettings {
     pub(crate) run_as_admin: bool,
@@ -7,33 +9,47 @@ pub(crate) struct StartupSettings {
 
 impl StartupSettings {
     pub(crate) fn load() -> Self {
-        Self::load_from_path(&startup_settings_path())
+        Self::load_from_path(&config_path())
     }
 
     pub(crate) fn load_from_path(path: &std::path::Path) -> Self {
-        let data = std::fs::read_to_string(path).unwrap_or_default();
-        if data.trim().is_empty() {
-            return Self::default();
-        }
-        serde_json::from_str(&data).unwrap_or_default()
+        let legacy_path = legacy_startup_settings_path(path);
+        let mut config = load_config_map_with_legacy(path, Some(&legacy_path));
+        let settings = StartupSettings {
+            run_as_admin: config
+                .remove("run_as_admin")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false),
+            launch_on_boot: config
+                .remove("launch_on_boot")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false),
+            silent_start: config
+                .remove("silent_start")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false),
+        };
+
+        let _ = settings.save_to_path(path);
+        settings
     }
 
     pub(crate) fn save(&self) -> Result<(), String> {
-        self.save_to_path(&startup_settings_path())
+        self.save_to_path(&config_path())
     }
 
     pub(crate) fn save_to_path(&self, path: &std::path::Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("create settings dir failed: {e}"))?;
-        }
-        let data = serde_json::to_string_pretty(self)
-            .map_err(|e| format!("serialize settings failed: {e}"))?;
-        std::fs::write(path, data).map_err(|e| format!("write settings failed: {e}"))
+        let legacy_path = legacy_startup_settings_path(path);
+        let mut config = load_config_map_with_legacy(path, Some(&legacy_path));
+        config.insert("run_as_admin".to_string(), Value::Bool(self.run_as_admin));
+        config.insert("launch_on_boot".to_string(), Value::Bool(self.launch_on_boot));
+        config.insert("silent_start".to_string(), Value::Bool(self.silent_start));
+        save_config_map(path, &config).map_err(|e| format!("write settings failed: {e}"))
     }
 }
 
-pub(crate) fn startup_settings_path() -> std::path::PathBuf {
-    std::path::PathBuf::from("data").join("settings.json")
+pub(crate) fn config_path() -> std::path::PathBuf {
+    std::path::PathBuf::from("data").join("config.json")
 }
 
 pub(crate) fn data_dir_path() -> std::path::PathBuf {
@@ -90,11 +106,43 @@ pub(crate) fn log_open_target(
     if log_path.exists() { log_path.to_path_buf() } else { data_dir.to_path_buf() }
 }
 
+fn load_config_map_with_legacy(
+    path: &std::path::Path,
+    legacy_path: Option<&std::path::Path>,
+) -> Map<String, Value> {
+    load_json_object(path).or_else(|| legacy_path.and_then(load_json_object)).unwrap_or_default()
+}
+
+fn load_json_object(path: &std::path::Path) -> Option<Map<String, Value>> {
+    let data = std::fs::read_to_string(path).ok()?;
+    if data.trim().is_empty() {
+        return Some(Map::new());
+    }
+
+    match serde_json::from_str::<Value>(&data).ok()? {
+        Value::Object(map) => Some(map),
+        _ => None,
+    }
+}
+
+fn save_config_map(path: &std::path::Path, config: &Map<String, Value>) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("create config dir failed: {e}"))?;
+    }
+    let data = serde_json::to_string_pretty(config)
+        .map_err(|e| format!("serialize config failed: {e}"))?;
+    std::fs::write(path, data).map_err(|e| format!("write config failed: {e}"))
+}
+
+fn legacy_startup_settings_path(config_path: &std::path::Path) -> std::path::PathBuf {
+    config_path.with_file_name("settings.json")
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        StartupSettings, clear_console_logs_at_path, log_open_target, read_console_logs_from_path,
-        startup_command_line_for_path, trim_console_logs,
+        StartupSettings, clear_console_logs_at_path, config_path, log_open_target,
+        read_console_logs_from_path, startup_command_line_for_path, trim_console_logs,
     };
 
     fn temp_path(name: &str) -> std::path::PathBuf {
@@ -109,7 +157,7 @@ mod tests {
 
     #[test]
     fn startup_settings_roundtrip_uses_json_file() {
-        let path = temp_path("settings").join("settings.json");
+        let path = temp_path("settings").join("config.json");
         let settings =
             StartupSettings { run_as_admin: true, launch_on_boot: true, silent_start: false };
 
@@ -123,7 +171,7 @@ mod tests {
 
     #[test]
     fn startup_settings_save_creates_parent_directory() {
-        let path = temp_path("mkdir").join("nested").join("settings.json");
+        let path = temp_path("mkdir").join("nested").join("config.json");
         let settings =
             StartupSettings { run_as_admin: false, launch_on_boot: true, silent_start: true };
 
@@ -134,7 +182,7 @@ mod tests {
 
     #[test]
     fn startup_settings_load_defaults_on_invalid_json() {
-        let path = temp_path("invalid").join("settings.json");
+        let path = temp_path("invalid").join("config.json");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "{not-json").unwrap();
 
@@ -143,6 +191,30 @@ mod tests {
         assert!(!loaded.run_as_admin);
         assert!(!loaded.launch_on_boot);
         assert!(!loaded.silent_start);
+    }
+
+    #[test]
+    fn startup_settings_can_migrate_legacy_settings_file() {
+        let path = temp_path("legacy").join("config.json");
+        let legacy = path.with_file_name("settings.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &legacy,
+            r#"{"run_as_admin":true,"launch_on_boot":false,"silent_start":true}"#,
+        )
+        .unwrap();
+
+        let loaded = StartupSettings::load_from_path(&path);
+
+        assert!(loaded.run_as_admin);
+        assert!(!loaded.launch_on_boot);
+        assert!(loaded.silent_start);
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn config_path_uses_config_json_name() {
+        assert_eq!(config_path(), std::path::PathBuf::from("data").join("config.json"));
     }
 
     #[test]

@@ -7,7 +7,7 @@
 - 传输层：QUIC/TLS（自签证书 + 指纹钉扎）
 - Tauri 后端（Rust）：UI 入口与命令桥接
 - 前端（Vite + React）：连接页面 UI
-- 数据持久化：`data/` 保存 `device_id` 与 `trust.json`
+- 数据持久化：`data/` 保存 `config.json`（含 `device_id` / `device_name`）与 `trust.json`
 
 ## 运行时拓扑（Mermaid）
 ```mermaid
@@ -25,7 +25,7 @@ flowchart LR
     C1[Discovery UDP]
     C2[SessionManager]
     C3[QUIC Stub/UDP]
-    C4[Storage\ntrust.json/device_id]
+    C4[Storage\ntrust.json/config.json]
   end
 
   UI1 -->|invoke| T1 --> T2
@@ -61,7 +61,7 @@ flowchart LR
 - `crates/core/net/session/mod.rs`：会话状态机 + 授权 + 心跳 + 剪贴板同步
 - `crates/core/net/quic/mod.rs`：UDP stub 通道（QUIC/TLS 待接入）
 - `crates/core/net/protocol.rs`：消息结构与编解码
-- `crates/core/storage/mod.rs`：信任列表与设备 ID 持久化
+- `crates/core/storage/mod.rs`：信任列表、`device_id` 与 `device_name` 持久化
 - `crates/core/core/*`：配置/日志/加密/ID
 
 ### Desktop（Tauri 后端）

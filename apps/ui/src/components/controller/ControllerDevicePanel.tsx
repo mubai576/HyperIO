@@ -136,7 +136,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
             <div className="device-name">{LOCAL_DEVICE_NAME}</div>
             <span className="tag online">本机</span>
           </div>
-          <div className="device-meta">ID: 当前设备</div>
+          <div className="device-meta">设备编号: 当前设备</div>
           <div className="device-meta">1920 x 1080 · 100%</div>
           <div className="device-actions">
             <button className="btn tiny-btn" type="button" disabled>
@@ -181,7 +181,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                   </span>
                 </div>
 
-                <div className="device-meta">ID: {peer.id}</div>
+                <div className="device-meta">设备编号: {peer.id}</div>
                 <div className="device-meta">
                   {screenLabel(peer)} · {peer.addr}
                 </div>
