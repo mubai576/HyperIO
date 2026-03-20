@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ScreenPosition,
   ScreenSize,
@@ -302,11 +302,48 @@ const resolveOverlap = (
   return resolved;
 };
 
+const getSharedEdgeLength = (
+  deviceId: string,
+  snap: SnapDetails | null,
+  positions: Record<string, ScreenPosition>,
+  sizes: Record<string, ScreenSize>
+) => {
+  if (!snap) return "--";
+
+  const currentPosition = positions[deviceId];
+  const anchorPosition = positions[snap.anchorId];
+  const currentSize = sizes[deviceId];
+  const anchorSize = sizes[snap.anchorId];
+  if (!currentPosition || !anchorPosition || !currentSize || !anchorSize) {
+    return "--";
+  }
+
+  const current = getRect(currentPosition, currentSize);
+  const anchor = getRect(anchorPosition, anchorSize);
+
+  if (snap.side === "left" || snap.side === "right") {
+    const overlap =
+      Math.min(current.y + current.height, anchor.y + anchor.height) -
+      Math.max(current.y, anchor.y);
+    return `${Math.max(0, overlap)} px`;
+  }
+
+  const overlap =
+    Math.min(current.x + current.width, anchor.x + anchor.width) -
+    Math.max(current.x, anchor.x);
+  return `${Math.max(0, overlap)} px`;
+};
+
+const getDeviceName = (deviceId: string, peers: PeerInfo[]) => {
+  if (deviceId === LOCAL_DEVICE_ID) return LOCAL_DEVICE_NAME;
+  return peers.find((peer) => peer.id === deviceId)?.name ?? deviceId;
+};
+
 export function sideLabel(side: SnapDetails["side"]) {
-  if (side === "left") return "右侧贴靠";
-  if (side === "right") return "左侧贴靠";
-  if (side === "top") return "下侧贴靠";
-  return "上侧贴靠";
+  if (side === "left") return "右侧";
+  if (side === "right") return "左侧";
+  if (side === "top") return "下方";
+  return "上方";
 }
 
 export function useControllerLayout(peers: PeerInfo[]) {
@@ -464,14 +501,17 @@ export function useControllerLayout(peers: PeerInfo[]) {
     );
     setHintText(
       snapped.snap
-        ? `已贴靠到 ${snapped.snap.anchorId}，${sideLabel(snapped.snap.side)}。`
+        ? `已贴靠到 ${getDeviceName(snapped.snap.anchorId, peers)} 的${sideLabel(
+            snapped.snap.side
+          )}。`
         : "已保留当前位置。"
     );
 
     suppressClickRef.current = drag.deviceId;
     window.setTimeout(() => {
-      if (suppressClickRef.current === drag.deviceId)
+      if (suppressClickRef.current === drag.deviceId) {
         suppressClickRef.current = null;
+      }
     }, 0);
 
     dragRef.current = null;
@@ -596,15 +636,20 @@ export function useControllerLayout(peers: PeerInfo[]) {
       selectedId === LOCAL_DEVICE_ID
         ? "本机基准"
         : selectedSnap
-          ? selectedSnap.anchorId
+          ? getDeviceName(selectedSnap.anchorId, peers)
           : "自由摆放",
     selectedSide:
       selectedId === LOCAL_DEVICE_ID
         ? "主显示器"
         : selectedSnap
           ? sideLabel(selectedSnap.side)
-          : "未贴靠",
-    sharedEdge: selectedSnap ? `${selectedSnap.distance}px` : "--",
+          : "未贴边",
+    sharedEdge: getSharedEdgeLength(
+      selectedId,
+      selectedSnap,
+      virtualPositions,
+      sizes
+    ),
     resetLayout,
     handleScreenClick,
     startDragging,
