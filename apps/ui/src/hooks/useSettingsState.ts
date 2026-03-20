@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { AppRole, PermissionStatus } from "../types";
+import type { AppRole, PermissionStatus, StartupSettings } from "../types";
 import { loadBool, STORAGE } from "../utils";
 
 export function useSettingsState(role: AppRole) {
@@ -33,6 +33,23 @@ export function useSettingsState(role: AppRole) {
     } catch {
       // ignore
     }
+  }, []);
+
+  useEffect(() => {
+    void invoke<StartupSettings>("get_startup_settings")
+      .then((settings) => {
+        setLaunchOnBoot(settings.launch_on_boot);
+        setSilentStart(settings.silent_start);
+        try {
+          localStorage.setItem(STORAGE.launchOnBoot, settings.launch_on_boot ? "1" : "0");
+          localStorage.setItem(STORAGE.silentStart, settings.silent_start ? "1" : "0");
+        } catch {
+          // ignore
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
   }, []);
 
   const loadPermissionStatus = async () => {
@@ -108,10 +125,41 @@ export function useSettingsState(role: AppRole) {
     }
   };
 
+  const applyStartupSettings = (settings: StartupSettings) => {
+    setLaunchOnBoot(settings.launch_on_boot);
+    setSilentStart(settings.silent_start);
+    try {
+      localStorage.setItem(STORAGE.launchOnBoot, settings.launch_on_boot ? "1" : "0");
+      localStorage.setItem(STORAGE.silentStart, settings.silent_start ? "1" : "0");
+    } catch {
+      // ignore
+    }
+  };
+
   const toggleAdminMode = async (next: boolean) => {
     updateBoolSetting(STORAGE.runAsAdmin, next, setRunAsAdmin);
     if (next && !permission?.is_admin) {
       await relaunchAsAdmin();
+    }
+  };
+
+  const updateLaunchOnBoot = async (next: boolean) => {
+    setLaunchOnBoot(next);
+    try {
+      const settings = await invoke<StartupSettings>("set_launch_on_boot", { enabled: next });
+      applyStartupSettings(settings);
+    } catch {
+      updateBoolSetting(STORAGE.launchOnBoot, next, setLaunchOnBoot);
+    }
+  };
+
+  const updateSilentStart = async (next: boolean) => {
+    setSilentStart(next);
+    try {
+      const settings = await invoke<StartupSettings>("set_silent_start", { enabled: next });
+      applyStartupSettings(settings);
+    } catch {
+      updateBoolSetting(STORAGE.silentStart, next, setSilentStart);
     }
   };
 
@@ -141,8 +189,8 @@ export function useSettingsState(role: AppRole) {
     silentStart,
     submitCode,
     toggleAdminMode,
-    setLaunchOnBoot: (next: boolean) => updateBoolSetting(STORAGE.launchOnBoot, next, setLaunchOnBoot),
-    setSilentStart: (next: boolean) => updateBoolSetting(STORAGE.silentStart, next, setSilentStart),
+    setLaunchOnBoot: updateLaunchOnBoot,
+    setSilentStart: updateSilentStart,
     closePermissionGuide,
     relaunchAsAdmin,
   };

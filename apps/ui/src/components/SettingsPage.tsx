@@ -8,9 +8,9 @@ type SettingsPageProps = {
   runAsAdmin: boolean;
   toggleAdminMode: (next: boolean) => Promise<void>;
   launchOnBoot: boolean;
-  setLaunchOnBoot: (next: boolean) => void;
+  setLaunchOnBoot: (next: boolean) => Promise<void>;
   silentStart: boolean;
-  setSilentStart: (next: boolean) => void;
+  setSilentStart: (next: boolean) => Promise<void>;
   mouseRateHz: number;
   setMouseRateHz: (next: number) => void;
 };
@@ -88,7 +88,13 @@ export function SettingsPage(props: SettingsPageProps) {
               <div className="setting-desc">系统登录后自动启动 HyperIO，适合长期常驻协作场景。</div>
             </div>
             <label className="switch">
-              <input type="checkbox" checked={launchOnBoot} onChange={(e) => setLaunchOnBoot(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={launchOnBoot}
+                onChange={(e) => {
+                  void setLaunchOnBoot(e.target.checked);
+                }}
+              />
               <span className="slider" />
             </label>
           </div>
@@ -99,7 +105,13 @@ export function SettingsPage(props: SettingsPageProps) {
               <div className="setting-desc">启动后不主动显示主窗口，直接进入后台等待连接请求。</div>
             </div>
             <label className="switch">
-              <input type="checkbox" checked={silentStart} onChange={(e) => setSilentStart(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={silentStart}
+                onChange={(e) => {
+                  void setSilentStart(e.target.checked);
+                }}
+              />
               <span className="slider" />
             </label>
           </div>

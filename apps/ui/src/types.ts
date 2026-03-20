@@ -22,6 +22,11 @@ export type PermissionStatus = {
   clipboard_error?: string | null;
 };
 
+export type StartupSettings = {
+  launch_on_boot: boolean;
+  silent_start: boolean;
+};
+
 export type AppRole = "controller" | "controlled";
 export type AppMode = "controlled" | "controller" | "settings";
 

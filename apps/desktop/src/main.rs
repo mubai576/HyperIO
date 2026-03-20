@@ -1,6 +1,8 @@
 ﻿use std::sync::Arc;
 use HyperIO as hyperio;
-use tauri::Manager;
+use tauri::menu::MenuBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{Manager, WindowEvent};
 
 #[derive(Clone, serde::Serialize)]
 struct PermissionStatus {
@@ -26,6 +28,32 @@ struct PeerInfo {
     user_initiated: bool,
     screen_w: Option<u32>,
     screen_h: Option<u32>,
+}
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct StartupSettings {
+    launch_on_boot: bool,
+    silent_start: bool,
+}
+
+impl StartupSettings {
+    fn load() -> Self {
+        let path = startup_settings_path();
+        let data = std::fs::read_to_string(path).unwrap_or_default();
+        if data.trim().is_empty() {
+            return Self::default();
+        }
+        serde_json::from_str(&data).unwrap_or_default()
+    }
+
+    fn save(&self) -> Result<(), String> {
+        let path = startup_settings_path();
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("create settings dir failed: {e}"))?;
+        }
+        let data = serde_json::to_string_pretty(self).map_err(|e| format!("serialize settings failed: {e}"))?;
+        std::fs::write(path, data).map_err(|e| format!("write settings failed: {e}"))
+    }
 }
 
 #[tauri::command]
@@ -124,16 +152,77 @@ fn set_mouse_report_rate(state: tauri::State<Arc<hyperio::AppState>>, hz: u32) {
     state.set_mouse_report_rate_hz(hz);
 }
 
+#[tauri::command]
+fn get_startup_settings() -> StartupSettings {
+    StartupSettings::load()
+}
+
+#[tauri::command]
+fn set_launch_on_boot(enabled: bool) -> Result<StartupSettings, String> {
+    let mut settings = StartupSettings::load();
+    settings.launch_on_boot = enabled;
+    settings.save()?;
+    sync_launch_on_boot(&settings)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+fn set_silent_start(enabled: bool) -> Result<StartupSettings, String> {
+    let mut settings = StartupSettings::load();
+    settings.silent_start = enabled;
+    settings.save()?;
+    if settings.launch_on_boot {
+        sync_launch_on_boot(&settings)?;
+    }
+    Ok(settings)
+}
+
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
+    let startup_settings = StartupSettings::load();
     tauri::Builder::default()
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray_show" => {
+                let _ = show_main_window(app);
+            }
+            "tray_hide" => {
+                let _ = hide_main_window(app);
+            }
+            "tray_quit" => {
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|app, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let _ = show_main_window(app);
+            }
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .manage(app_state.clone())
         .setup(move |app| {
+            init_tray(app)?;
             #[cfg(windows)]
             {
                 restore_system_cursors();
             }
             if let Some(window) = app.get_webview_window("main") {
+                if startup_settings.silent_start && !has_cli_flag("--no-silent") {
+                    let _ = window.hide();
+                }
                 init_raw_input(window, app_state.clone());
             }
             Ok(())
@@ -150,10 +239,76 @@ fn main() {
             set_role,
             check_permissions,
             relaunch_as_admin,
-            set_mouse_report_rate
+            set_mouse_report_rate,
+            get_startup_settings,
+            set_launch_on_boot,
+            set_silent_start
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn startup_settings_path() -> std::path::PathBuf {
+    std::path::PathBuf::from("data").join("settings.json")
+}
+
+fn has_cli_flag(flag: &str) -> bool {
+    std::env::args().any(|arg| arg == flag)
+}
+
+fn startup_command_line(settings: &StartupSettings) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
+    let mut command = format!("\"{}\"", exe.to_string_lossy());
+    if settings.silent_start {
+        command.push_str(" --silent");
+    }
+    Ok(command)
+}
+
+fn sync_launch_on_boot(settings: &StartupSettings) -> Result<(), String> {
+    if settings.launch_on_boot {
+        set_launch_on_boot_impl(&startup_command_line(settings)?)
+    } else {
+        clear_launch_on_boot_impl()
+    }
+}
+
+fn init_tray(app: &tauri::App) -> Result<(), tauri::Error> {
+    let tray_menu = MenuBuilder::new(app)
+        .text("tray_show", "显示主窗口")
+        .text("tray_hide", "隐藏到托盘")
+        .separator()
+        .text("tray_quit", "退出")
+        .build()?;
+
+    let icon = app
+        .default_window_icon()
+        .cloned()
+        .ok_or_else(|| tauri::Error::AssetNotFound("default window icon not found".into()))?;
+    TrayIconBuilder::with_id("main-tray")
+        .icon(icon)
+        .tooltip("HyperIO")
+        .menu(&tray_menu)
+        .show_menu_on_left_click(false)
+        .build(app)?;
+    Ok(())
+}
+
+fn show_main_window<M: Manager<tauri::Wry>>(manager: &M) -> Result<(), String> {
+    let window = manager
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    Ok(())
+}
+
+fn hide_main_window<M: Manager<tauri::Wry>>(manager: &M) -> Result<(), String> {
+    let window = manager
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    window.hide().map_err(|e| e.to_string())
 }
 
 #[cfg(windows)]
@@ -741,6 +896,111 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
 
 #[cfg(not(windows))]
 fn init_raw_input(_window: tauri::WebviewWindow, _state: Arc<hyperio::AppState>) {}
+
+#[cfg(windows)]
+fn set_launch_on_boot_impl(command: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
+        REG_SZ,
+    };
+
+    fn to_wide(value: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(value)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    let value_name = to_wide("HyperIO");
+    let data = to_wide(command);
+
+    unsafe {
+        let mut key: HKEY = std::ptr::null_mut();
+        let status = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            std::ptr::null_mut(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut key,
+            std::ptr::null_mut(),
+        );
+        if status != ERROR_SUCCESS {
+            return Err(format!("RegCreateKeyExW failed: {status}"));
+        }
+
+        let set_status = RegSetValueExW(
+            key,
+            value_name.as_ptr(),
+            0,
+            REG_SZ,
+            data.as_ptr() as *const u8,
+            (data.len() * std::mem::size_of::<u16>()) as u32,
+        );
+        RegCloseKey(key);
+        if set_status != ERROR_SUCCESS {
+            return Err(format!("RegSetValueExW failed: {set_status}"));
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn set_launch_on_boot_impl(_command: &str) -> Result<(), String> {
+    Err("launch_on_boot is only supported on Windows".to_string())
+}
+
+#[cfg(windows)]
+fn clear_launch_on_boot_impl() -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS};
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
+    };
+
+    fn to_wide(value: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(value)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    let value_name = to_wide("HyperIO");
+
+    unsafe {
+        let mut key: HKEY = std::ptr::null_mut();
+        let status = RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_SET_VALUE, &mut key);
+        if status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND {
+            return Ok(());
+        }
+        if status != ERROR_SUCCESS {
+            return Err(format!("RegOpenKeyExW failed: {status}"));
+        }
+
+        let delete_status = RegDeleteValueW(key, value_name.as_ptr());
+        RegCloseKey(key);
+        if delete_status == ERROR_FILE_NOT_FOUND {
+            return Ok(());
+        }
+        if delete_status != ERROR_SUCCESS {
+            return Err(format!("RegDeleteValueW failed: {delete_status}"));
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn clear_launch_on_boot_impl() -> Result<(), String> {
+    Err("launch_on_boot is only supported on Windows".to_string())
+}
 
 #[cfg(windows)]
 fn is_elevated() -> bool {
