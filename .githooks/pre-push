@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+set -eu
+
+echo "[pre-push] ui typecheck"
+(cd apps/ui && npm run typecheck)
+
+echo "[pre-push] rust tests"
+cargo test

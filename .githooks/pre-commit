@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+set -eu
+
+ui_files="$(git diff --cached --name-only --diff-filter=ACMR | grep '^apps/ui/' || true)"
+if [ -z "$ui_files" ]; then
+  exit 0
+fi
+
+prettier_files="$(printf '%s\n' "$ui_files" | grep -E '\.(css|html|json|js|mjs|ts|tsx)$' || true)"
+eslint_files="$(printf '%s\n' "$ui_files" | grep -E '\.(js|mjs|ts|tsx)$' || true)"
+
+if [ -n "$prettier_files" ]; then
+  echo "[pre-commit] ui prettier check (staged files)"
+  # shellcheck disable=SC2086
+  npm exec --prefix apps/ui prettier --check -- $prettier_files
+fi
+
+if [ -n "$eslint_files" ]; then
+  echo "[pre-commit] ui lint (staged files)"
+  # shellcheck disable=SC2086
+  npm exec --prefix apps/ui eslint -- $eslint_files
+fi

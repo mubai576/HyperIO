@@ -37,6 +37,40 @@
 2. `apps/desktop`：Tauri 后端
 3. `apps/ui`：Vite 前端
 
+**开发环境**
+1. Node.js 20+
+2. npm 10+
+3. Rust stable
+4. Windows 用于桌面端本地运行与完整测试
+
+**常用命令**
+1. 前端开发：`cd apps/ui && npm run dev`
+2. 前端类型检查：`cd apps/ui && npm run typecheck`
+3. 前端静态检查：`cd apps/ui && npm run lint`
+4. 前端构建：`cd apps/ui && npm run build`
+5. 前端格式化：`cd apps/ui && npm run format`
+6. 前端格式检查：`cd apps/ui && npm run format:check`
+7. Rust 格式检查：`cargo fmt --check`
+8. Rust 静态检查：`cargo clippy --workspace --all-targets -- -D warnings`
+9. Rust 测试：`cargo test`
+
+**本地提交门禁**
+1. 启用 hooks：
+   `.\scripts\setup-hooks.bat`
+   或
+   `powershell -ExecutionPolicy Bypass -File .\scripts\setup-hooks.ps1`
+2. `pre-commit` 会执行：
+   对已暂存的前端文件执行 `prettier --check`
+   对已暂存的前端文件执行 `eslint`
+3. `pre-push` 会执行：
+   `cd apps/ui && npm run typecheck`
+   `cargo test`
+
+**CI 覆盖**
+1. 前端：`typecheck`、`lint`、`build`
+2. Rust：`fmt --check`、`clippy -D warnings`、`cargo test`
+3. 工作流文件：`.github/workflows/ci.yml`
+
 **里程碑概览**
 1. M0 需求冻结与架构设计
 2. M1 组网发现 + 连接握手可用
