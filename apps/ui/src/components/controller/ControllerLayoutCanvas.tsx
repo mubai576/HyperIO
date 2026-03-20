@@ -1,7 +1,7 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, Ref } from "react";
 import { LOCAL_DEVICE_ID, LOCAL_DEVICE_NAME } from "../../hooks/useControllerLayout";
-import { isPendingPeer, screenLabel } from "../../utils";
 import type { PeerInfo } from "../../types";
+import { isPendingPeer, screenLabel } from "../../utils";
 import type { ScreenPosition, ScreenSize } from "./types";
 
 type ControllerLayoutCanvasProps = {
@@ -15,7 +15,7 @@ type ControllerLayoutCanvasProps = {
   selectedAnchorName: string;
   selectedSide: string;
   sharedEdge: string;
-  canvasRef: React.RefObject<HTMLDivElement | null>;
+  canvasRef: Ref<HTMLDivElement>;
   onSelect: (deviceId: string) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>, deviceId: string) => void;
 };
@@ -50,9 +50,15 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
           <div className="selection-name">{selectedName}</div>
         </div>
         <div className="selection-meta">
-          <span>锚点 <strong>{selectedAnchorName}</strong></span>
-          <span>状态 <strong>{selectedSide}</strong></span>
-          <span>贴靠距离 <strong>{sharedEdge}</strong></span>
+          <span>
+            锚点 <strong>{selectedAnchorName}</strong>
+          </span>
+          <span>
+            状态 <strong>{selectedSide}</strong>
+          </span>
+          <span>
+            贴靠距离 <strong>{sharedEdge}</strong>
+          </span>
         </div>
       </div>
 
@@ -109,7 +115,13 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
                   isPendingPeer(peer) ? "pending" : !peer.connected_online && !peer.discovery_online ? "offline" : ""
                 }`}
               >
-                {isPendingPeer(peer) ? "待授权" : peer.connected_online ? "在线" : peer.discovery_online ? "可连接" : "离线"}
+                {isPendingPeer(peer)
+                  ? "待授权"
+                  : peer.connected_online
+                    ? "在线"
+                    : peer.discovery_online
+                      ? "可连接"
+                      : "离线"}
               </div>
             </div>
           );

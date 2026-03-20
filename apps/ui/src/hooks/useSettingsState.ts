@@ -60,18 +60,27 @@ export function useSettingsState(role: AppRole) {
       });
   }, [showToast]);
 
-  const loadPermissionStatus = async () => {
-    setPermissionLoading(true);
+  useEffect(() => {
+    const loadPermissionStatus = async () => {
+      setPermissionLoading(true);
 
-    try {
-      const status = await invoke<PermissionStatus>("check_permissions");
-      setPermission(status);
-    } catch {
-      showToast({ tone: "error", message: "权限状态检查失败。" });
-    } finally {
-      setPermissionLoading(false);
+      try {
+        const status = await invoke<PermissionStatus>("check_permissions");
+        setPermission(status);
+      } catch {
+        showToast({ tone: "error", message: "权限状态检查失败。" });
+      } finally {
+        setPermissionLoading(false);
+      }
+    };
+
+    const acked = loadBool(STORAGE.permissionAck, false);
+    if (!acked && !suppressPermissionGuide) {
+      setShowPermissionGuide(true);
     }
-  };
+
+    void loadPermissionStatus();
+  }, [showToast, suppressPermissionGuide]);
 
   const relaunchAsAdmin = async () => {
     try {
@@ -80,15 +89,6 @@ export function useSettingsState(role: AppRole) {
       showToast({ tone: "error", message: "管理员重启请求失败。" });
     }
   };
-
-  useEffect(() => {
-    const acked = loadBool(STORAGE.permissionAck, false);
-    if (!acked && !suppressPermissionGuide) {
-      setShowPermissionGuide(true);
-    }
-
-    void loadPermissionStatus();
-  }, [suppressPermissionGuide]);
 
   useEffect(() => {
     void invoke("set_role", { role }).catch(() => {
