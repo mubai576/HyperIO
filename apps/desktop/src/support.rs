@@ -40,6 +40,10 @@ pub(crate) fn data_dir_path() -> std::path::PathBuf {
     std::path::PathBuf::from("data")
 }
 
+pub(crate) fn ui_store_path() -> std::path::PathBuf {
+    data_dir_path().join("ui_store.json")
+}
+
 pub(crate) fn console_log_path() -> std::path::PathBuf {
     data_dir_path().join("console.log")
 }

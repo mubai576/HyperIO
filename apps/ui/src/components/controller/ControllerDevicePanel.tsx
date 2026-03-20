@@ -1,9 +1,17 @@
+import { useState } from "react";
 import {
   LOCAL_DEVICE_ID,
   LOCAL_DEVICE_NAME,
 } from "../../hooks/useControllerLayout";
 import type { PeerInfo, RecentPeer } from "../../types";
-import { isPendingPeer, peerErrorLabel, screenLabel } from "../../utils";
+import { useToast } from "../ToastProvider";
+import {
+  formatTimestamp,
+  isPendingPeer,
+  peerConnectionState,
+  peerErrorLabel,
+  screenLabel,
+} from "../../utils";
 
 type ControllerDevicePanelProps = {
   pendingPeers: PeerInfo[];
@@ -23,14 +31,6 @@ type ControllerDevicePanelProps = {
   onSelect: (deviceId: string) => void;
   resetLayout: () => void;
 };
-
-const formatTimestamp = (ts: number) =>
-  new Date(ts).toLocaleString([], {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 const deviceStatus = (peer: PeerInfo) => {
   if (isPendingPeer(peer)) return { className: "pending", text: "待授权" };
@@ -66,6 +66,24 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
     onSelect,
     resetLayout,
   } = props;
+  const { showToast } = useToast();
+  const [busyPeerId, setBusyPeerId] = useState<string | null>(null);
+
+  const runPeerAction = async (
+    peer: PeerInfo | RecentPeer,
+    action: () => void | Promise<void>,
+    messages: { success: string; error: string }
+  ) => {
+    setBusyPeerId(peer.id);
+    try {
+      await action();
+      showToast({ tone: "success", message: messages.success });
+    } catch {
+      showToast({ tone: "error", message: messages.error });
+    } finally {
+      setBusyPeerId((current) => (current === peer.id ? null : current));
+    }
+  };
 
   return (
     <aside className="panel left">
@@ -88,9 +106,17 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                 key={peer.id}
                 className="btn ghost tiny-btn"
                 type="button"
-                onClick={() => clearTrust(peer.id)}
+                disabled={busyPeerId === peer.id}
+                onClick={() =>
+                  void runPeerAction(peer, () => clearTrust(peer.id), {
+                    success: `已清除 ${peer.name} 的信任记录。`,
+                    error: `清除 ${peer.name} 的信任记录失败。`,
+                  })
+                }
               >
-                重新授权 · {peer.name}
+                {busyPeerId === peer.id
+                  ? "处理中..."
+                  : `重新授权 · ${peer.name}`}
               </button>
             ))}
           </div>
@@ -133,12 +159,14 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
         ) : (
           filteredPeers.map((peer) => {
             const status = deviceStatus(peer);
+            const connection = peerConnectionState(peer);
             const isCollapsed = collapsed[peer.id];
             const isSelected = selectedId === peer.id;
             const isMuted =
               !isPendingPeer(peer) &&
               !peer.connected_online &&
               !peer.discovery_online;
+            const isBusy = busyPeerId === peer.id;
 
             return (
               <div
@@ -158,6 +186,15 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                   {screenLabel(peer)} · {peer.addr}
                 </div>
 
+                <div className={`connection-state ${connection.tone}`}>
+                  <div className="connection-state-label">
+                    {connection.label}
+                  </div>
+                  <div className="connection-state-detail">
+                    {connection.detail}
+                  </div>
+                </div>
+
                 {!isCollapsed ? (
                   <div className="device-meta">{deviceSummary(peer)}</div>
                 ) : null}
@@ -168,13 +205,20 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       <button
                         className="btn tiny-btn"
                         type="button"
-                        onClick={() => connectPeer(peer.id)}
+                        disabled={isBusy}
+                        onClick={() =>
+                          showToast({
+                            tone: "success",
+                            message: `${peer.name} 正在等待对端确认授权。`,
+                          })
+                        }
                       >
                         查看请求
                       </button>
                       <button
                         className="btn tiny-btn ghost"
                         type="button"
+                        disabled={isBusy}
                         onClick={() => toggleCollapsed(peer.id)}
                       >
                         {isCollapsed ? "展开" : "收起"}
@@ -185,16 +229,32 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       <button
                         className="btn tiny-btn"
                         type="button"
-                        onClick={() => disconnectPeer(peer.id)}
+                        disabled={isBusy}
+                        onClick={() =>
+                          void runPeerAction(
+                            peer,
+                            () => disconnectPeer(peer.id),
+                            {
+                              success: `已断开 ${peer.name}。`,
+                              error: `断开 ${peer.name} 失败。`,
+                            }
+                          )
+                        }
                       >
-                        断开
+                        {isBusy ? "处理中..." : "断开"}
                       </button>
                       <button
                         className="btn tiny-btn ghost"
                         type="button"
-                        onClick={() => removePeer(peer.id)}
+                        disabled={isBusy}
+                        onClick={() =>
+                          void runPeerAction(peer, () => removePeer(peer.id), {
+                            success: `已移除 ${peer.name}。`,
+                            error: `移除 ${peer.name} 失败。`,
+                          })
+                        }
                       >
-                        移除
+                        {isBusy ? "处理中..." : "移除"}
                       </button>
                     </>
                   ) : peer.discovery_online ? (
@@ -202,13 +262,20 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       <button
                         className="btn tiny-btn"
                         type="button"
-                        onClick={() => connectPeer(peer.id)}
+                        disabled={isBusy}
+                        onClick={() =>
+                          void runPeerAction(peer, () => connectPeer(peer.id), {
+                            success: `已向 ${peer.name} 发起连接请求。`,
+                            error: `连接 ${peer.name} 失败。`,
+                          })
+                        }
                       >
-                        连接
+                        {isBusy ? "连接中..." : "连接"}
                       </button>
                       <button
                         className="btn tiny-btn ghost"
                         type="button"
+                        disabled={isBusy}
                         onClick={() => toggleCollapsed(peer.id)}
                       >
                         {isCollapsed ? "展开" : "详情"}
@@ -219,6 +286,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       <button
                         className="btn tiny-btn ghost"
                         type="button"
+                        disabled={isBusy}
                         onClick={() => toggleCollapsed(peer.id)}
                       >
                         {isCollapsed ? "展开" : "详情"}
@@ -226,9 +294,15 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       <button
                         className="btn tiny-btn ghost"
                         type="button"
-                        onClick={() => removePeer(peer.id)}
+                        disabled={isBusy}
+                        onClick={() =>
+                          void runPeerAction(peer, () => removePeer(peer.id), {
+                            success: `已清除 ${peer.name}。`,
+                            error: `清除 ${peer.name} 失败。`,
+                          })
+                        }
                       >
-                        清除
+                        {isBusy ? "处理中..." : "清除"}
                       </button>
                     </>
                   )}
@@ -261,6 +335,8 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                 !!current &&
                 current.state === "discovered" &&
                 current.discovery_online;
+              const isBusy = busyPeerId === peer.id;
+
               return (
                 <div className="history-item" key={peer.id}>
                   <div className="history-main">
@@ -273,10 +349,21 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                   <button
                     className="btn tiny-btn ghost"
                     type="button"
-                    disabled={!canConnect}
-                    onClick={() => connectPeer(peer.id)}
+                    disabled={!canConnect || isBusy}
+                    onClick={() =>
+                      current
+                        ? void runPeerAction(
+                            current,
+                            () => connectPeer(current.id),
+                            {
+                              success: `已再次向 ${current.name} 发起连接请求。`,
+                              error: `重新连接 ${current.name} 失败。`,
+                            }
+                          )
+                        : undefined
+                    }
                   >
-                    再次连接
+                    {isBusy ? "连接中..." : "再次连接"}
                   </button>
                 </div>
               );

@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { storageGet, storageSet } from "../storage";
 import type {
   ScreenPosition,
   ScreenSize,
@@ -7,6 +8,7 @@ import type {
   ViewportOffset,
 } from "../components/controller/types";
 import type { PeerInfo } from "../types";
+import { STORAGE } from "../utils";
 
 type ScreenRect = ScreenPosition & ScreenSize;
 type DragState = {
@@ -22,7 +24,6 @@ type DragState = {
 export const LOCAL_DEVICE_ID = "__local__";
 export const LOCAL_DEVICE_NAME = "DESKTOP-ALPHA";
 
-const POSITION_STORAGE_KEY = "hyperio.controller.positions.v1";
 const LOCAL_SCREEN_SIZE: ScreenSize = { width: 240, height: 136 };
 const SNAP_THRESHOLD = 26;
 const MIN_SHARED_EDGE = 18;
@@ -79,31 +80,24 @@ const buildPeerLayoutSignature = (peers: PeerInfo[]) =>
     .sort()
     .join("|");
 
-const readStoredPositions = (peerIds: string[]) => {
-  try {
-    const raw = localStorage.getItem(POSITION_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, ScreenPosition>;
-    return Object.fromEntries(
-      Object.entries(parsed).filter(
-        ([id, value]) =>
-          peerIds.includes(id) &&
-          value &&
-          typeof value.x === "number" &&
-          typeof value.y === "number"
-      )
-    );
-  } catch {
+const filterStoredPositions = (
+  positions: unknown,
+  peerIds: string[]
+): Record<string, ScreenPosition> => {
+  if (!positions || typeof positions !== "object" || Array.isArray(positions)) {
     return {};
   }
-};
 
-const saveStoredPositions = (positions: Record<string, ScreenPosition>) => {
-  try {
-    localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify(positions));
-  } catch {
-    // ignore
-  }
+  return Object.fromEntries(
+    Object.entries(positions).filter(
+      ([id, value]) =>
+        peerIds.includes(id) &&
+        value &&
+        typeof value === "object" &&
+        typeof (value as ScreenPosition).x === "number" &&
+        typeof (value as ScreenPosition).y === "number"
+    )
+  );
 };
 
 const getViewportOffset = (
@@ -426,25 +420,41 @@ export function useControllerLayout(peers: PeerInfo[]) {
 
     const peerIds = peers.map((peer) => peer.id);
     const defaults = getDefaultVirtualPositions(peers, sizes);
-    const stored = readStoredPositions(peerIds);
+    let cancelled = false;
 
-    setVirtualPositions((current) => {
-      const next: Record<string, ScreenPosition> = {
-        [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
-      };
+    void storageGet<Record<string, ScreenPosition>>(
+      STORAGE.controllerPositions,
+      {}
+    ).then((stored) => {
+      if (cancelled || dragRef.current) {
+        return;
+      }
 
-      peerIds.forEach((peerId) => {
-        next[peerId] = current[peerId] ?? stored[peerId] ?? defaults[peerId];
+      const filteredStored = filterStoredPositions(stored, peerIds);
+
+      setVirtualPositions((current) => {
+        const next: Record<string, ScreenPosition> = {
+          [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
+        };
+
+        peerIds.forEach((peerId) => {
+          next[peerId] =
+            current[peerId] ?? filteredStored[peerId] ?? defaults[peerId];
+        });
+
+        return next;
       });
-
-      return next;
+      setSnapState((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([peerId]) => peerIds.includes(peerId))
+        )
+      );
+      appliedLayoutSignatureRef.current = peerLayoutSignature;
     });
-    setSnapState((current) =>
-      Object.fromEntries(
-        Object.entries(current).filter(([peerId]) => peerIds.includes(peerId))
-      )
-    );
-    appliedLayoutSignatureRef.current = peerLayoutSignature;
+
+    return () => {
+      cancelled = true;
+    };
   }, [peerLayoutSignature, peers, sizes]);
 
   useEffect(() => {
@@ -527,7 +537,8 @@ export function useControllerLayout(peers: PeerInfo[]) {
 
     setVirtualPositions(nextPositions);
     setSnapState((current) => ({ ...current, [drag.deviceId]: snapped.snap }));
-    saveStoredPositions(
+    void storageSet(
+      STORAGE.controllerPositions,
       Object.fromEntries(
         Object.entries(nextPositions).filter(([id]) => id !== LOCAL_DEVICE_ID)
       )
@@ -637,7 +648,8 @@ export function useControllerLayout(peers: PeerInfo[]) {
     const nextPositions = getDefaultVirtualPositions(peers, sizes);
     setVirtualPositions(nextPositions);
     setSnapState({});
-    saveStoredPositions(
+    void storageSet(
+      STORAGE.controllerPositions,
       Object.fromEntries(
         Object.entries(nextPositions).filter(([id]) => id !== LOCAL_DEVICE_ID)
       )

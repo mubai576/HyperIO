@@ -1,4 +1,4 @@
-import type { AppMode, AppRole, PeerInfo } from "./types";
+import type { AppMode, PeerInfo } from "./types";
 
 export const STORAGE = {
   role: "hyperio.role",
@@ -13,44 +13,8 @@ export const STORAGE = {
   runAsAdmin: "hyperio.run_as_admin",
   launchOnBoot: "hyperio.launch_on_boot",
   silentStart: "hyperio.silent_start",
+  controllerPositions: "hyperio.controller.positions.v1",
 } as const;
-
-export const loadRole = (): AppRole => {
-  try {
-    const saved = localStorage.getItem(STORAGE.role);
-    if (saved === "controller" || saved === "controlled") return saved;
-  } catch {
-    // ignore
-  }
-  return "controller";
-};
-
-export const loadMode = (): AppMode => {
-  try {
-    const saved = localStorage.getItem(STORAGE.mode);
-    if (
-      saved === "controller" ||
-      saved === "controlled" ||
-      saved === "settings"
-    ) {
-      return saved;
-    }
-  } catch {
-    // ignore
-  }
-  return "controller";
-};
-
-export const loadBool = (key: string, defaultValue: boolean) => {
-  try {
-    const value = localStorage.getItem(key);
-    if (value === "0") return false;
-    if (value === "1") return true;
-  } catch {
-    // ignore
-  }
-  return defaultValue;
-};
 
 export const formatTimestamp = (ts: number) =>
   new Date(ts).toLocaleString([], {
@@ -91,4 +55,70 @@ export const peerErrorLabel = (error: string) => {
   if (error === "no_common_caps") return "能力不匹配，无法建立连接";
   if (error === "timeout") return "等待超时，请重试";
   return error;
+};
+
+export const peerConnectionState = (peer: PeerInfo) => {
+  if (peer.last_error === "fingerprint mismatch") {
+    return {
+      tone: "error",
+      label: "身份变化",
+      detail: "证书指纹发生变化，需要重新授权",
+    };
+  }
+
+  if (peer.last_error === "waiting_reconnect") {
+    return {
+      tone: "warning",
+      label: "等待重连",
+      detail: "对端掉线后，正在等待重新建立连接",
+    };
+  }
+
+  if (peer.last_error === "timeout") {
+    return {
+      tone: "error",
+      label: "连接超时",
+      detail: "上次连接请求已超时，可以重新发起",
+    };
+  }
+
+  if (peer.last_error === "no_common_caps") {
+    return {
+      tone: "error",
+      label: "能力不匹配",
+      detail: "当前设备能力组合无法建立连接",
+    };
+  }
+
+  if (isPendingPeer(peer)) {
+    return {
+      tone: "warning",
+      label: peer.retry_enabled ? "授权等待中" : "等待授权",
+      detail: pendingLabel(peer),
+    };
+  }
+
+  if (peer.connected_online) {
+    return {
+      tone: "success",
+      label: "已连接",
+      detail: "远程控制链路已建立",
+    };
+  }
+
+  if (peer.discovery_online) {
+    return {
+      tone: "info",
+      label: peer.user_initiated ? "正在连接" : "已发现",
+      detail: peer.user_initiated
+        ? "已发起连接，正在等待对端响应"
+        : "设备在线，可以立即发起连接",
+    };
+  }
+
+  return {
+    tone: "muted",
+    label: "当前离线",
+    detail: "设备当前不在线，但仍保留历史信任关系",
+  };
 };

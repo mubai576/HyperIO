@@ -1,5 +1,6 @@
 mod peer;
 mod settings;
+mod storage;
 
 pub(crate) use peer::{
     allow_peer, clear_trust, connect_peer, deny_peer, disconnect_peer, list_peers, remove_peer,
@@ -9,3 +10,4 @@ pub(crate) use settings::{
     check_permissions, clear_console_logs, get_console_logs, get_startup_settings, open_logs,
     relaunch_as_admin, set_launch_on_boot, set_run_as_admin, set_silent_start,
 };
+pub(crate) use storage::{storage_get, storage_get_many, storage_remove, storage_set};

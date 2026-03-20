@@ -1,33 +1,54 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { storageGetMany, storageRemove, storageSet } from "../storage";
 import type { PeerInfo, RecentPeer } from "../types";
 import { isPendingPeer, STORAGE } from "../utils";
 
 const RECENT_LIMIT = 8;
 const CONTROLLED_HISTORY_LIMIT = 6;
 
-const loadJson = <T>(key: string, fallback: T): T => {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-};
-
 export function usePeerState() {
   const [peers, setPeers] = useState<PeerInfo[]>([]);
-  const [recents, setRecents] = useState<RecentPeer[]>(() =>
-    loadJson(STORAGE.recents, [] as RecentPeer[])
-  );
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    loadJson(STORAGE.collapsed, {} as Record<string, boolean>)
-  );
+  const [recents, setRecents] = useState<RecentPeer[]>([]);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const peersRef = useRef(peers);
+  const cachedPeersRef = useRef<PeerInfo[]>([]);
 
   useEffect(() => {
     peersRef.current = peers;
   }, [peers]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void storageGetMany({
+      [STORAGE.recents]: [],
+      [STORAGE.collapsed]: {},
+      [STORAGE.peersCache]: [],
+    }).then((stored) => {
+      if (cancelled) {
+        return;
+      }
+
+      setRecents(
+        Array.isArray(stored[STORAGE.recents]) ? stored[STORAGE.recents] : []
+      );
+      setCollapsed(
+        stored[STORAGE.collapsed] &&
+          typeof stored[STORAGE.collapsed] === "object" &&
+          !Array.isArray(stored[STORAGE.collapsed])
+          ? (stored[STORAGE.collapsed] as Record<string, boolean>)
+          : {}
+      );
+      cachedPeersRef.current = Array.isArray(stored[STORAGE.peersCache])
+        ? (stored[STORAGE.peersCache] as PeerInfo[])
+        : [];
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,19 +61,15 @@ export function usePeerState() {
         }
 
         setPeers(list);
-        localStorage.setItem(STORAGE.peersCache, JSON.stringify(list));
+        cachedPeersRef.current = list;
+        void storageSet(STORAGE.peersCache, list);
       } catch {
         if (cancelled || peersRef.current.length !== 0) {
           return;
         }
 
-        try {
-          const cached = localStorage.getItem(STORAGE.peersCache);
-          if (cached) {
-            setPeers(JSON.parse(cached) as PeerInfo[]);
-          }
-        } catch {
-          // ignore
+        if (cachedPeersRef.current.length > 0) {
+          setPeers(cachedPeersRef.current);
         }
       }
     };
@@ -104,12 +121,7 @@ export function usePeerState() {
         ...current.filter((item) => item.id !== peer.id),
       ].slice(0, RECENT_LIMIT);
 
-      try {
-        localStorage.setItem(STORAGE.recents, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-
+      void storageSet(STORAGE.recents, next);
       return next;
     });
   };
@@ -136,50 +148,35 @@ export function usePeerState() {
     await invoke("remove_peer", { peerId });
     setRecents((current) => {
       const next = current.filter((peer) => peer.id !== peerId);
-
-      try {
-        localStorage.setItem(STORAGE.recents, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-
+      void storageSet(STORAGE.recents, next);
       return next;
     });
 
     setCollapsed((current) => {
       const next = { ...current };
       delete next[peerId];
-
-      try {
-        localStorage.setItem(STORAGE.collapsed, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-
+      void storageSet(STORAGE.collapsed, next);
       return next;
     });
   };
 
   const clearRecents = () => {
     setRecents([]);
+    void storageRemove(STORAGE.recents);
+  };
 
-    try {
-      localStorage.removeItem(STORAGE.recents);
-    } catch {
-      // ignore
-    }
+  const removeRecent = (peerId: string) => {
+    setRecents((current) => {
+      const next = current.filter((peer) => peer.id !== peerId);
+      void storageSet(STORAGE.recents, next);
+      return next;
+    });
   };
 
   const toggleCollapsed = (peerId: string) => {
     setCollapsed((current) => {
       const next = { ...current, [peerId]: !current[peerId] };
-
-      try {
-        localStorage.setItem(STORAGE.collapsed, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-
+      void storageSet(STORAGE.collapsed, next);
       return next;
     });
   };
@@ -199,6 +196,7 @@ export function usePeerState() {
     denyPeer,
     removePeer,
     clearRecents,
+    removeRecent,
     toggleCollapsed,
   };
 }

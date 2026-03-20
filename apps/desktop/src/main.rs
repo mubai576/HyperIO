@@ -4,6 +4,7 @@ use std::sync::Arc;
 mod commands;
 mod platform;
 mod raw_input;
+mod storage;
 mod support;
 mod tray;
 
@@ -11,11 +12,13 @@ use commands::{
     allow_peer, check_permissions, clear_console_logs, clear_trust, connect_peer, deny_peer,
     disconnect_peer, get_console_logs, get_startup_settings, list_peers, open_logs,
     relaunch_as_admin, remove_peer, set_launch_on_boot, set_mouse_report_rate, set_pair_code,
-    set_role, set_run_as_admin, set_silent_start,
+    set_role, set_run_as_admin, set_silent_start, storage_get, storage_get_many, storage_remove,
+    storage_set,
 };
 use platform::{is_elevated, relaunch_as_admin_impl};
 use raw_input::{init_raw_input, restore_system_cursors};
-use support::StartupSettings;
+use storage::UiStorage;
+use support::{StartupSettings, ui_store_path};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
 use tray::{hide_main_window, init_tray, show_main_window};
@@ -23,6 +26,7 @@ use tray::{hide_main_window, init_tray, show_main_window};
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     let startup_settings = StartupSettings::load();
+    let ui_storage = UiStorage::new(ui_store_path());
 
     #[cfg(windows)]
     if startup_settings.run_as_admin
@@ -66,6 +70,7 @@ fn main() {
             }
         })
         .manage(app_state.clone())
+        .manage(ui_storage)
         .setup(move |app| {
             init_tray(app)?;
             restore_system_cursors();
@@ -96,7 +101,11 @@ fn main() {
             set_run_as_admin,
             open_logs,
             get_console_logs,
-            clear_console_logs
+            clear_console_logs,
+            storage_get,
+            storage_get_many,
+            storage_set,
+            storage_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "../components/ToastProvider";
+import { storageGetMany, storageSet } from "../storage";
 import type { AppRole, PermissionStatus, StartupSettings } from "../types";
-import { loadBool, STORAGE } from "../utils";
+import { STORAGE } from "../utils";
 
 export function useSettingsState(role: AppRole) {
   const { showToast } = useToast();
@@ -16,26 +17,52 @@ export function useSettingsState(role: AppRole) {
   const [launchOnBoot, setLaunchOnBoot] = useState(false);
   const [silentStart, setSilentStart] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
+  const [preferencesHydrated, setPreferencesHydrated] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedCode = localStorage.getItem(STORAGE.pairCode);
-      if (savedCode) {
-        setCode(savedCode);
+    let cancelled = false;
+
+    void storageGetMany({
+      [STORAGE.pairCode]: "",
+      [STORAGE.permissionAck]: false,
+      [STORAGE.permissionSuppress]: false,
+      [STORAGE.mouseRateHz]: 125,
+      [STORAGE.runAsAdmin]: false,
+      [STORAGE.launchOnBoot]: false,
+      [STORAGE.silentStart]: false,
+    }).then((stored) => {
+      if (cancelled) {
+        return;
       }
 
-      setSuppressPermissionGuide(loadBool(STORAGE.permissionSuppress, false));
-      setRunAsAdmin(loadBool(STORAGE.runAsAdmin, false));
-      setLaunchOnBoot(loadBool(STORAGE.launchOnBoot, false));
-      setSilentStart(loadBool(STORAGE.silentStart, false));
+      setCode(
+        typeof stored[STORAGE.pairCode] === "string"
+          ? stored[STORAGE.pairCode]
+          : ""
+      );
+      setSuppressPermissionGuide(Boolean(stored[STORAGE.permissionSuppress]));
+      setRunAsAdmin(Boolean(stored[STORAGE.runAsAdmin]));
+      setLaunchOnBoot(Boolean(stored[STORAGE.launchOnBoot]));
+      setSilentStart(Boolean(stored[STORAGE.silentStart]));
 
-      const savedRate = Number(localStorage.getItem(STORAGE.mouseRateHz));
+      const savedRate = Number(stored[STORAGE.mouseRateHz]);
       if (!Number.isNaN(savedRate)) {
         setMouseRateHz(Math.min(1000, Math.max(125, Math.round(savedRate))));
       }
-    } catch {
-      // ignore
-    }
+
+      if (
+        !stored[STORAGE.permissionAck] &&
+        !stored[STORAGE.permissionSuppress]
+      ) {
+        setShowPermissionGuide(true);
+      }
+
+      setPreferencesHydrated(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -44,22 +71,9 @@ export function useSettingsState(role: AppRole) {
         setRunAsAdmin(settings.run_as_admin);
         setLaunchOnBoot(settings.launch_on_boot);
         setSilentStart(settings.silent_start);
-        try {
-          localStorage.setItem(
-            STORAGE.runAsAdmin,
-            settings.run_as_admin ? "1" : "0"
-          );
-          localStorage.setItem(
-            STORAGE.launchOnBoot,
-            settings.launch_on_boot ? "1" : "0"
-          );
-          localStorage.setItem(
-            STORAGE.silentStart,
-            settings.silent_start ? "1" : "0"
-          );
-        } catch {
-          // ignore
-        }
+        void storageSet(STORAGE.runAsAdmin, settings.run_as_admin);
+        void storageSet(STORAGE.launchOnBoot, settings.launch_on_boot);
+        void storageSet(STORAGE.silentStart, settings.silent_start);
       })
       .catch(() => {
         showToast({
@@ -83,13 +97,8 @@ export function useSettingsState(role: AppRole) {
       }
     };
 
-    const acked = loadBool(STORAGE.permissionAck, false);
-    if (!acked && !suppressPermissionGuide) {
-      setShowPermissionGuide(true);
-    }
-
     void loadPermissionStatus();
-  }, [showToast, suppressPermissionGuide]);
+  }, [showToast]);
 
   const relaunchAsAdmin = async () => {
     try {
@@ -106,16 +115,16 @@ export function useSettingsState(role: AppRole) {
   }, [role]);
 
   useEffect(() => {
+    if (!preferencesHydrated) {
+      return;
+    }
+
     void invoke("set_mouse_report_rate", { hz: mouseRateHz }).catch(() => {
       showToast({ tone: "error", message: "鼠标回报率设置失败。" });
     });
 
-    try {
-      localStorage.setItem(STORAGE.mouseRateHz, String(mouseRateHz));
-    } catch {
-      // ignore
-    }
-  }, [mouseRateHz, showToast]);
+    void storageSet(STORAGE.mouseRateHz, mouseRateHz);
+  }, [mouseRateHz, preferencesHydrated, showToast]);
 
   const submitCode = async () => {
     const trimmed = code.trim();
@@ -127,11 +136,7 @@ export function useSettingsState(role: AppRole) {
     setSettingsBusy(true);
     try {
       await invoke("set_pair_code", { code: trimmed });
-      try {
-        localStorage.setItem(STORAGE.pairCode, trimmed);
-      } catch {
-        // ignore
-      }
+      void storageSet(STORAGE.pairCode, trimmed);
       showToast({ tone: "success", message: "配对码已更新。" });
     } catch {
       showToast({ tone: "error", message: "配对码更新失败。" });
@@ -141,11 +146,7 @@ export function useSettingsState(role: AppRole) {
   };
 
   const persistBoolSetting = (key: string, value: boolean) => {
-    try {
-      localStorage.setItem(key, value ? "1" : "0");
-    } catch {
-      // ignore
-    }
+    void storageSet(key, value);
   };
 
   const applyStartupSettings = (settings: StartupSettings) => {
@@ -231,16 +232,8 @@ export function useSettingsState(role: AppRole) {
 
   const closePermissionGuide = () => {
     setShowPermissionGuide(false);
-
-    try {
-      localStorage.setItem(STORAGE.permissionAck, "1");
-      localStorage.setItem(
-        STORAGE.permissionSuppress,
-        suppressPermissionGuide ? "1" : "0"
-      );
-    } catch {
-      // ignore
-    }
+    void storageSet(STORAGE.permissionAck, true);
+    void storageSet(STORAGE.permissionSuppress, suppressPermissionGuide);
   };
 
   return {

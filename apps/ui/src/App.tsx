@@ -38,6 +38,7 @@ export default function App() {
     denyPeer,
     removePeer,
     clearRecents,
+    removeRecent,
     toggleCollapsed,
   } = usePeerState();
   const {
@@ -194,6 +195,7 @@ export default function App() {
           controlledHistory={controlledHistory}
           allowPeer={allowPeer}
           denyPeer={denyPeer}
+          removeRecent={removeRecent}
         />
       ) : null}
 
