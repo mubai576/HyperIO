@@ -1,4 +1,4 @@
-﻿#[derive(Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct Config {
     pub device_id: String,
     pub device_name: String,

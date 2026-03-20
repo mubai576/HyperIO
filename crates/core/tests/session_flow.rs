@@ -1,6 +1,5 @@
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hyperio::net::session::{SessionManager, SessionState};
@@ -8,12 +7,9 @@ use hyperio::storage::Storage;
 
 fn temp_storage() -> Storage {
     let mut dir = std::env::temp_dir();
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     dir.push(format!("hyperio_test_{stamp}"));
-    Storage::new(PathBuf::from(dir))
+    Storage::new(dir)
 }
 
 fn manager_with_time(now: Arc<AtomicU64>) -> SessionManager {
@@ -28,23 +24,14 @@ fn manager_with_time(now: Arc<AtomicU64>) -> SessionManager {
 }
 
 fn peer_by_id(manager: &SessionManager, id: &str) -> hyperio::net::session::SessionPeer {
-    manager
-        .list_peers()
-        .into_iter()
-        .find(|p| p.peer_id == id)
-        .unwrap()
+    manager.list_peers().into_iter().find(|p| p.peer_id == id).unwrap()
 }
 
 #[test]
 fn auth_response_approve_clears_pending_state() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now);
-    manager.on_discovered(
-        "peer-1".into(),
-        "Peer".into(),
-        "127.0.0.1:51001".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-1".into(), "Peer".into(), "127.0.0.1:51001".parse().unwrap(), 0xf);
 
     manager.handle_auth_response("peer-1", true, 0xf, None, None);
 
@@ -58,12 +45,7 @@ fn auth_response_approve_clears_pending_state() {
 fn no_common_caps_sets_error() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now);
-    manager.on_discovered(
-        "peer-2".into(),
-        "Peer".into(),
-        "127.0.0.1:51002".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-2".into(), "Peer".into(), "127.0.0.1:51002".parse().unwrap(), 0xf);
 
     manager.handle_auth_response(
         "peer-2",
@@ -81,12 +63,7 @@ fn no_common_caps_sets_error() {
 fn auth_response_reason_code_maps_to_error() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now);
-    manager.on_discovered(
-        "peer-3".into(),
-        "Peer".into(),
-        "127.0.0.1:51003".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-3".into(), "Peer".into(), "127.0.0.1:51003".parse().unwrap(), 0xf);
 
     manager.handle_auth_response(
         "peer-3",
@@ -115,12 +92,7 @@ fn peer_id_by_addr_returns_id_after_discovery() {
 fn clear_trust_sets_waiting_reconnect_and_disables_retry() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now);
-    manager.on_discovered(
-        "peer-5".into(),
-        "Peer".into(),
-        "127.0.0.1:51005".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-5".into(), "Peer".into(), "127.0.0.1:51005".parse().unwrap(), 0xf);
 
     manager.clear_trust("peer-5");
 
@@ -135,12 +107,7 @@ fn clear_trust_sets_waiting_reconnect_and_disables_retry() {
 fn reject_sets_error_string() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now);
-    manager.on_discovered(
-        "peer-6".into(),
-        "Peer".into(),
-        "127.0.0.1:51006".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-6".into(), "Peer".into(), "127.0.0.1:51006".parse().unwrap(), 0xf);
 
     manager.handle_auth_response("peer-6", false, 0, Some("rejected".into()), None);
 
@@ -152,12 +119,7 @@ fn reject_sets_error_string() {
 fn pending_retry_times_out_to_discovered() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now.clone());
-    manager.on_discovered(
-        "peer-7".into(),
-        "Peer".into(),
-        "127.0.0.1:51007".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-7".into(), "Peer".into(), "127.0.0.1:51007".parse().unwrap(), 0xf);
     manager.set_role(hyperio::net::session::SessionRole::Controller);
     manager.request_connection("peer-7");
 
@@ -176,12 +138,7 @@ fn pending_retry_times_out_to_discovered() {
 fn discovery_online_expires_separately() {
     let now = Arc::new(AtomicU64::new(0));
     let manager = manager_with_time(now.clone());
-    manager.on_discovered(
-        "peer-8".into(),
-        "Peer".into(),
-        "127.0.0.1:51008".parse().unwrap(),
-        0xf,
-    );
+    manager.on_discovered("peer-8".into(), "Peer".into(), "127.0.0.1:51008".parse().unwrap(), 0xf);
 
     let peer = peer_by_id(&manager, "peer-8");
     assert!(peer.discovery_online);

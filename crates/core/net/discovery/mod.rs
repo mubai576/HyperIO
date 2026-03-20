@@ -1,8 +1,8 @@
-﻿use crate::net::protocol::{self, Message};
+use crate::net::protocol::{self, Message};
 use crate::net::session;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc, RwLock,
+    atomic::{AtomicBool, Ordering},
 };
 use std::thread;
 use std::time::Duration;
@@ -43,7 +43,10 @@ pub fn start(config: DiscoveryConfig) -> DiscoveryHandle {
 
     crate::logln!(
         "[discovery] start device={} name={} port={} caps=0x{:x}",
-        config.device_id, config.device_name, config.listen_port, config.capabilities
+        config.device_id,
+        config.device_name,
+        config.listen_port,
+        config.capabilities
     );
 
     DiscoveryHandle { running }
@@ -118,37 +121,34 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                         if env.msg_type == "discovery" {
                             if let Some(Message::Discovery(payload)) =
                                 protocol::decode_message_auto(codec, &env.payload)
+                                && payload.device_id != config.device_id
                             {
-                                if payload.device_id != config.device_id {
-                                    let current_hash = read_hash(&config.pair_code_hash);
-                                    // 配对码不匹配则忽略
-                                    if !current_hash.is_empty()
-                                        && payload.pair_code_hash != current_hash
-                                    {
-                                        continue;
-                                    }
-                                    let peer_addr = std::net::SocketAddr::new(
-                                        src.ip(),
-                                        payload.listen_port,
-                                    );
-                                    let is_new = config.sessions.on_discovered(
-                                        payload.device_id.clone(),
-                                        payload.device_name.clone(),
+                                let current_hash = read_hash(&config.pair_code_hash);
+                                // 配对码不匹配则忽略
+                                if !current_hash.is_empty()
+                                    && payload.pair_code_hash != current_hash
+                                {
+                                    continue;
+                                }
+                                let peer_addr =
+                                    std::net::SocketAddr::new(src.ip(), payload.listen_port);
+                                let is_new = config.sessions.on_discovered(
+                                    payload.device_id.clone(),
+                                    payload.device_name.clone(),
+                                    peer_addr,
+                                    payload.capabilities,
+                                );
+                                if let (Some(w), Some(h)) = (payload.screen_w, payload.screen_h) {
+                                    config.sessions.set_peer_screen_size(&payload.device_id, w, h);
+                                }
+                                if is_new {
+                                    crate::logln!(
+                                        "[discovery] found device={} name={} addr={} caps=0x{:x}",
+                                        payload.device_id,
+                                        payload.device_name,
                                         peer_addr,
-                                        payload.capabilities,
+                                        payload.capabilities
                                     );
-                                    if let (Some(w), Some(h)) = (payload.screen_w, payload.screen_h) {
-                                        config.sessions.set_peer_screen_size(&payload.device_id, w, h);
-                                    }
-                                    if is_new {
-                                        crate::logln!(
-                                            "[discovery] found device={} name={} addr={} caps=0x{:x}",
-                                            payload.device_id,
-                                            payload.device_name,
-                                            peer_addr,
-                                            payload.capabilities
-                                        );
-                                    }
                                 }
                             }
                         } else {
@@ -159,11 +159,7 @@ fn spawn_receive_loop(config: DiscoveryConfig, running: Arc<AtomicBool>) {
                             );
                         }
                     } else {
-                        crate::logln!(
-                            "[discovery] debug: decode failed len={} from {}",
-                            len,
-                            src
-                        );
+                        crate::logln!("[discovery] debug: decode failed len={} from {}", len, src);
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -202,10 +198,7 @@ fn build_discovery_packet(config: &DiscoveryConfig, seq: u64) -> Vec<u8> {
 /// 获取当前毫秒时间戳
 fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
 /// 生成广播抖动（避免同步）

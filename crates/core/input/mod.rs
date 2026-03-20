@@ -1,4 +1,4 @@
-﻿// Input capture/inject (Windows only for now)
+// Input capture/inject (Windows only for now)
 
 use crate::net::protocol::InputPayload;
 use std::sync::{Mutex, OnceLock};
@@ -178,7 +178,9 @@ fn set_cursor_visible(_visible: bool) {}
 fn set_cursor_lock(lock: bool) {
     use std::sync::atomic::{AtomicBool, Ordering};
     use windows_sys::Win32::Foundation::RECT;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{ClipCursor, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        ClipCursor, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN,
+    };
 
     static CURSOR_LOCKED: AtomicBool = AtomicBool::new(false);
 
@@ -191,13 +193,8 @@ fn set_cursor_lock(lock: bool) {
         let h = unsafe { GetSystemMetrics(SM_CYSCREEN) }.max(1);
         let x = w.saturating_sub(1);
         let y = h.saturating_sub(1);
-        let mut rect = RECT {
-            left: x,
-            top: y,
-            right: x + 1,
-            bottom: y + 1,
-        };
-        unsafe { ClipCursor(&mut rect) };
+        let rect = RECT { left: x, top: y, right: x + 1, bottom: y + 1 };
+        unsafe { ClipCursor(&rect) };
     } else {
         unsafe { ClipCursor(std::ptr::null()) };
     }
@@ -211,8 +208,5 @@ fn set_cursor_lock(_lock: bool) {}
 #[allow(dead_code)]
 fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }

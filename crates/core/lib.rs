@@ -1,12 +1,12 @@
-﻿pub mod core;
-pub mod net;
-pub mod input;
 pub mod clipboard;
+pub mod core;
 pub mod fs;
+pub mod input;
+pub mod metrics;
+pub mod net;
+pub mod storage;
 pub mod stream;
 pub mod ui;
-pub mod metrics;
-pub mod storage;
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct PeerInfo {
@@ -38,8 +38,7 @@ impl Clone for AppState {
             sessions: self.sessions.clone(),
             pair_code_hash: self.pair_code_hash.clone(),
             mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(
-                self.mouse_report_interval_ms
-                    .load(std::sync::atomic::Ordering::Relaxed),
+                self.mouse_report_interval_ms.load(std::sync::atomic::Ordering::Relaxed),
             ),
         }
     }
@@ -91,9 +90,7 @@ impl AppState {
     }
 
     pub fn input_target(&self) -> Option<(String, Option<u32>, Option<u32>)> {
-        self.sessions
-            .first_input_peer()
-            .map(|p| (p.peer_id, p.screen_w, p.screen_h))
+        self.sessions.first_input_peer().map(|p| (p.peer_id, p.screen_w, p.screen_h))
     }
 
     pub fn send_input_to(&self, peer_id: &str, payload: net::protocol::InputPayload) {
@@ -101,17 +98,15 @@ impl AppState {
     }
 
     pub fn set_mouse_report_rate_hz(&self, hz: u32) {
-        let hz = hz.max(1).min(1000);
-        let interval_ms = (1000u32 + hz - 1) / hz;
+        let hz = hz.clamp(1, 1000);
+        let interval_ms = 1000u32.div_ceil(hz);
         self.mouse_report_interval_ms
             .store(interval_ms as u64, std::sync::atomic::Ordering::Relaxed);
         crate::logln!("[input] report_rate_hz={} interval_ms={}", hz, interval_ms);
     }
 
     pub fn mouse_report_interval_ms(&self) -> u64 {
-        self.mouse_report_interval_ms
-            .load(std::sync::atomic::Ordering::Relaxed)
-            .max(1)
+        self.mouse_report_interval_ms.load(std::sync::atomic::Ordering::Relaxed).max(1)
     }
 
     pub fn peers(&self) -> Vec<PeerInfo> {
@@ -160,12 +155,7 @@ pub fn start_backend() -> AppState {
     sessions.clone().start_heartbeat_loop();
     sessions.clone().start_clipboard_watch();
 
-    net::quic::init(
-        net::quic::QuicConfig {
-            listen_port: config.listen_port,
-        },
-        sessions.clone(),
-    );
+    net::quic::init(net::quic::QuicConfig { listen_port: config.listen_port }, sessions.clone());
     let _discovery = net::discovery::start(net::discovery::DiscoveryConfig {
         device_id: config.device_id.clone(),
         device_name: config.device_name.clone(),
@@ -304,10 +294,7 @@ fn send_unicast_discovery(ip: &str, pair_code_hash: &core::crypto::SharedString)
     use std::net::UdpSocket;
 
     let addr = format!("{ip}:38600");
-    let hash = pair_code_hash
-        .read()
-        .map(|v| v.clone())
-        .unwrap_or_default();
+    let hash = pair_code_hash.read().map(|v| v.clone()).unwrap_or_default();
     let msg = net::protocol::Message::Discovery(net::protocol::DiscoveryPayload {
         device_id: "manual".to_string(),
         device_name: "ManualDiscover".to_string(),

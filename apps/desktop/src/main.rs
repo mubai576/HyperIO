@@ -1,5 +1,5 @@
-﻿use std::sync::Arc;
 use HyperIO as hyperio;
+use std::sync::Arc;
 use tauri::menu::MenuBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
@@ -52,16 +52,15 @@ impl StartupSettings {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("create settings dir failed: {e}"))?;
         }
-        let data = serde_json::to_string_pretty(self).map_err(|e| format!("serialize settings failed: {e}"))?;
+        let data = serde_json::to_string_pretty(self)
+            .map_err(|e| format!("serialize settings failed: {e}"))?;
         std::fs::write(path, data).map_err(|e| format!("write settings failed: {e}"))
     }
 }
 
 #[tauri::command]
 fn set_pair_code(state: tauri::State<Arc<hyperio::AppState>>, code: String) -> Result<(), String> {
-    state
-        .set_pair_code(&code)
-        .map_err(|e: &str| e.to_string())
+    state.set_pair_code(&code).map_err(|e: &str| e.to_string())
 }
 
 #[tauri::command]
@@ -134,12 +133,7 @@ fn check_permissions() -> PermissionStatus {
     let platform = std::env::consts::OS.to_string();
     let is_admin = is_elevated();
     let (clipboard_ok, clipboard_error) = check_clipboard();
-    PermissionStatus {
-        platform,
-        is_admin,
-        clipboard_ok,
-        clipboard_error,
-    }
+    PermissionStatus { platform, is_admin, clipboard_ok, clipboard_error }
 }
 
 #[tauri::command]
@@ -194,11 +188,7 @@ fn open_logs() -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("create log dir failed: {e}"))?;
     }
 
-    if log_path.exists() {
-        open_path(&log_path)
-    } else {
-        open_path(&data_dir)
-    }
+    if log_path.exists() { open_path(&log_path) } else { open_path(&data_dir) }
 }
 
 #[tauri::command]
@@ -224,10 +214,12 @@ fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     let startup_settings = StartupSettings::load();
     #[cfg(windows)]
-    if startup_settings.run_as_admin && !is_elevated() && !has_cli_flag("--no-admin") {
-        if relaunch_as_admin_impl().is_ok() {
-            std::process::exit(0);
-        }
+    if startup_settings.run_as_admin
+        && !is_elevated()
+        && !has_cli_flag("--no-admin")
+        && relaunch_as_admin_impl().is_ok()
+    {
+        std::process::exit(0);
     }
     tauri::Builder::default()
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -375,9 +367,8 @@ fn init_tray(app: &tauri::App) -> Result<(), tauri::Error> {
 }
 
 fn show_main_window<M: Manager<tauri::Wry>>(manager: &M) -> Result<(), String> {
-    let window = manager
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
+    let window =
+        manager.get_webview_window("main").ok_or_else(|| "main window not found".to_string())?;
     window.show().map_err(|e| e.to_string())?;
     let _ = window.unminimize();
     let _ = window.set_focus();
@@ -385,9 +376,8 @@ fn show_main_window<M: Manager<tauri::Wry>>(manager: &M) -> Result<(), String> {
 }
 
 fn hide_main_window<M: Manager<tauri::Wry>>(manager: &M) -> Result<(), String> {
-    let window = manager
-        .get_webview_window("main")
-        .ok_or_else(|| "main window not found".to_string())?;
+    let window =
+        manager.get_webview_window("main").ok_or_else(|| "main window not found".to_string())?;
     window.hide().map_err(|e| e.to_string())
 }
 
@@ -413,11 +403,7 @@ struct VirtualCursor {
 #[cfg(windows)]
 impl VirtualCursor {
     fn new() -> Self {
-        Self {
-            gx: 0.0,
-            gy: 0.0,
-            initialized: false,
-        }
+        Self { gx: 0.0, gy: 0.0, initialized: false }
     }
 
     fn init_from_cursor(&mut self, x: i32, y: i32) {
@@ -441,8 +427,8 @@ impl VirtualCursor {
 #[cfg(windows)]
 fn release_local_buttons() {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEUP,
-        MOUSEEVENTF_RIGHTUP, MOUSEINPUT,
+        INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTUP,
+        MOUSEINPUT, SendInput,
     };
 
     unsafe {
@@ -501,13 +487,8 @@ fn lock_cursor_to_corner(guard: &mut RawState) {
     use windows_sys::Win32::UI::WindowsAndMessaging::ClipCursor;
     let x = guard.local_w.saturating_sub(1);
     let y = guard.local_h.saturating_sub(1);
-    let mut rect = RECT {
-        left: x,
-        top: y,
-        right: x + 1,
-        bottom: y + 1,
-    };
-    unsafe { ClipCursor(&mut rect) };
+    let rect = RECT { left: x, top: y, right: x + 1, bottom: y + 1 };
+    unsafe { ClipCursor(&rect) };
 }
 
 #[cfg(windows)]
@@ -518,7 +499,7 @@ fn unlock_cursor() {
 
 #[cfg(windows)]
 fn restore_system_cursors() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_SETCURSORS};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_SETCURSORS, SystemParametersInfoW};
 
     unsafe {
         SystemParametersInfoW(SPI_SETCURSORS, 0, std::ptr::null_mut(), 0);
@@ -528,13 +509,13 @@ fn restore_system_cursors() {
 #[cfg(windows)]
 fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
     use std::mem::size_of;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Mutex, OnceLock};
     use std::time::Instant;
     use windows_sys::Win32::Foundation::{GetLastError, LPARAM, LRESULT, POINT, WPARAM};
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Input::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
-    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-    use std::sync::atomic::{AtomicBool, Ordering};
 
     const RI_MOUSE_LEFT_BUTTON_DOWN: u16 = 0x0001;
     const RI_MOUSE_LEFT_BUTTON_UP: u16 = 0x0002;
@@ -577,13 +558,16 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         if state.app_state.role() != hyperio::net::session::SessionRole::Controller {
             return;
         }
-        state.app_state.send_input_to(peer_id, hyperio::net::protocol::InputPayload {
-            kind: "mouse_button".to_string(),
-            code,
-            value: if down { 1 } else { 0 },
-            flags: 0,
-            ts_ms: now_ms(),
-        });
+        state.app_state.send_input_to(
+            peer_id,
+            hyperio::net::protocol::InputPayload {
+                kind: "mouse_button".to_string(),
+                code,
+                value: if down { 1 } else { 0 },
+                flags: 0,
+                ts_ms: now_ms(),
+            },
+        );
     }
 
     unsafe extern "system" fn raw_wnd_proc(
@@ -619,7 +603,9 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
     }
 
     unsafe fn handle_raw_input(lparam: LPARAM) {
-        let Some(state) = STATE.get() else { return; };
+        let Some(state) = STATE.get() else {
+            return;
+        };
 
         let mut size: u32 = 0;
         let header_size = size_of::<RAWINPUTHEADER>() as u32;
@@ -658,7 +644,9 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
                 Err(_) => return,
             };
             let remote_mode = guard.cursor.is_remote();
-            if !remote_mode || guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
+            if !remote_mode
+                || guard.app_state.role() != hyperio::net::session::SessionRole::Controller
+            {
                 return;
             }
             let (peer_id, remote_w, remote_h) = match guard.app_state.input_target() {
@@ -671,13 +659,16 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
             let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
             if down || up {
-                guard.app_state.send_input_to(&peer_id, hyperio::net::protocol::InputPayload {
-                    kind: "key".to_string(),
-                    code: KEY_RAW_FLAG | (vkey & 0xFFFF),
-                    value: if down { 1 } else { 0 },
-                    flags: 0,
-                    ts_ms: now_ms(),
-                });
+                guard.app_state.send_input_to(
+                    &peer_id,
+                    hyperio::net::protocol::InputPayload {
+                        kind: "key".to_string(),
+                        code: KEY_RAW_FLAG | (vkey & 0xFFFF),
+                        value: if down { 1 } else { 0 },
+                        flags: 0,
+                        ts_ms: now_ms(),
+                    },
+                );
             }
             return;
         }
@@ -724,14 +715,13 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
 
         guard.cursor.init_from_cursor(cursor_x, cursor_y);
 
-        let (remote_w, remote_h) = remote_dims.unwrap_or_else(|| (0.0, 0.0));
+        let (remote_w, remote_h) = remote_dims.unwrap_or((0.0, 0.0));
 
         let min_gx = if remote_w > 1.0 { -(remote_w - 1.0) } else { 0.0 };
         guard.cursor.update(dx, dy, min_gx, local_w - 1.0, local_h - 1.0);
 
         let now = Instant::now();
-        let remote_mode =
-            remote_w > 1.0 && remote_h > 1.0 && guard.cursor.is_remote();
+        let remote_mode = remote_w > 1.0 && remote_h > 1.0 && guard.cursor.is_remote();
         let was_remote = guard.remote_active;
 
         if remote_mode != was_remote {
@@ -768,31 +758,27 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
             unlock_cursor();
             guard.remote_entered_at = None;
             // Smooth handoff back to local cursor position using virtual coordinates.
-            unsafe {
-                SetCursorPos(guard.cursor.gx.round() as i32, guard.cursor.gy.round() as i32)
-            };
+            unsafe { SetCursorPos(guard.cursor.gx.round() as i32, guard.cursor.gy.round() as i32) };
         }
         guard.remote_active = remote_mode;
 
         let interval_ms = guard.app_state.mouse_report_interval_ms() as u128;
         if guard.last_move.elapsed().as_millis() >= interval_ms {
             guard.last_move = now;
-            if dx != 0 || dy != 0 {
-                if remote_mode {
-                    let mapped_x = (guard.cursor.gx + (remote_w - 1.0)).round() as u32;
-                    let mapped_y =
-                        ((guard.cursor.gy / (local_h - 1.0)) * (remote_h - 1.0)).round() as i32;
-                    guard.app_state.send_input_to(
-                        &peer_id,
-                        hyperio::net::protocol::InputPayload {
-                            kind: "mouse_move_abs".to_string(),
-                            code: mapped_x,
-                            value: mapped_y,
-                            flags: 0,
-                            ts_ms: now_ms(),
-                        },
-                    );
-                }
+            if (dx != 0 || dy != 0) && remote_mode {
+                let mapped_x = (guard.cursor.gx + (remote_w - 1.0)).round() as u32;
+                let mapped_y =
+                    ((guard.cursor.gy / (local_h - 1.0)) * (remote_h - 1.0)).round() as i32;
+                guard.app_state.send_input_to(
+                    &peer_id,
+                    hyperio::net::protocol::InputPayload {
+                        kind: "mouse_move_abs".to_string(),
+                        code: mapped_x,
+                        value: mapped_y,
+                        flags: 0,
+                        ts_ms: now_ms(),
+                    },
+                );
             }
         }
 
@@ -834,46 +820,39 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         }
         if flags & RI_MOUSE_WHEEL != 0 {
             let delta = (data as i32) / WHEEL_DELTA;
-            if delta != 0 {
-                if remote_mode {
-                    guard.app_state.send_input_to(
-                        &peer_id,
-                        hyperio::net::protocol::InputPayload {
-                            kind: "mouse_wheel".to_string(),
-                            code: 0,
-                            value: delta,
-                            flags: 0,
-                            ts_ms: now_ms(),
-                        },
-                    );
-                }
+            if delta != 0 && remote_mode {
+                guard.app_state.send_input_to(
+                    &peer_id,
+                    hyperio::net::protocol::InputPayload {
+                        kind: "mouse_wheel".to_string(),
+                        code: 0,
+                        value: delta,
+                        flags: 0,
+                        ts_ms: now_ms(),
+                    },
+                );
             }
         }
         if flags & RI_MOUSE_HWHEEL != 0 {
             let delta = (data as i32) / WHEEL_DELTA;
-            if delta != 0 {
-                if remote_mode {
-                    guard.app_state.send_input_to(
-                        &peer_id,
-                        hyperio::net::protocol::InputPayload {
-                            kind: "mouse_wheel".to_string(),
-                            code: delta as u32,
-                            value: 0,
-                            flags: 0,
-                            ts_ms: now_ms(),
-                        },
-                    );
-                }
+            if delta != 0 && remote_mode {
+                guard.app_state.send_input_to(
+                    &peer_id,
+                    hyperio::net::protocol::InputPayload {
+                        kind: "mouse_wheel".to_string(),
+                        code: delta as u32,
+                        value: 0,
+                        flags: 0,
+                        ts_ms: now_ms(),
+                    },
+                );
             }
         }
     }
 
     fn now_ms() -> u64 {
         use std::time::{SystemTime, UNIX_EPOCH};
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis() as u64
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
     }
 
     let local_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
@@ -918,8 +897,12 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
         hwndTarget: hwnd,
     };
     let devices = [mouse_rid, key_rid];
-    if unsafe { RegisterRawInputDevices(devices.as_ptr(), 2, size_of::<RAWINPUTDEVICE>() as u32) } == 0 {
-        log_line(&format!("[input] RegisterRawInputDevices failed err={}", unsafe { GetLastError() }));
+    if unsafe { RegisterRawInputDevices(devices.as_ptr(), 2, size_of::<RAWINPUTDEVICE>() as u32) }
+        == 0
+    {
+        log_line(&format!("[input] RegisterRawInputDevices failed err={}", unsafe {
+            GetLastError()
+        }));
     } else {
         log_line("[input] raw input ready (mouse+keyboard)");
     }
@@ -936,30 +919,34 @@ fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
     }
 
     let monitor_state = state.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        if monitor_state.role() != hyperio::net::session::SessionRole::Controller {
-            continue;
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            if monitor_state.role() != hyperio::net::session::SessionRole::Controller {
+                continue;
+            }
+            if monitor_state.input_target().is_some() {
+                continue;
+            }
+            if !REMOTE_ACTIVE.load(Ordering::Relaxed) {
+                continue;
+            }
+            let Some(raw_state) = STATE.get() else {
+                continue;
+            };
+            let mut guard = match raw_state.lock() {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            REMOTE_ACTIVE.store(false, Ordering::Relaxed);
+            guard.remote_active = false;
+            guard.remote_entered_at = None;
+            unlock_cursor();
+            let x = guard.cursor.gx.round().clamp(0.0, (guard.local_w.max(1) - 1) as f64);
+            let y = guard.cursor.gy.round().clamp(0.0, (guard.local_h.max(1) - 1) as f64);
+            unsafe { SetCursorPos(x as i32, y as i32) };
+            log_line("[input] remote cleared (no input target)");
         }
-        if monitor_state.input_target().is_some() {
-            continue;
-        }
-        if !REMOTE_ACTIVE.load(Ordering::Relaxed) {
-            continue;
-        }
-        let Some(raw_state) = STATE.get() else { continue; };
-        let mut guard = match raw_state.lock() {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-        REMOTE_ACTIVE.store(false, Ordering::Relaxed);
-        guard.remote_active = false;
-        guard.remote_entered_at = None;
-        unlock_cursor();
-        let x = guard.cursor.gx.round().clamp(0.0, (guard.local_w.max(1) - 1) as f64);
-        let y = guard.cursor.gy.round().clamp(0.0, (guard.local_h.max(1) - 1) as f64);
-        unsafe { SetCursorPos(x as i32, y as i32) };
-        log_line("[input] remote cleared (no input target)");
     });
 }
 
@@ -971,15 +958,12 @@ fn set_launch_on_boot_impl(command: &str) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE,
-        REG_SZ,
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ, RegCloseKey,
+        RegCreateKeyExW, RegSetValueExW,
     };
 
     fn to_wide(value: &str) -> Vec<u16> {
-        std::ffi::OsStr::new(value)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
+        std::ffi::OsStr::new(value).encode_wide().chain(std::iter::once(0)).collect()
     }
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -1028,16 +1012,15 @@ fn set_launch_on_boot_impl(_command: &str) -> Result<(), String> {
 #[cfg(windows)]
 fn clear_launch_on_boot_impl() -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS};
+    use windows_sys::Win32::Foundation::{
+        ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,
+    };
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
+        HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, RegCloseKey, RegDeleteValueW, RegOpenKeyExW,
     };
 
     fn to_wide(value: &str) -> Vec<u16> {
-        std::ffi::OsStr::new(value)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
+        std::ffi::OsStr::new(value).encode_wide().chain(std::iter::once(0)).collect()
     }
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -1075,7 +1058,7 @@ fn clear_launch_on_boot_impl() -> Result<(), String> {
 fn is_elevated() -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::Security::{
-        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+        GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -1125,11 +1108,7 @@ fn check_clipboard() -> (bool, Option<String>) {
             if let Some(prev) = original {
                 let _ = clipboard.set_text(prev);
             }
-            if ok {
-                (true, None)
-            } else {
-                (false, Some("clipboard readback mismatch".to_string()))
-            }
+            if ok { (true, None) } else { (false, Some("clipboard readback mismatch".to_string())) }
         }
         Err(e) => (false, Some(format!("clipboard read failed: {e}"))),
     }
@@ -1143,10 +1122,7 @@ fn relaunch_as_admin_impl() -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOW;
 
     fn to_wide(s: &str) -> Vec<u16> {
-        OsStr::new(s)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
+        OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
     }
 
     let exe = std::env::current_exe()
@@ -1158,11 +1134,7 @@ fn relaunch_as_admin_impl() -> Result<(), String> {
 
     let verb = to_wide("runas");
     let exe_w = to_wide(&exe);
-    let args_w = if args_joined.is_empty() {
-        None
-    } else {
-        Some(to_wide(&args_joined))
-    };
+    let args_w = if args_joined.is_empty() { None } else { Some(to_wide(&args_joined)) };
 
     let result = unsafe {
         ShellExecuteW(

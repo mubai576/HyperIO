@@ -1,4 +1,4 @@
-﻿use crate::net::protocol::{self, Message};
+use crate::net::protocol::{self, Message};
 use crate::net::quic;
 use crate::storage::Storage;
 use std::collections::HashMap;
@@ -77,13 +77,7 @@ pub struct SessionManager {
 
 impl SessionManager {
     pub fn new(local_id: String, local_name: String, local_caps: u32, storage: Storage) -> Self {
-        Self::new_with_time(
-            local_id,
-            local_name,
-            local_caps,
-            storage,
-            Arc::new(|| now_ms()),
-        )
+        Self::new_with_time(local_id, local_name, local_caps, storage, Arc::new(now_ms))
     }
 
     pub fn new_with_time(
@@ -129,19 +123,15 @@ impl SessionManager {
     }
 
     pub fn set_local_screen_size(&self, w: u32, h: u32) {
-        self.local_screen_w
-            .store(w, std::sync::atomic::Ordering::Relaxed);
-        self.local_screen_h
-            .store(h, std::sync::atomic::Ordering::Relaxed);
+        self.local_screen_w.store(w, std::sync::atomic::Ordering::Relaxed);
+        self.local_screen_h.store(h, std::sync::atomic::Ordering::Relaxed);
         crate::logln!("[session] local screen size set {}x{}", w, h);
     }
 
     pub fn local_screen_size(&self) -> (u32, u32) {
         (
-            self.local_screen_w
-                .load(std::sync::atomic::Ordering::Relaxed),
-            self.local_screen_h
-                .load(std::sync::atomic::Ordering::Relaxed),
+            self.local_screen_w.load(std::sync::atomic::Ordering::Relaxed),
+            self.local_screen_h.load(std::sync::atomic::Ordering::Relaxed),
         )
     }
 
@@ -160,12 +150,8 @@ impl SessionManager {
             self.touch_peer_discovery(peer_id.as_str(), peer_addr);
             return false;
         }
-        let intent = HandshakeIntent {
-            peer_id,
-            peer_name,
-            peer_addr,
-            requested_caps: self.local_caps,
-        };
+        let intent =
+            HandshakeIntent { peer_id, peer_name, peer_addr, requested_caps: self.local_caps };
         self.insert_peer(intent.clone(), peer_caps, SessionState::Discovered);
         self.touch_peer_discovery(intent.peer_id.as_str(), intent.peer_addr);
         true
@@ -264,11 +250,7 @@ impl SessionManager {
         );
     }
 
-    pub fn on_auth_response_received(
-        &self,
-        payload: protocol::AuthResponsePayload,
-        peer_id: &str,
-    ) {
+    pub fn on_auth_response_received(&self, payload: protocol::AuthResponsePayload, peer_id: &str) {
         self.touch_peer_by_id(peer_id);
         self.handle_auth_response(
             peer_id,
@@ -279,7 +261,11 @@ impl SessionManager {
         );
     }
 
-    pub fn on_heartbeat_received(&self, payload: protocol::HeartbeatPayload, peer_addr: std::net::SocketAddr) {
+    pub fn on_heartbeat_received(
+        &self,
+        payload: protocol::HeartbeatPayload,
+        peer_addr: std::net::SocketAddr,
+    ) {
         self.touch_peer_connected(&payload.device_id, peer_addr);
     }
 
@@ -382,45 +368,43 @@ impl SessionManager {
         reason: Option<String>,
         reason_code: Option<u8>,
     ) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.caps = allowed_caps;
-                peer.state = if accept {
-                    SessionState::Approved
-                } else {
-                    SessionState::Pending
-                };
-                peer.last_error = if accept {
-                    None
-                } else {
-                    Some(
-                        reason
-                            .or_else(|| {
-                                reason_code.map(|code| match code {
-                                    crate::net::protocol::auth_reason::REJECTED => {
-                                        "rejected".to_string()
-                                    }
-                                    crate::net::protocol::auth_reason::NO_COMMON_CAPS => {
-                                        "no_common_caps".to_string()
-                                    }
-                                    _ => "unknown".to_string(),
-                                })
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.caps = allowed_caps;
+            peer.state = if accept { SessionState::Approved } else { SessionState::Pending };
+            peer.last_error = if accept {
+                None
+            } else {
+                Some(
+                    reason
+                        .or_else(|| {
+                            reason_code.map(|code| match code {
+                                crate::net::protocol::auth_reason::REJECTED => {
+                                    "rejected".to_string()
+                                }
+                                crate::net::protocol::auth_reason::NO_COMMON_CAPS => {
+                                    "no_common_caps".to_string()
+                                }
+                                _ => "unknown".to_string(),
                             })
-                            .unwrap_or_else(|| "rejected".to_string()),
-                    )
-                };
-                if accept {
-                    peer.pending_since_ms = None;
-                    peer.retry_count = 0;
-                    peer.retry_enabled = false;
-                    peer.user_initiated = false;
-                    peer.auth_responded = false;
-                }
-                crate::logln!(
-                    "[session] auth_response -> peer={} accept={} caps=0x{:x}",
-                    peer_id, accept, allowed_caps
-                );
+                        })
+                        .unwrap_or_else(|| "rejected".to_string()),
+                )
+            };
+            if accept {
+                peer.pending_since_ms = None;
+                peer.retry_count = 0;
+                peer.retry_enabled = false;
+                peer.user_initiated = false;
+                peer.auth_responded = false;
             }
+            crate::logln!(
+                "[session] auth_response -> peer={} accept={} caps=0x{:x}",
+                peer_id,
+                accept,
+                allowed_caps
+            );
         }
     }
 
@@ -434,28 +418,28 @@ impl SessionManager {
     }
 
     pub fn set_peer_error(&self, peer_id: &str, message: String) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_error = Some(message);
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.last_error = Some(message);
         }
     }
 
     pub fn clear_trust(&self, peer_id: &str) {
-        if let Ok(mut trusted) = self.trusted.write() {
-            if trusted.remove(peer_id).is_some() {
-                let list: Vec<TrustRecord> = trusted.values().cloned().collect();
-                self.storage.save_trust(&list);
-            }
+        if let Ok(mut trusted) = self.trusted.write()
+            && trusted.remove(peer_id).is_some()
+        {
+            let list: Vec<TrustRecord> = trusted.values().cloned().collect();
+            self.storage.save_trust(&list);
         }
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.state = SessionState::Discovered;
-                peer.last_error = Some("waiting_reconnect".to_string());
-                peer.retry_enabled = false;
-                peer.user_initiated = false;
-                peer.auth_responded = false;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.state = SessionState::Discovered;
+            peer.last_error = Some("waiting_reconnect".to_string());
+            peer.retry_enabled = false;
+            peer.user_initiated = false;
+            peer.auth_responded = false;
         }
         crate::logln!("[session] clear_trust -> peer={}", peer_id);
     }
@@ -467,11 +451,11 @@ impl SessionManager {
         if let Ok(mut idx) = self.addr_index.write() {
             idx.retain(|_, v| v != peer_id);
         }
-        if let Ok(mut trusted) = self.trusted.write() {
-            if trusted.remove(peer_id).is_some() {
-                let list: Vec<TrustRecord> = trusted.values().cloned().collect();
-                self.storage.save_trust(&list);
-            }
+        if let Ok(mut trusted) = self.trusted.write()
+            && trusted.remove(peer_id).is_some()
+        {
+            let list: Vec<TrustRecord> = trusted.values().cloned().collect();
+            self.storage.save_trust(&list);
         }
         crate::logln!("[session] remove_peer -> {}", peer_id);
     }
@@ -482,17 +466,17 @@ impl SessionManager {
             None => return,
         };
         quic::disconnect_by_addr(peer.peer_addr);
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(p) = peers.get_mut(peer_id) {
-                p.connected_online = false;
-                p.state = SessionState::Discovered;
-                p.last_error = Some("manual_disconnect".to_string());
-                p.pending_since_ms = None;
-                p.retry_count = 0;
-                p.retry_enabled = false;
-                p.user_initiated = false;
-                p.auth_responded = false;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(p) = peers.get_mut(peer_id)
+        {
+            p.connected_online = false;
+            p.state = SessionState::Discovered;
+            p.last_error = Some("manual_disconnect".to_string());
+            p.pending_since_ms = None;
+            p.retry_count = 0;
+            p.retry_enabled = false;
+            p.user_initiated = false;
+            p.auth_responded = false;
         }
         if self.role() == SessionRole::Controlled && (peer.caps & crate::net::CAP_INPUT) != 0 {
             crate::input::release_remote_cursor_lock();
@@ -524,11 +508,8 @@ impl SessionManager {
     }
 
     fn send_auth_response(&self, peer_id: &str, accept: bool) {
-        let (reason_text, reason_code) = if accept {
-            ("", 0u8)
-        } else {
-            ("rejected", protocol::auth_reason::REJECTED)
-        };
+        let (reason_text, reason_code) =
+            if accept { ("", 0u8) } else { ("rejected", protocol::auth_reason::REJECTED) };
         self.send_auth_response_with_reason(peer_id, accept, reason_text, reason_code);
     }
 
@@ -543,7 +524,8 @@ impl SessionManager {
             Some(p) => p,
             None => return,
         };
-        let bytes = build_auth_response(accept, peer.caps, &self.local_id, reason_text, reason_code);
+        let bytes =
+            build_auth_response(accept, peer.caps, &self.local_id, reason_text, reason_code);
         quic::send_auth_response(
             &quic::QuicPeer {
                 peer_id: peer.peer_id.clone(),
@@ -558,27 +540,21 @@ impl SessionManager {
     }
 
     fn take_peer_for_auth_response(&self, peer_id: &str) -> Option<SessionPeer> {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                if peer.auth_responded {
-                    return None;
-                }
-                peer.auth_responded = true;
-                return Some(peer.clone());
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            if peer.auth_responded {
+                return None;
             }
+            peer.auth_responded = true;
+            return Some(peer.clone());
         }
         None
     }
 
     fn initiate_handshake(&self, intent: HandshakeIntent) {
         let (w, h) = self.local_screen_size();
-        let bytes = build_handshake(
-            &self.local_id,
-            &self.local_name,
-            intent.requested_caps,
-            w,
-            h,
-        );
+        let bytes = build_handshake(&self.local_id, &self.local_name, intent.requested_caps, w, h);
         crate::logln!(
             "[session] handshake -> peer={} name={} bytes={}",
             intent.peer_id,
@@ -651,46 +627,46 @@ impl SessionManager {
     }
 
     fn update_state(&self, peer_id: &str, state: SessionState) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.state = state;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.state = state;
         }
     }
 
     fn mark_pending(&self, peer_id: &str, enable_retry: bool) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.pending_since_ms = Some(self.now());
-                peer.retry_count = 0;
-                peer.retry_enabled = enable_retry;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.pending_since_ms = Some(self.now());
+            peer.retry_count = 0;
+            peer.retry_enabled = enable_retry;
         }
     }
 
     fn mark_user_initiated(&self, peer_id: &str, value: bool) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.user_initiated = value;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.user_initiated = value;
         }
     }
 
     fn clear_peer_error(&self, peer_id: &str) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_error = None;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.last_error = None;
         }
     }
 
     fn touch_peer_discovery(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_discovery_ms = self.now();
-                peer.discovery_online = true;
-                peer.peer_addr = peer_addr;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.last_discovery_ms = self.now();
+            peer.discovery_online = true;
+            peer.peer_addr = peer_addr;
         }
         if let Ok(mut idx) = self.addr_index.write() {
             idx.insert(peer_addr, peer_id.to_string());
@@ -698,12 +674,12 @@ impl SessionManager {
     }
 
     fn touch_peer_connected(&self, peer_id: &str, peer_addr: std::net::SocketAddr) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_seen_ms = self.now();
-                peer.connected_online = true;
-                peer.peer_addr = peer_addr;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.last_seen_ms = self.now();
+            peer.connected_online = true;
+            peer.peer_addr = peer_addr;
         }
         if let Ok(mut idx) = self.addr_index.write() {
             idx.insert(peer_addr, peer_id.to_string());
@@ -711,11 +687,11 @@ impl SessionManager {
     }
 
     fn touch_peer_by_id(&self, peer_id: &str) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.last_seen_ms = self.now();
-                peer.connected_online = true;
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.last_seen_ms = self.now();
+            peer.connected_online = true;
         }
     }
 
@@ -724,36 +700,29 @@ impl SessionManager {
     }
 
     fn is_known(&self, peer_id: &str) -> bool {
-        self.peers.read().ok().map_or(false, |m| m.contains_key(peer_id))
+        self.peers.read().ok().is_some_and(|m| m.contains_key(peer_id))
     }
 
-
     pub fn peer_id_by_addr(&self, addr: std::net::SocketAddr) -> Option<String> {
-        if let Ok(idx) = self.addr_index.read() {
-            if let Some(id) = idx.get(&addr) {
-                return Some(id.clone());
-            }
+        if let Ok(idx) = self.addr_index.read()
+            && let Some(id) = idx.get(&addr)
+        {
+            return Some(id.clone());
         }
         let peers = self.peers.read().ok()?;
-        peers
-            .values()
-            .find(|p| p.peer_addr == addr)
-            .map(|p| p.peer_id.clone())
+        peers.values().find(|p| p.peer_addr == addr).map(|p| p.peer_id.clone())
     }
 
     pub fn list_peers(&self) -> Vec<SessionPeer> {
-        self.peers
-            .read()
-            .map(|m| m.values().cloned().collect())
-            .unwrap_or_default()
+        self.peers.read().map(|m| m.values().cloned().collect()).unwrap_or_default()
     }
 
     pub fn set_peer_screen_size(&self, peer_id: &str, w: u32, h: u32) {
-        if let Ok(mut peers) = self.peers.write() {
-            if let Some(peer) = peers.get_mut(peer_id) {
-                peer.screen_w = Some(w);
-                peer.screen_h = Some(h);
-            }
+        if let Ok(mut peers) = self.peers.write()
+            && let Some(peer) = peers.get_mut(peer_id)
+        {
+            peer.screen_w = Some(w);
+            peer.screen_h = Some(h);
         }
     }
 
@@ -770,10 +739,7 @@ impl SessionManager {
     }
 
     fn is_trusted(&self, peer_id: &str) -> bool {
-        self.trusted
-            .read()
-            .ok()
-            .map_or(false, |m| m.contains_key(peer_id))
+        self.trusted.read().ok().is_some_and(|m| m.contains_key(peer_id))
     }
 
     fn persist_trust(&self, peer_id: &str) {
@@ -807,9 +773,11 @@ impl SessionManager {
     }
 
     pub fn start_heartbeat_loop(self: Arc<Self>) {
-        std::thread::spawn(move || loop {
-            self.maintenance_tick();
-            std::thread::sleep(std::time::Duration::from_millis(self.heartbeat_interval_ms));
+        std::thread::spawn(move || {
+            loop {
+                self.maintenance_tick();
+                std::thread::sleep(std::time::Duration::from_millis(self.heartbeat_interval_ms));
+            }
         });
     }
 
@@ -838,31 +806,29 @@ impl SessionManager {
         let mut release_needed = false;
         if let Ok(mut peers) = self.peers.write() {
             for p in peers.values_mut() {
-                if now.saturating_sub(p.last_seen_ms) > self.heartbeat_timeout_ms {
-                    if p.connected_online {
-                        p.connected_online = false;
-                        p.state = if p.user_initiated {
-                            SessionState::Pending
-                        } else {
-                            SessionState::Discovered
-                        };
-                        p.last_error = Some("offline".to_string());
-                        p.pending_since_ms = None;
-                        p.retry_count = 0;
-                        p.retry_enabled = false;
-                        p.user_initiated = false;
-                        p.auth_responded = false;
-                        if role == SessionRole::Controlled
-                            && (p.caps & crate::net::CAP_INPUT) != 0
-                        {
-                            release_needed = true;
-                        }
-                        crate::logln!(
-                            "[session] offline -> peer={} name={} state=Pending",
-                            p.peer_id,
-                            p.peer_name
-                        );
+                if now.saturating_sub(p.last_seen_ms) > self.heartbeat_timeout_ms
+                    && p.connected_online
+                {
+                    p.connected_online = false;
+                    p.state = if p.user_initiated {
+                        SessionState::Pending
+                    } else {
+                        SessionState::Discovered
+                    };
+                    p.last_error = Some("offline".to_string());
+                    p.pending_since_ms = None;
+                    p.retry_count = 0;
+                    p.retry_enabled = false;
+                    p.user_initiated = false;
+                    p.auth_responded = false;
+                    if role == SessionRole::Controlled && (p.caps & crate::net::CAP_INPUT) != 0 {
+                        release_needed = true;
                     }
+                    crate::logln!(
+                        "[session] offline -> peer={} name={} state=Pending",
+                        p.peer_id,
+                        p.peer_name
+                    );
                 }
                 if p.discovery_online
                     && now.saturating_sub(p.last_discovery_ms) > self.discovery_timeout_ms
@@ -874,14 +840,12 @@ impl SessionManager {
                     && p.retry_count < 5
                     && p.retry_enabled
                     && p.user_initiated
+                    && let Some(since) = p.pending_since_ms
+                    && now.saturating_sub(since) >= 3_000
                 {
-                    if let Some(since) = p.pending_since_ms {
-                        if now.saturating_sub(since) >= 3_000 {
-                            p.pending_since_ms = Some(now);
-                            p.retry_count = p.retry_count.saturating_add(1);
-                            retry_targets.push(p.peer_id.clone());
-                        }
-                    }
+                    p.pending_since_ms = Some(now);
+                    p.retry_count = p.retry_count.saturating_add(1);
+                    retry_targets.push(p.peer_id.clone());
                 }
                 if role == SessionRole::Controller
                     && p.state == SessionState::Pending
@@ -898,13 +862,13 @@ impl SessionManager {
             }
         }
         let mut any_connected_input = false;
-        if role == SessionRole::Controlled {
-            if let Ok(peers) = self.peers.read() {
-                for p in peers.values() {
-                    if p.connected_online && (p.caps & crate::net::CAP_INPUT) != 0 {
-                        any_connected_input = true;
-                        break;
-                    }
+        if role == SessionRole::Controlled
+            && let Ok(peers) = self.peers.read()
+        {
+            for p in peers.values() {
+                if p.connected_online && (p.caps & crate::net::CAP_INPUT) != 0 {
+                    any_connected_input = true;
+                    break;
                 }
             }
         }
@@ -1000,10 +964,7 @@ pub fn build_auth_response(
 
 pub fn build_heartbeat(device_id: &str) -> Vec<u8> {
     let codec = protocol::codec_from_env();
-    let payload = protocol::HeartbeatPayload {
-        device_id: device_id.to_string(),
-        ts_ms: now_ms(),
-    };
+    let payload = protocol::HeartbeatPayload { device_id: device_id.to_string(), ts_ms: now_ms() };
     let msg = Message::Heartbeat(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
@@ -1011,11 +972,8 @@ pub fn build_heartbeat(device_id: &str) -> Vec<u8> {
 
 pub fn build_clipboard_text(source_id: &str, text: String) -> Vec<u8> {
     let codec = protocol::codec_from_env();
-    let payload = protocol::ClipboardTextPayload {
-        text,
-        source_id: source_id.to_string(),
-        ts_ms: now_ms(),
-    };
+    let payload =
+        protocol::ClipboardTextPayload { text, source_id: source_id.to_string(), ts_ms: now_ms() };
     let msg = Message::ClipboardText(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
@@ -1039,8 +997,5 @@ fn rand_nonce() -> [u8; 16] {
 
 fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }

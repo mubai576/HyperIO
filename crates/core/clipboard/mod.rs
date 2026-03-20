@@ -1,4 +1,4 @@
-﻿// 剪贴板同步（文本）
+// 剪贴板同步（文本）
 
 use crate::net::protocol::ClipboardTextPayload;
 use std::sync::{Arc, RwLock};
@@ -14,9 +14,7 @@ pub struct ClipboardState {
 impl ClipboardState {
     /// 创建状态
     pub fn new() -> Self {
-        Self {
-            last_token: Arc::new(RwLock::new(String::new())),
-        }
+        Self { last_token: Arc::new(RwLock::new(String::new())) }
     }
 
     /// 设置去重 token
@@ -29,6 +27,12 @@ impl ClipboardState {
     /// 读取去重 token
     pub fn token(&self) -> String {
         self.last_token.read().map(|v| v.clone()).unwrap_or_default()
+    }
+}
+
+impl Default for ClipboardState {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -61,16 +65,16 @@ pub fn start_clipboard_watch(
         };
         let mut last_text = String::new();
         loop {
-            if let Ok(text) = clipboard.get_text() {
-                if text != last_text {
-                    // 生成 token，判断是否为回写
-                    let token = make_token(&local_id, &text);
-                    if token != state.token() {
-                        state.set_token(token);
-                        on_change(text.clone());
-                    }
-                    last_text = text;
+            if let Ok(text) = clipboard.get_text()
+                && text != last_text
+            {
+                // 生成 token，判断是否为回写
+                let token = make_token(&local_id, &text);
+                if token != state.token() {
+                    state.set_token(token);
+                    on_change(text.clone());
                 }
+                last_text = text;
             }
             thread::sleep(Duration::from_millis(500));
         }

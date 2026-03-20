@@ -29,17 +29,14 @@ struct QuicRuntime {
 static RUNTIME: OnceLock<QuicRuntime> = OnceLock::new();
 
 pub fn init(config: QuicConfig, sessions: Arc<crate::net::session::SessionManager>) {
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-    {
-        Ok(rt) => rt,
-        Err(e) => {
-            crate::logln!("[quic] warn: tokio runtime failed: {e}");
-            return;
-        }
-    };
+    let runtime =
+        match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
+            Ok(rt) => rt,
+            Err(e) => {
+                crate::logln!("[quic] warn: tokio runtime failed: {e}");
+                return;
+            }
+        };
     let _guard = runtime.enter();
 
     let (endpoint, connections, fingerprints) = match build_endpoint(config.listen_port) {
@@ -70,19 +67,13 @@ pub fn init(config: QuicConfig, sessions: Arc<crate::net::session::SessionManage
 
     crate::logln!("[quic] init listen_port={}", config.listen_port);
 
-    RUNTIME
-        .get()
-        .unwrap()
-        .handle
-        .spawn(async move {
+    RUNTIME.get().unwrap().handle.spawn(async move {
         accept_loop(endpoint, connections, fingerprints, sessions).await;
     });
 }
 
 pub fn fingerprint_by_addr(addr: SocketAddr) -> Option<String> {
-    RUNTIME
-        .get()
-        .and_then(|rt| rt.fingerprints.read().ok()?.get(&addr).cloned())
+    RUNTIME.get().and_then(|rt| rt.fingerprints.read().ok()?.get(&addr).cloned())
 }
 
 pub fn send_handshake(peer: &QuicPeer, bytes: &[u8]) {
@@ -111,10 +102,10 @@ pub fn send_input(peer: &QuicPeer, bytes: &[u8]) {
 
 pub fn disconnect_by_addr(addr: SocketAddr) {
     if let Some(rt) = RUNTIME.get() {
-        if let Ok(map) = rt.connections.read() {
-            if let Some(conn) = map.get(&addr) {
-                conn.close(0u32.into(), b"manual_disconnect");
-            }
+        if let Ok(map) = rt.connections.read()
+            && let Some(conn) = map.get(&addr)
+        {
+            conn.close(0u32.into(), b"manual_disconnect");
         }
         drop_connection(&rt.connections, &rt.fingerprints, addr);
     }
@@ -175,11 +166,7 @@ fn has_connection(
     connections: &Arc<RwLock<HashMap<SocketAddr, Connection>>>,
     addr: SocketAddr,
 ) -> bool {
-    connections
-        .read()
-        .ok()
-        .map(|m| m.contains_key(&addr))
-        .unwrap_or(false)
+    connections.read().ok().map(|m| m.contains_key(&addr)).unwrap_or(false)
 }
 
 async fn accept_loop(
@@ -200,20 +187,17 @@ async fn accept_loop(
                 Ok(conn) => {
                     let addr = conn.remote_address();
                     if let Some(fp) = fingerprint_from_conn(&conn) {
-                        if let Some(peer_id) = sessions.peer_id_by_addr(addr) {
-                            if !sessions.is_fingerprint_allowed(&peer_id, &fp) {
-                                crate::logln!(
-                                    "[quic] warn: fingerprint mismatch peer={} addr={}",
-                                    peer_id,
-                                    addr
-                                );
-                                sessions.set_peer_error(
-                                    &peer_id,
-                                    "fingerprint mismatch".to_string(),
-                                );
-                                conn.close(0u32.into(), b"fingerprint mismatch");
-                                return;
-                            }
+                        if let Some(peer_id) = sessions.peer_id_by_addr(addr)
+                            && !sessions.is_fingerprint_allowed(&peer_id, &fp)
+                        {
+                            crate::logln!(
+                                "[quic] warn: fingerprint mismatch peer={} addr={}",
+                                peer_id,
+                                addr
+                            );
+                            sessions.set_peer_error(&peer_id, "fingerprint mismatch".to_string());
+                            conn.close(0u32.into(), b"fingerprint mismatch");
+                            return;
                         }
                         if let Ok(mut map) = fingerprints.write() {
                             map.insert(addr, fp);
@@ -277,9 +261,7 @@ fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::
             sessions.on_auth_request_received(payload, src);
         }
         Some(Message::AuthResponse(payload)) => {
-            let peer_id = sessions
-                .peer_id_by_addr(src)
-                .or_else(|| payload.responder_id.clone());
+            let peer_id = sessions.peer_id_by_addr(src).or_else(|| payload.responder_id.clone());
             if let Some(peer_id) = peer_id {
                 if !verify_fingerprint(&peer_id, src, sessions) {
                     return;
@@ -310,27 +292,19 @@ fn verify_fingerprint(
     let Some(rt) = RUNTIME.get() else {
         return true;
     };
-    let fingerprint = rt
-        .fingerprints
-        .read()
-        .ok()
-        .and_then(|m| m.get(&addr).cloned());
+    let fingerprint = rt.fingerprints.read().ok().and_then(|m| m.get(&addr).cloned());
     let Some(fingerprint) = fingerprint else {
         return true;
     };
     if sessions.is_fingerprint_allowed(peer_id, &fingerprint) {
         return true;
     }
-    crate::logln!(
-        "[quic] warn: fingerprint mismatch peer={} addr={}",
-        peer_id,
-        addr
-    );
+    crate::logln!("[quic] warn: fingerprint mismatch peer={} addr={}", peer_id, addr);
     sessions.set_peer_error(peer_id, "fingerprint mismatch".to_string());
-    if let Ok(map) = rt.connections.read() {
-        if let Some(conn) = map.get(&addr) {
-            conn.close(0u32.into(), b"fingerprint mismatch");
-        }
+    if let Ok(map) = rt.connections.read()
+        && let Some(conn) = map.get(&addr)
+    {
+        conn.close(0u32.into(), b"fingerprint mismatch");
     }
     drop_connection(&rt.connections, &rt.fingerprints, addr);
     false
@@ -345,9 +319,7 @@ async fn send_stream(conn: &Connection, bytes: &[u8]) -> Result<(), Box<dyn std:
     Ok(())
 }
 
-async fn read_stream(
-    recv: &mut quinn::RecvStream,
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+async fn read_stream(recv: &mut quinn::RecvStream) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut len_buf = [0u8; 4];
     recv.read_exact(&mut len_buf).await?;
     let len = u32::from_be_bytes(len_buf) as usize;
@@ -364,17 +336,17 @@ async fn get_or_connect(
     handle: &tokio::runtime::Handle,
     addr: &SocketAddr,
 ) -> Result<Connection, Box<dyn std::error::Error>> {
-    if let Ok(map) = connections.read() {
-        if let Some(conn) = map.get(addr) {
-            return Ok(conn.clone());
-        }
+    if let Ok(map) = connections.read()
+        && let Some(conn) = map.get(addr)
+    {
+        return Ok(conn.clone());
     }
     let connecting = endpoint.connect(*addr, "hyperio.local")?;
     let conn = connecting.await?;
-    if let Some(fp) = fingerprint_from_conn(&conn) {
-        if let Ok(mut map) = fingerprints.write() {
-            map.insert(*addr, fp);
-        }
+    if let Some(fp) = fingerprint_from_conn(&conn)
+        && let Ok(mut map) = fingerprints.write()
+    {
+        map.insert(*addr, fp);
     }
     if let Ok(mut map) = connections.write() {
         map.insert(*addr, conn.clone());
@@ -414,8 +386,8 @@ fn build_endpoint(
     listen_port: u16,
 ) -> Result<(Endpoint, HashMap<SocketAddr, Connection>, HashMap<SocketAddr, String>), String> {
     let certs_dir = PathBuf::from("data").join("certs");
-    let (cert_chain, key) = load_or_create_cert(&certs_dir)
-        .map_err(|e| format!("cert load/create failed: {e}"))?;
+    let (cert_chain, key) =
+        load_or_create_cert(&certs_dir).map_err(|e| format!("cert load/create failed: {e}"))?;
 
     let mut server_crypto = rustls::ServerConfig::builder()
         .with_safe_defaults()
@@ -483,10 +455,7 @@ fn load_or_create_cert(
 fn fingerprint_from_conn(conn: &Connection) -> Option<String> {
     use sha2::{Digest, Sha256};
     let peer = conn.peer_identity()?;
-    let certs = peer
-        .downcast_ref::<Vec<rustls::Certificate>>()?
-        .first()
-        .map(|c| c.0.clone())?;
+    let certs = peer.downcast_ref::<Vec<rustls::Certificate>>()?.first().map(|c| c.0.clone())?;
     let mut hasher = Sha256::new();
     hasher.update(&certs);
     Some(hex::encode(hasher.finalize()))
