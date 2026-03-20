@@ -1,15 +1,27 @@
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ControlledPage } from "./components/ControlledPage";
 import { ControllerPage } from "./components/ControllerPage";
+import { LogViewerModal } from "./components/LogViewerModal";
 import { PermissionGuide } from "./components/PermissionGuide";
 import { SettingsPage } from "./components/SettingsPage";
 import { TopBar } from "./components/TopBar";
+import { useToast } from "./components/ToastProvider";
 import { useAppShell } from "./hooks/useAppShell";
 import { usePeerState } from "./hooks/usePeerState";
 import { useSettingsState } from "./hooks/useSettingsState";
 import { statusLabel } from "./utils";
 
+const LOG_LIMIT = 300;
+const LOG_REFRESH_MS = 2000;
+
+const reverseLogLines = (content: string) => {
+  const lines = content.split("\n").filter((line) => line.length > 0);
+  return lines.reverse().join("\n");
+};
+
 export default function App() {
+  const { showToast } = useToast();
   const { mode, setMode, role } = useAppShell();
   const {
     peers,
@@ -40,6 +52,7 @@ export default function App() {
     runAsAdmin,
     launchOnBoot,
     silentStart,
+    settingsBusy,
     submitCode,
     toggleAdminMode,
     setLaunchOnBoot,
@@ -47,6 +60,12 @@ export default function App() {
     closePermissionGuide,
     relaunchAsAdmin,
   } = useSettingsState(role);
+
+  const [showLogViewer, setShowLogViewer] = useState(false);
+  const [logContent, setLogContent] = useState("");
+  const [logLoading, setLogLoading] = useState(false);
+  const [autoRefreshLogs, setAutoRefreshLogs] = useState(true);
+  const [logFilter, setLogFilter] = useState("");
 
   const clearTrust = async (peerId: string) => {
     await invoke("clear_trust", { peerId });
@@ -56,18 +75,81 @@ export default function App() {
     }
   };
 
-  const openLogs = async () => {
+  const openLogFile = async () => {
     try {
       await invoke("open_logs");
     } catch {
-      // ignore
+      showToast({ tone: "error", message: "日志文件打开失败。" });
     }
   };
+
+  const refreshLogs = async () => {
+    setLogLoading(true);
+    try {
+      const content = await invoke<string>("get_console_logs", { limit: LOG_LIMIT });
+      setLogContent(reverseLogLines(content));
+    } catch {
+      setLogContent("日志读取失败。");
+    } finally {
+      setLogLoading(false);
+    }
+  };
+
+  const clearLogs = async () => {
+    setLogLoading(true);
+    try {
+      await invoke("clear_console_logs");
+      setLogContent("");
+      showToast({ tone: "success", message: "日志已清空。" });
+    } catch {
+      setLogContent("日志清空失败。");
+      showToast({ tone: "error", message: "日志清空失败。" });
+    } finally {
+      setLogLoading(false);
+    }
+  };
+
+  const openLogViewer = async () => {
+    setShowLogViewer(true);
+    await refreshLogs();
+  };
+
+  const filteredLogContent = useMemo(() => {
+    const keyword = logFilter.trim().toLowerCase();
+    if (!keyword) {
+      return logContent;
+    }
+    return logContent
+      .split("\n")
+      .filter((line) => line.toLowerCase().includes(keyword))
+      .join("\n");
+  }, [logContent, logFilter]);
+
+  const copyLogs = async () => {
+    try {
+      await navigator.clipboard.writeText(filteredLogContent || "");
+      showToast({ tone: "success", message: "日志已复制到剪贴板。" });
+    } catch {
+      showToast({ tone: "error", message: "日志复制失败。" });
+    }
+  };
+
+  useEffect(() => {
+    if (!showLogViewer || !autoRefreshLogs) {
+      return;
+    }
+
+    const id = window.setInterval(() => {
+      void refreshLogs();
+    }, LOG_REFRESH_MS);
+
+    return () => window.clearInterval(id);
+  }, [autoRefreshLogs, showLogViewer]);
 
   const rightActions =
     mode === "settings" ? (
       <div className="top-mode-actions active">
-        <button className="btn ghost" type="button" onClick={() => void openLogs()}>
+        <button className="btn ghost" type="button" onClick={() => void openLogViewer()}>
           查看日志
         </button>
       </div>
@@ -123,6 +205,7 @@ export default function App() {
           setSilentStart={setSilentStart}
           mouseRateHz={mouseRateHz}
           setMouseRateHz={setMouseRateHz}
+          settingsBusy={settingsBusy}
         />
       )}
 
@@ -133,6 +216,22 @@ export default function App() {
           setSuppressPermissionGuide={setSuppressPermissionGuide}
           closePermissionGuide={closePermissionGuide}
           relaunchAsAdmin={relaunchAsAdmin}
+        />
+      )}
+
+      {showLogViewer && (
+        <LogViewerModal
+          content={filteredLogContent}
+          loading={logLoading}
+          autoRefresh={autoRefreshLogs}
+          filterText={logFilter}
+          onFilterChange={setLogFilter}
+          onToggleAutoRefresh={setAutoRefreshLogs}
+          onRefresh={() => void refreshLogs()}
+          onClear={() => void clearLogs()}
+          onCopy={() => void copyLogs()}
+          onOpenFile={() => void openLogFile()}
+          onClose={() => setShowLogViewer(false)}
         />
       )}
     </div>

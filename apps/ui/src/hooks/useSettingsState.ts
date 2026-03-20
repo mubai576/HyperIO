@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useToast } from "../components/ToastProvider";
 import type { AppRole, PermissionStatus, StartupSettings } from "../types";
 import { loadBool, STORAGE } from "../utils";
 
 export function useSettingsState(role: AppRole) {
+  const { showToast } = useToast();
   const [code, setCode] = useState("");
   const [permission, setPermission] = useState<PermissionStatus | null>(null);
   const [permissionLoading, setPermissionLoading] = useState(false);
@@ -13,6 +15,7 @@ export function useSettingsState(role: AppRole) {
   const [runAsAdmin, setRunAsAdmin] = useState(false);
   const [launchOnBoot, setLaunchOnBoot] = useState(false);
   const [silentStart, setSilentStart] = useState(false);
+  const [settingsBusy, setSettingsBusy] = useState(false);
 
   useEffect(() => {
     try {
@@ -50,9 +53,12 @@ export function useSettingsState(role: AppRole) {
         }
       })
       .catch(() => {
-        // ignore
+        showToast({
+          tone: "error",
+          message: "启动设置读取失败，已使用本地缓存。",
+        });
       });
-  }, []);
+  }, [showToast]);
 
   const loadPermissionStatus = async () => {
     setPermissionLoading(true);
@@ -61,7 +67,7 @@ export function useSettingsState(role: AppRole) {
       const status = await invoke<PermissionStatus>("check_permissions");
       setPermission(status);
     } catch {
-      // ignore
+      showToast({ tone: "error", message: "权限状态检查失败。" });
     } finally {
       setPermissionLoading(false);
     }
@@ -71,7 +77,7 @@ export function useSettingsState(role: AppRole) {
     try {
       await invoke("relaunch_as_admin");
     } catch {
-      // ignore
+      showToast({ tone: "error", message: "管理员重启请求失败。" });
     }
   };
 
@@ -92,7 +98,7 @@ export function useSettingsState(role: AppRole) {
 
   useEffect(() => {
     void invoke("set_mouse_report_rate", { hz: mouseRateHz }).catch(() => {
-      // ignore
+      showToast({ tone: "error", message: "鼠标回报率设置失败。" });
     });
 
     try {
@@ -100,26 +106,32 @@ export function useSettingsState(role: AppRole) {
     } catch {
       // ignore
     }
-  }, [mouseRateHz]);
+  }, [mouseRateHz, showToast]);
 
   const submitCode = async () => {
     const trimmed = code.trim();
     if (!trimmed) {
+      showToast({ tone: "error", message: "请输入 6 位数字配对码。" });
       return;
     }
 
-    await invoke("set_pair_code", { code: trimmed });
-
+    setSettingsBusy(true);
     try {
-      localStorage.setItem(STORAGE.pairCode, trimmed);
+      await invoke("set_pair_code", { code: trimmed });
+      try {
+        localStorage.setItem(STORAGE.pairCode, trimmed);
+      } catch {
+        // ignore
+      }
+      showToast({ tone: "success", message: "配对码已更新。" });
     } catch {
-      // ignore
+      showToast({ tone: "error", message: "配对码更新失败。" });
+    } finally {
+      setSettingsBusy(false);
     }
   };
 
-  const updateBoolSetting = (key: string, value: boolean, setter: (next: boolean) => void) => {
-    setter(value);
-
+  const persistBoolSetting = (key: string, value: boolean) => {
     try {
       localStorage.setItem(key, value ? "1" : "0");
     } catch {
@@ -131,48 +143,74 @@ export function useSettingsState(role: AppRole) {
     setRunAsAdmin(settings.run_as_admin);
     setLaunchOnBoot(settings.launch_on_boot);
     setSilentStart(settings.silent_start);
-    try {
-      localStorage.setItem(STORAGE.runAsAdmin, settings.run_as_admin ? "1" : "0");
-      localStorage.setItem(STORAGE.launchOnBoot, settings.launch_on_boot ? "1" : "0");
-      localStorage.setItem(STORAGE.silentStart, settings.silent_start ? "1" : "0");
-    } catch {
-      // ignore
-    }
+    persistBoolSetting(STORAGE.runAsAdmin, settings.run_as_admin);
+    persistBoolSetting(STORAGE.launchOnBoot, settings.launch_on_boot);
+    persistBoolSetting(STORAGE.silentStart, settings.silent_start);
   };
 
   const toggleAdminMode = async (next: boolean) => {
+    const previous = runAsAdmin;
     setRunAsAdmin(next);
+    setSettingsBusy(true);
     try {
       const settings = await invoke<StartupSettings>("set_run_as_admin", { enabled: next });
       applyStartupSettings(settings);
+      showToast({
+        tone: "success",
+        message: next ? "已启用管理员模式启动。" : "已关闭管理员模式启动。",
+      });
       if (next && !permission?.is_admin) {
         await relaunchAsAdmin();
       }
     } catch {
-      updateBoolSetting(STORAGE.runAsAdmin, next, setRunAsAdmin);
+      setRunAsAdmin(previous);
+      persistBoolSetting(STORAGE.runAsAdmin, previous);
+      showToast({ tone: "error", message: "管理员模式启动设置失败。" });
       if (next && !permission?.is_admin) {
         await relaunchAsAdmin();
       }
+    } finally {
+      setSettingsBusy(false);
     }
   };
 
   const updateLaunchOnBoot = async (next: boolean) => {
+    const previous = launchOnBoot;
     setLaunchOnBoot(next);
+    setSettingsBusy(true);
     try {
       const settings = await invoke<StartupSettings>("set_launch_on_boot", { enabled: next });
       applyStartupSettings(settings);
+      showToast({
+        tone: "success",
+        message: next ? "已启用开机自启。" : "已关闭开机自启。",
+      });
     } catch {
-      updateBoolSetting(STORAGE.launchOnBoot, next, setLaunchOnBoot);
+      setLaunchOnBoot(previous);
+      persistBoolSetting(STORAGE.launchOnBoot, previous);
+      showToast({ tone: "error", message: "开机自启设置失败。" });
+    } finally {
+      setSettingsBusy(false);
     }
   };
 
   const updateSilentStart = async (next: boolean) => {
+    const previous = silentStart;
     setSilentStart(next);
+    setSettingsBusy(true);
     try {
       const settings = await invoke<StartupSettings>("set_silent_start", { enabled: next });
       applyStartupSettings(settings);
+      showToast({
+        tone: "success",
+        message: next ? "已启用静默启动。" : "已关闭静默启动。",
+      });
     } catch {
-      updateBoolSetting(STORAGE.silentStart, next, setSilentStart);
+      setSilentStart(previous);
+      persistBoolSetting(STORAGE.silentStart, previous);
+      showToast({ tone: "error", message: "静默启动设置失败。" });
+    } finally {
+      setSettingsBusy(false);
     }
   };
 
@@ -200,6 +238,7 @@ export function useSettingsState(role: AppRole) {
     runAsAdmin,
     launchOnBoot,
     silentStart,
+    settingsBusy,
     submitCode,
     toggleAdminMode,
     setLaunchOnBoot: updateLaunchOnBoot,

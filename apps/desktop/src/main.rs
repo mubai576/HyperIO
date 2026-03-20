@@ -201,6 +201,25 @@ fn open_logs() -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+fn get_console_logs(limit: Option<usize>) -> Result<String, String> {
+    let path = std::path::PathBuf::from("data").join("console.log");
+    let content = std::fs::read_to_string(path).unwrap_or_default();
+    let limit = limit.unwrap_or(300).clamp(1, 300);
+    let lines: Vec<&str> = content.lines().collect();
+    let start = lines.len().saturating_sub(limit);
+    Ok(lines[start..].join("\n"))
+}
+
+#[tauri::command]
+fn clear_console_logs() -> Result<(), String> {
+    let path = std::path::PathBuf::from("data").join("console.log");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("create log dir failed: {e}"))?;
+    }
+    std::fs::write(path, "").map_err(|e| format!("clear log failed: {e}"))
+}
+
 fn main() {
     let app_state = Arc::new(hyperio::start_backend());
     let startup_settings = StartupSettings::load();
@@ -274,7 +293,9 @@ fn main() {
             set_launch_on_boot,
             set_silent_start,
             set_run_as_admin,
-            open_logs
+            open_logs,
+            get_console_logs,
+            clear_console_logs
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -13,6 +13,7 @@ type SettingsPageProps = {
   setSilentStart: (next: boolean) => Promise<void>;
   mouseRateHz: number;
   setMouseRateHz: (next: number) => void;
+  settingsBusy: boolean;
 };
 
 export function SettingsPage(props: SettingsPageProps) {
@@ -29,13 +30,16 @@ export function SettingsPage(props: SettingsPageProps) {
     setSilentStart,
     mouseRateHz,
     setMouseRateHz,
+    settingsBusy,
   } = props;
 
   return (
     <main className="settings-shell mode-panel active">
       <section className="settings-preview">
         <div className="settings-group">
-          <div className="settings-group-title">HyperIO 设置</div>
+          <div className="settings-group-head">
+            <div className="settings-group-title">HyperIO 设置</div>
+          </div>
 
           <div className="pair-card">
             <div className="pair-card-head">
@@ -50,7 +54,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 maxLength={6}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               />
-              <button className="btn ghost tiny-btn" type="button" onClick={submitCode}>
+              <button className="btn ghost tiny-btn" type="button" onClick={submitCode} disabled={settingsBusy}>
                 应用
               </button>
             </div>
@@ -74,6 +78,7 @@ export function SettingsPage(props: SettingsPageProps) {
               <input
                 type="checkbox"
                 checked={runAsAdmin}
+                disabled={settingsBusy}
                 onChange={(e) => {
                   void toggleAdminMode(e.target.checked);
                 }}
@@ -91,6 +96,7 @@ export function SettingsPage(props: SettingsPageProps) {
               <input
                 type="checkbox"
                 checked={launchOnBoot}
+                disabled={settingsBusy}
                 onChange={(e) => {
                   void setLaunchOnBoot(e.target.checked);
                 }}
@@ -108,6 +114,7 @@ export function SettingsPage(props: SettingsPageProps) {
               <input
                 type="checkbox"
                 checked={silentStart}
+                disabled={settingsBusy}
                 onChange={(e) => {
                   void setSilentStart(e.target.checked);
                 }}
