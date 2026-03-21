@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { storageGet, storageSet } from "../storage";
@@ -7,40 +8,45 @@ import type {
   SnapDetails,
   ViewportOffset,
 } from "../components/controller/types";
-import type { PeerInfo } from "../types";
+import type { LocalDisplayInfo, PeerInfo } from "../types";
 import { STORAGE } from "../utils";
 
 type ScreenRect = ScreenPosition & ScreenSize;
+type ViewportTransform = {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+};
 type DragState = {
   deviceId: string;
   pointerOffsetX: number;
   pointerOffsetY: number;
   startPosition: ScreenPosition;
   currentPosition: ScreenPosition;
-  viewportOffset: ViewportOffset;
+  transform: ViewportTransform;
   moved: boolean;
 };
 
 export const LOCAL_DEVICE_ID = "__local__";
-export const LOCAL_DEVICE_NAME = "DESKTOP-ALPHA";
-
-const LOCAL_SCREEN_SIZE: ScreenSize = { width: 240, height: 136 };
-const SNAP_THRESHOLD = 26;
-const MIN_SHARED_EDGE = 18;
-
-const getPeerScreenSize = (peer: PeerInfo): ScreenSize => {
-  const sourceWidth = peer.screen_w ?? 1920;
-  const sourceHeight = peer.screen_h ?? 1080;
-  const ratio = sourceWidth / Math.max(sourceHeight, 1);
-  const width = Math.max(
-    148,
-    Math.min(220, Math.round((sourceWidth / 1920) * 180))
-  );
-  return {
-    width,
-    height: Math.max(92, Math.round(width / Math.max(ratio, 0.6))),
-  };
+const DEFAULT_LOCAL_DISPLAY: LocalDisplayInfo = {
+  name: "DESKTOP-ALPHA",
+  screen_w: 1920,
+  screen_h: 1080,
 };
+
+const SNAP_THRESHOLD = 120;
+const MIN_SHARED_EDGE = 96;
+const DEFAULT_GAP = 96;
+const CANVAS_PADDING = 120;
+const MAX_RENDER_SCALE = 0.5;
+
+const getVirtualScreenSize = (
+  width: number | null | undefined,
+  height: number | null | undefined
+): ScreenSize => ({
+  width: Math.max(1, width ?? 1920),
+  height: Math.max(1, height ?? 1080),
+});
 
 const getRect = (position: ScreenPosition, size: ScreenSize): ScreenRect => ({
   x: position.x,
@@ -53,30 +59,34 @@ const getDefaultVirtualPositions = (
   peers: PeerInfo[],
   sizes: Record<string, ScreenSize>
 ) => {
-  const gap = 28;
   const positions: Record<string, ScreenPosition> = {
     [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
   };
 
-  let currentX = sizes[LOCAL_DEVICE_ID].width + gap;
+  let currentX = sizes[LOCAL_DEVICE_ID].width + DEFAULT_GAP;
   peers.forEach((peer) => {
     const size = sizes[peer.id];
     positions[peer.id] = {
       x: currentX,
       y: Math.round((sizes[LOCAL_DEVICE_ID].height - size.height) / 2),
     };
-    currentX += size.width + gap;
+    currentX += size.width + DEFAULT_GAP;
   });
 
   return positions;
 };
 
-const buildPeerLayoutSignature = (peers: PeerInfo[]) =>
-  peers
-    .map(
+const buildPeerLayoutSignature = (
+  peers: PeerInfo[],
+  localDisplay: LocalDisplayInfo
+) =>
+  [
+    `local:${localDisplay.screen_w ?? "?"}x${localDisplay.screen_h ?? "?"}`,
+    ...peers.map(
       (peer) =>
         `${peer.id}:${peer.screen_w ?? "?"}x${peer.screen_h ?? "?"}:${peer.state}`
-    )
+    ),
+  ]
     .sort()
     .join("|");
 
@@ -100,14 +110,14 @@ const filterStoredPositions = (
   );
 };
 
-const getViewportOffset = (
+const getLayoutBounds = (
   positions: Record<string, ScreenPosition>,
-  sizes: Record<string, ScreenSize>,
-  canvasWidth: number,
-  canvasHeight: number
-): ViewportOffset => {
+  sizes: Record<string, ScreenSize>
+) => {
   const entries = Object.entries(positions);
-  if (entries.length === 0) return { x: 0, y: 0 };
+  if (entries.length === 0) {
+    return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
+  }
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -129,14 +139,42 @@ const getViewportOffset = (
     !Number.isFinite(maxX) ||
     !Number.isFinite(maxY)
   ) {
-    return { x: 0, y: 0 };
+    return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 };
   }
 
-  const layoutWidth = maxX - minX;
-  const layoutHeight = maxY - minY;
   return {
-    x: Math.round((canvasWidth - layoutWidth) / 2 - minX),
-    y: Math.round((canvasHeight - layoutHeight) / 2 - minY),
+    minX,
+    minY,
+    maxX,
+    maxY,
+    width: maxX - minX,
+    height: maxY - minY,
+  };
+};
+
+const getViewportTransform = (
+  positions: Record<string, ScreenPosition>,
+  sizes: Record<string, ScreenSize>,
+  canvasWidth: number,
+  canvasHeight: number
+): ViewportTransform => {
+  const bounds = getLayoutBounds(positions, sizes);
+  if (bounds.width <= 0 || bounds.height <= 0) {
+    return { scale: 1, offsetX: 0, offsetY: 0 };
+  }
+
+  const availableWidth = Math.max(1, canvasWidth - CANVAS_PADDING * 2);
+  const availableHeight = Math.max(1, canvasHeight - CANVAS_PADDING * 2);
+  const scale = Math.min(
+    MAX_RENDER_SCALE,
+    availableWidth / Math.max(bounds.width, 1),
+    availableHeight / Math.max(bounds.height, 1)
+  );
+
+  return {
+    scale,
+    offsetX: (canvasWidth - bounds.width * scale) / 2 - bounds.minX * scale,
+    offsetY: (canvasHeight - bounds.height * scale) / 2 - bounds.minY * scale,
   };
 };
 
@@ -192,7 +230,6 @@ const snapPosition = (
     if (!anchorSize) return;
 
     const anchor = getRect(anchorPosition, anchorSize);
-
     const candidates: Array<{
       side: SnapDetails["side"];
       distance: number;
@@ -288,9 +325,9 @@ const resolveOverlap = (
       ];
 
       candidates.forEach((candidate) => {
-        const dx = candidate.x - resolved.x;
-        const dy = candidate.y - resolved.y;
-        const distance = Math.abs(dx) + Math.abs(dy);
+        const distance =
+          Math.abs(candidate.x - resolved.x) +
+          Math.abs(candidate.y - resolved.y);
         if (distance < bestDistance) {
           bestDistance = distance;
           nextPosition = candidate;
@@ -337,8 +374,22 @@ const getSharedEdgeLength = (
   return `${Math.max(0, overlap)} px`;
 };
 
-const getDeviceName = (deviceId: string, peers: PeerInfo[]) => {
-  if (deviceId === LOCAL_DEVICE_ID) return LOCAL_DEVICE_NAME;
+const persistControllerLayout = async (
+  nextPositions: Record<string, ScreenPosition>
+) => {
+  const persisted = Object.fromEntries(
+    Object.entries(nextPositions).filter(([id]) => id !== LOCAL_DEVICE_ID)
+  );
+  await storageSet(STORAGE.controllerPositions, persisted);
+  await invoke("set_controller_layout", { layout: persisted });
+};
+
+const getDeviceName = (
+  deviceId: string,
+  peers: PeerInfo[],
+  localDisplay: LocalDisplayInfo
+) => {
+  if (deviceId === LOCAL_DEVICE_ID) return localDisplay.name;
   return peers.find((peer) => peer.id === deviceId)?.name ?? deviceId;
 };
 
@@ -353,48 +404,123 @@ export function useControllerLayout(peers: PeerInfo[]) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const virtualPositionsRef = useRef<Record<string, ScreenPosition>>({});
-  const sizesRef = useRef<Record<string, ScreenSize>>({});
+  const virtualSizesRef = useRef<Record<string, ScreenSize>>({});
   const suppressClickRef = useRef<string | null>(null);
-  const appliedLayoutSignatureRef = useRef<string>("");
+  const appliedLayoutSignatureRef = useRef("");
 
-  const sizes = useMemo<Record<string, ScreenSize>>(() => {
-    const result: Record<string, ScreenSize> = {
-      [LOCAL_DEVICE_ID]: LOCAL_SCREEN_SIZE,
-    };
-    peers.forEach((peer) => {
-      result[peer.id] = getPeerScreenSize(peer);
-    });
-    return result;
-  }, [peers]);
-  const peerLayoutSignature = useMemo(
-    () => buildPeerLayoutSignature(peers),
-    [peers]
+  const [localDisplay, setLocalDisplay] = useState<LocalDisplayInfo>(
+    DEFAULT_LOCAL_DISPLAY
   );
-
   const [canvasSize, setCanvasSize] = useState({ width: 820, height: 560 });
   const [virtualPositions, setVirtualPositions] = useState<
     Record<string, ScreenPosition>
   >({});
   const [selectedId, setSelectedId] = useState<string>(LOCAL_DEVICE_ID);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [viewportTransform, setViewportTransform] = useState<ViewportTransform>(
+    {
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+    }
+  );
   const [hintText, setHintText] = useState(
-    "拖拽设备卡片可以自由摆放，松开后才会开始计算吸附关系。"
+    "拖拽设备卡片会修改虚拟显示器布局，松开后才会计算贴边关系。"
   );
   const [snapState, setSnapState] = useState<
     Record<string, SnapDetails | null>
   >({});
-  const [viewportOffset, setViewportOffset] = useState<ViewportOffset>({
-    x: 0,
-    y: 0,
-  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void invoke<LocalDisplayInfo>("get_local_display_info")
+      .then((info) => {
+        if (!cancelled) {
+          setLocalDisplay(info);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const virtualSizes = useMemo<Record<string, ScreenSize>>(() => {
+    const result: Record<string, ScreenSize> = {
+      [LOCAL_DEVICE_ID]: getVirtualScreenSize(
+        localDisplay.screen_w,
+        localDisplay.screen_h
+      ),
+    };
+    peers.forEach((peer) => {
+      result[peer.id] = getVirtualScreenSize(peer.screen_w, peer.screen_h);
+    });
+    return result;
+  }, [localDisplay.screen_h, localDisplay.screen_w, peers]);
+
+  const peerLayoutSignature = useMemo(
+    () => buildPeerLayoutSignature(peers, localDisplay),
+    [localDisplay, peers]
+  );
+
+  useEffect(() => {
+    if (draggingId) return;
+    setViewportTransform(
+      getViewportTransform(
+        virtualPositions,
+        virtualSizes,
+        canvasSize.width,
+        canvasSize.height
+      )
+    );
+  }, [
+    canvasSize.height,
+    canvasSize.width,
+    draggingId,
+    virtualPositions,
+    virtualSizes,
+  ]);
+
+  const renderPositions = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(virtualPositions).map(([id, position]) => [
+          id,
+          {
+            x: position.x * viewportTransform.scale + viewportTransform.offsetX,
+            y: position.y * viewportTransform.scale + viewportTransform.offsetY,
+          },
+        ])
+      ) as Record<string, ScreenPosition>,
+    [
+      virtualPositions,
+      viewportTransform.offsetX,
+      viewportTransform.offsetY,
+      viewportTransform.scale,
+    ]
+  );
+
+  const renderSizes = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(virtualSizes).map(([id, size]) => [
+          id,
+          {
+            width: size.width * viewportTransform.scale,
+            height: size.height * viewportTransform.scale,
+          },
+        ])
+      ) as Record<string, ScreenSize>,
+    [virtualSizes, viewportTransform.scale]
+  );
 
   useEffect(() => {
     virtualPositionsRef.current = virtualPositions;
   }, [virtualPositions]);
 
   useEffect(() => {
-    sizesRef.current = sizes;
-  }, [sizes]);
+    virtualSizesRef.current = virtualSizes;
+  }, [virtualSizes]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -411,69 +537,42 @@ export function useControllerLayout(peers: PeerInfo[]) {
   }, []);
 
   useEffect(() => {
-    if (dragRef.current) {
-      return;
-    }
-    if (appliedLayoutSignatureRef.current === peerLayoutSignature) {
-      return;
-    }
+    if (dragRef.current) return;
+    if (appliedLayoutSignatureRef.current === peerLayoutSignature) return;
 
     const peerIds = peers.map((peer) => peer.id);
-    const defaults = getDefaultVirtualPositions(peers, sizes);
+    const defaults = getDefaultVirtualPositions(peers, virtualSizes);
     let cancelled = false;
 
     void storageGet<Record<string, ScreenPosition>>(
       STORAGE.controllerPositions,
       {}
     ).then((stored) => {
-      if (cancelled || dragRef.current) {
-        return;
-      }
+      if (cancelled || dragRef.current) return;
 
       const filteredStored = filterStoredPositions(stored, peerIds);
+      const next: Record<string, ScreenPosition> = {
+        [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
+      };
 
-      setVirtualPositions((current) => {
-        const next: Record<string, ScreenPosition> = {
-          [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
-        };
-
-        peerIds.forEach((peerId) => {
-          next[peerId] =
-            current[peerId] ?? filteredStored[peerId] ?? defaults[peerId];
-        });
-
-        return next;
+      peerIds.forEach((peerId) => {
+        next[peerId] = filteredStored[peerId] ?? defaults[peerId];
       });
+
+      setVirtualPositions(next);
       setSnapState((current) =>
         Object.fromEntries(
           Object.entries(current).filter(([peerId]) => peerIds.includes(peerId))
         )
       );
       appliedLayoutSignatureRef.current = peerLayoutSignature;
+      void persistControllerLayout(next);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [peerLayoutSignature, peers, sizes]);
-
-  useEffect(() => {
-    if (draggingId) return;
-    setViewportOffset(
-      getViewportOffset(
-        virtualPositions,
-        sizes,
-        canvasSize.width,
-        canvasSize.height
-      )
-    );
-  }, [
-    canvasSize.height,
-    canvasSize.width,
-    draggingId,
-    sizes,
-    virtualPositions,
-  ]);
+  }, [peerLayoutSignature, peers, virtualSizes]);
 
   useEffect(() => {
     const validIds = new Set([
@@ -484,20 +583,6 @@ export function useControllerLayout(peers: PeerInfo[]) {
       setSelectedId(peers[0]?.id ?? LOCAL_DEVICE_ID);
     }
   }, [peers, selectedId]);
-
-  const renderPositions = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(virtualPositions).map(([id, position]) => [
-          id,
-          {
-            x: position.x + viewportOffset.x,
-            y: position.y + viewportOffset.y,
-          },
-        ])
-      ) as Record<string, ScreenPosition>,
-    [virtualPositions, viewportOffset.x, viewportOffset.y]
-  );
 
   const commitDrop = () => {
     const drag = dragRef.current;
@@ -517,7 +602,7 @@ export function useControllerLayout(peers: PeerInfo[]) {
       drag.deviceId,
       drag.currentPosition,
       droppedPositions,
-      sizesRef.current
+      virtualSizesRef.current
     );
     const resolvedPositions = {
       ...droppedPositions,
@@ -527,7 +612,7 @@ export function useControllerLayout(peers: PeerInfo[]) {
       drag.deviceId,
       resolvedPosition,
       resolvedPositions,
-      sizesRef.current
+      virtualSizesRef.current
     );
     const nextPositions = {
       ...resolvedPositions,
@@ -537,18 +622,15 @@ export function useControllerLayout(peers: PeerInfo[]) {
 
     setVirtualPositions(nextPositions);
     setSnapState((current) => ({ ...current, [drag.deviceId]: snapped.snap }));
-    void storageSet(
-      STORAGE.controllerPositions,
-      Object.fromEntries(
-        Object.entries(nextPositions).filter(([id]) => id !== LOCAL_DEVICE_ID)
-      )
-    );
+    void persistControllerLayout(nextPositions);
     setHintText(
       snapped.snap
-        ? `已贴靠到 ${getDeviceName(snapped.snap.anchorId, peers)} 的${sideLabel(
-            snapped.snap.side
-          )}。`
-        : "已保留当前位置。"
+        ? `已贴靠到 ${getDeviceName(
+            snapped.snap.anchorId,
+            peers,
+            localDisplay
+          )} 的${sideLabel(snapped.snap.side)}。`
+        : "已保留当前虚拟显示器位置。"
     );
 
     suppressClickRef.current = drag.deviceId;
@@ -568,26 +650,29 @@ export function useControllerLayout(peers: PeerInfo[]) {
       const canvas = canvasRef.current;
       if (!drag || !canvas) return;
 
+      const scale = Math.max(drag.transform.scale, 0.0001);
       const canvasRect = canvas.getBoundingClientRect();
       const nextPosition = {
         x: Math.round(
-          event.clientX -
+          (event.clientX -
             canvasRect.left -
             drag.pointerOffsetX -
-            drag.viewportOffset.x
+            drag.transform.offsetX) /
+            scale
         ),
         y: Math.round(
-          event.clientY -
+          (event.clientY -
             canvasRect.top -
             drag.pointerOffsetY -
-            drag.viewportOffset.y
+            drag.transform.offsetY) /
+            scale
         ),
       };
 
       if (
         !drag.moved &&
-        (Math.abs(nextPosition.x - drag.startPosition.x) > 3 ||
-          Math.abs(nextPosition.y - drag.startPosition.y) > 3)
+        (Math.abs(nextPosition.x - drag.startPosition.x) > 6 ||
+          Math.abs(nextPosition.y - drag.startPosition.y) > 6)
       ) {
         drag.moved = true;
       }
@@ -619,43 +704,35 @@ export function useControllerLayout(peers: PeerInfo[]) {
     deviceId: string
   ) => {
     const canvas = canvasRef.current;
-    const size = sizes[deviceId];
     const currentPosition = virtualPositions[deviceId];
-    if (!canvas || !size || !currentPosition) return;
+    const renderPosition = renderPositions[deviceId];
+    if (!canvas || !currentPosition || !renderPosition) return;
 
     event.preventDefault();
     const canvasRect = canvas.getBoundingClientRect();
-    const renderPosition = renderPositions[deviceId];
-    if (!renderPosition) return;
-
     dragRef.current = {
       deviceId,
       pointerOffsetX: event.clientX - canvasRect.left - renderPosition.x,
       pointerOffsetY: event.clientY - canvasRect.top - renderPosition.y,
       startPosition: currentPosition,
       currentPosition,
-      viewportOffset,
+      transform: viewportTransform,
       moved: false,
     };
 
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingId(deviceId);
     setSelectedId(deviceId);
-    setHintText("拖拽中只预览位置，松开鼠标后才会开始计算吸附。");
+    setHintText("拖拽预览的是虚拟显示器位置，松开鼠标后才会结算贴边。");
   };
 
   const resetLayout = () => {
-    const nextPositions = getDefaultVirtualPositions(peers, sizes);
+    const nextPositions = getDefaultVirtualPositions(peers, virtualSizes);
     setVirtualPositions(nextPositions);
     setSnapState({});
-    void storageSet(
-      STORAGE.controllerPositions,
-      Object.fromEntries(
-        Object.entries(nextPositions).filter(([id]) => id !== LOCAL_DEVICE_ID)
-      )
-    );
     setSelectedId(peers[0]?.id ?? LOCAL_DEVICE_ID);
-    setHintText("已恢复默认布局。");
+    setHintText("已恢复默认虚拟显示器布局。");
+    void persistControllerLayout(nextPositions);
   };
 
   const handleScreenClick = (deviceId: string) => {
@@ -673,10 +750,10 @@ export function useControllerLayout(peers: PeerInfo[]) {
     : selectedId === LOCAL_DEVICE_ID
       ? "本机基准"
       : selectedSnap
-        ? getDeviceName(selectedSnap.anchorId, peers)
+        ? getDeviceName(selectedSnap.anchorId, peers, localDisplay)
         : "自由摆放";
   const selectedSide = draggingId
-    ? "未计算"
+    ? "未结算"
     : selectedId === LOCAL_DEVICE_ID
       ? "主显示器"
       : selectedSnap
@@ -684,12 +761,22 @@ export function useControllerLayout(peers: PeerInfo[]) {
         : "未贴边";
   const sharedEdge = draggingId
     ? "--"
-    : getSharedEdgeLength(selectedId, selectedSnap, virtualPositions, sizes);
+    : getSharedEdgeLength(
+        selectedId,
+        selectedSnap,
+        virtualPositions,
+        virtualSizes
+      );
 
   return {
     canvasRef,
-    sizes,
+    localDisplay,
+    sizes: renderSizes,
     renderPositions,
+    viewportOffset: {
+      x: viewportTransform.offsetX,
+      y: viewportTransform.offsetY,
+    } as ViewportOffset,
     selectedId,
     draggingId,
     hintText,

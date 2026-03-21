@@ -22,6 +22,12 @@ export type PermissionStatus = {
   clipboard_error?: string | null;
 };
 
+export type LocalDisplayInfo = {
+  name: string;
+  screen_w?: number | null;
+  screen_h?: number | null;
+};
+
 export type StartupSettings = {
   run_as_admin: boolean;
   launch_on_boot: boolean;

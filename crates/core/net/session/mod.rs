@@ -135,6 +135,10 @@ impl SessionManager {
         )
     }
 
+    pub fn local_device_name(&self) -> &str {
+        &self.local_name
+    }
+
     pub fn role(&self) -> SessionRole {
         self.role.read().map(|v| *v).unwrap_or(SessionRole::Controlled)
     }
@@ -736,6 +740,22 @@ impl SessionManager {
                 })
                 .cloned()
         })
+    }
+
+    pub fn input_peers(&self) -> Vec<SessionPeer> {
+        self.peers
+            .read()
+            .map(|m| {
+                m.values()
+                    .filter(|p| {
+                        p.state == SessionState::Approved
+                            && p.connected_online
+                            && (p.caps & crate::net::CAP_INPUT) != 0
+                    })
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn is_trusted(&self, peer_id: &str) -> bool {

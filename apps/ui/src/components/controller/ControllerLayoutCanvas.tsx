@@ -1,14 +1,12 @@
 import type { PointerEvent as ReactPointerEvent, Ref } from "react";
-import {
-  LOCAL_DEVICE_ID,
-  LOCAL_DEVICE_NAME,
-} from "../../hooks/useControllerLayout";
-import type { PeerInfo } from "../../types";
+import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
+import type { LocalDisplayInfo, PeerInfo } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
 import type { ScreenPosition, ScreenSize } from "./types";
 
 type ControllerLayoutCanvasProps = {
   peers: PeerInfo[];
+  localDisplay: LocalDisplayInfo;
   sizes: Record<string, ScreenSize>;
   renderPositions: Record<string, ScreenPosition>;
   selectedId: string;
@@ -26,11 +24,10 @@ type ControllerLayoutCanvasProps = {
   ) => void;
 };
 
-const LOCAL_SCREEN_SIZE: ScreenSize = { width: 240, height: 136 };
-
 export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
   const {
     peers,
+    localDisplay,
     sizes,
     renderPositions,
     selectedId,
@@ -49,7 +46,7 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
     <main className="panel canvas">
       <div className="panel-title">屏幕布局</div>
       <div className="panel-sub">
-        所有布局坐标都基于虚拟屏幕，画布只负责居中显示，不会直接改动实际屏幕坐标。
+        这里编辑的是虚拟显示器布局。画布只负责缩放和居中显示，不会直接修改系统真实屏幕坐标。
       </div>
 
       <div className="canvas-toolbar">
@@ -59,10 +56,10 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
         </div>
         <div className="legend">
           <span className="legend-dot crossing" />
-          吸附连接
+          贴边连接
         </div>
         <div className="canvas-copy">
-          初始布局会居中铺开，拖拽过程中会自动贴边吸附。
+          初始布局会自动居中。拖拽时仅预览位置，松开后才会结算吸附关系。
         </div>
       </div>
 
@@ -79,7 +76,7 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
             位置 <strong>{selectedSide}</strong>
           </span>
           <span>
-            共享边长 <strong>{sharedEdge}</strong>
+            共边长度 <strong>{sharedEdge}</strong>
           </span>
         </div>
       </div>
@@ -93,19 +90,21 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
           data-device={LOCAL_DEVICE_ID}
           onClick={() => onSelect(LOCAL_DEVICE_ID)}
           style={
-            renderPositions[LOCAL_DEVICE_ID]
+            renderPositions[LOCAL_DEVICE_ID] && sizes[LOCAL_DEVICE_ID]
               ? {
                   left: renderPositions[LOCAL_DEVICE_ID].x,
                   top: renderPositions[LOCAL_DEVICE_ID].y,
-                  width: LOCAL_SCREEN_SIZE.width,
-                  height: LOCAL_SCREEN_SIZE.height,
+                  width: sizes[LOCAL_DEVICE_ID].width,
+                  height: sizes[LOCAL_DEVICE_ID].height,
                 }
               : undefined
           }
         >
           <div className="screen-index">1</div>
-          <div className="screen-title">{LOCAL_DEVICE_NAME}</div>
-          <div className="screen-meta">1920 x 1080</div>
+          <div className="screen-title">{localDisplay.name}</div>
+          <div className="screen-meta">
+            {localDisplay.screen_w ?? 1920} x {localDisplay.screen_h ?? 1080}
+          </div>
           <div className="screen-badge local">主显示器</div>
         </div>
 

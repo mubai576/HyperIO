@@ -19,6 +19,12 @@ pub(crate) struct PeerInfo {
     screen_h: Option<u32>,
 }
 
+#[derive(Clone, serde::Deserialize)]
+pub(crate) struct VirtualDisplayPosition {
+    x: i32,
+    y: i32,
+}
+
 #[tauri::command]
 pub(crate) fn set_pair_code(
     state: tauri::State<Arc<hyperio::AppState>>,
@@ -49,6 +55,31 @@ pub(crate) fn list_peers(state: tauri::State<Arc<hyperio::AppState>>) -> Vec<Pee
             screen_h: p.screen_h,
         })
         .collect()
+}
+
+#[tauri::command]
+pub(crate) fn get_local_display_info(
+    state: tauri::State<Arc<hyperio::AppState>>,
+) -> hyperio::LocalDisplayInfo {
+    state.local_display_info()
+}
+
+#[tauri::command]
+pub(crate) fn set_controller_layout(
+    state: tauri::State<Arc<hyperio::AppState>>,
+    layout: std::collections::HashMap<String, VirtualDisplayPosition>,
+) {
+    state.set_controller_layout(
+        layout
+            .into_iter()
+            .map(|(device_id, position)| {
+                (
+                    device_id,
+                    hyperio::VirtualDisplayPosition { x: position.x, y: position.y },
+                )
+            })
+            .collect(),
+    );
 }
 
 #[tauri::command]

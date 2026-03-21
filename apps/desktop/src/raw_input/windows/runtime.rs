@@ -16,6 +16,87 @@ use windows_sys::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::UI::Input::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+fn point_in_rect(x: f64, y: f64, left: i32, top: i32, width: i32, height: i32) -> bool {
+    x >= left as f64
+        && x < (left + width.max(0)) as f64
+        && y >= top as f64
+        && y < (top + height.max(0)) as f64
+}
+
+fn clamp_to_rect(x: f64, y: f64, left: i32, top: i32, width: i32, height: i32) -> (f64, f64) {
+    let max_x = left.saturating_add(width.saturating_sub(1));
+    let max_y = top.saturating_add(height.saturating_sub(1));
+    (
+        x.clamp(left as f64, max_x as f64),
+        y.clamp(top as f64, max_y as f64),
+    )
+}
+
+fn send_cursor_state(state: &hyperio::AppState, peer_id: &str, active: bool) {
+    state.send_input_to(
+        peer_id,
+        hyperio::net::protocol::InputPayload {
+            kind: "cursor_visible".to_string(),
+            code: 0,
+            value: if active { 1 } else { 0 },
+            flags: 0,
+            ts_ms: now_ms(),
+        },
+    );
+    state.send_input_to(
+        peer_id,
+        hyperio::net::protocol::InputPayload {
+            kind: "cursor_lock".to_string(),
+            code: 0,
+            value: if active { 0 } else { 1 },
+            flags: 0,
+            ts_ms: now_ms(),
+        },
+    );
+}
+
+fn update_active_peer(
+    guard: &mut RawState,
+    next_target: Option<(String, i32, i32, u32, u32)>,
+    now: Instant,
+) {
+    let previous_peer_id = guard.active_peer_id.clone();
+    let next_peer_id = next_target.as_ref().map(|(peer_id, _, _, _, _)| peer_id.clone());
+
+    if previous_peer_id == next_peer_id {
+        if let Some((_, origin_x, origin_y, width, height)) = next_target {
+            guard.active_peer_origin_x = origin_x;
+            guard.active_peer_origin_y = origin_y;
+            guard.active_peer_w = width;
+            guard.active_peer_h = height;
+        }
+        guard.remote_active = guard.active_peer_id.is_some();
+        return;
+    }
+
+    if let Some(peer_id) = previous_peer_id.as_deref() {
+        send_cursor_state(&guard.app_state, peer_id, false);
+    }
+    if let Some((peer_id, origin_x, origin_y, width, height)) = next_target {
+        send_cursor_state(&guard.app_state, &peer_id, true);
+        guard.active_peer_origin_x = origin_x;
+        guard.active_peer_origin_y = origin_y;
+        guard.active_peer_w = width;
+        guard.active_peer_h = height;
+        guard.active_peer_id = Some(peer_id);
+        guard.remote_entered_at = Some(now);
+        guard.remote_active = true;
+    } else {
+        guard.active_peer_id = None;
+        guard.active_peer_origin_x = 0;
+        guard.active_peer_origin_y = 0;
+        guard.active_peer_w = 0;
+        guard.active_peer_h = 0;
+        guard.remote_entered_at = None;
+        guard.remote_active = false;
+    }
+}
+
 fn send_button(state: &mut RawState, peer_id: &str, code: u32, down: bool) {
     if state.app_state.role() != hyperio::net::session::SessionRole::Controller {
         return;
@@ -127,22 +208,17 @@ fn forward_keyboard_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
         Ok(v) => v,
         Err(_) => return,
     };
-    let remote_mode = guard.cursor.is_remote();
-    if !remote_mode || guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
+    let Some(peer_id) = guard.active_peer_id.as_deref() else {
         return;
-    }
-    let (peer_id, remote_w, remote_h) = match guard.app_state.input_target() {
-        Some(v) => v,
-        None => return,
     };
-    if remote_w.is_none() || remote_h.is_none() {
+    if guard.app_state.role() != hyperio::net::session::SessionRole::Controller {
         return;
     }
     let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
     let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
     if down || up {
         guard.app_state.send_input_to(
-            &peer_id,
+            peer_id,
             hyperio::net::protocol::InputPayload {
                 kind: "key".to_string(),
                 code: KEY_RAW_FLAG | (vkey & 0xFFFF),
@@ -173,15 +249,6 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
         return;
     }
 
-    let (peer_id, remote_w, remote_h) = match guard.app_state.input_target() {
-        Some(v) => v,
-        None => return,
-    };
-    let remote_dims = match (remote_w, remote_h) {
-        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w as f64, h as f64)),
-        _ => None,
-    };
-
     let local_w = guard.local_w.max(1) as f64;
     let local_h = guard.local_h.max(1) as f64;
     if local_w <= 1.0 || local_h <= 1.0 {
@@ -190,59 +257,58 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
 
     guard.cursor.init_from_cursor(pt.x, pt.y);
 
-    let (remote_w, remote_h) = remote_dims.unwrap_or((0.0, 0.0));
-    let min_gx = if remote_w > 1.0 { -(remote_w - 1.0) } else { 0.0 };
-    guard.cursor.update(dx, dy, min_gx, local_w - 1.0, local_h - 1.0);
-
     let now = Instant::now();
-    let remote_mode = remote_w > 1.0 && remote_h > 1.0 && guard.cursor.is_remote();
-    let was_remote = guard.remote_active;
+    let candidate_x = guard.cursor.gx() + dx as f64;
+    let candidate_y = guard.cursor.gy() + dy as f64;
+    let local_contains = point_in_rect(candidate_x, candidate_y, 0, 0, guard.local_w, guard.local_h);
+    let target_at_candidate = guard.app_state.virtual_peer_target_at(candidate_x, candidate_y);
 
-    if remote_mode != was_remote {
-        guard.app_state.send_input_to(
-            &peer_id,
-            hyperio::net::protocol::InputPayload {
-                kind: "cursor_visible".to_string(),
-                code: 0,
-                value: if remote_mode { 1 } else { 0 },
-                flags: 0,
-                ts_ms: now_ms(),
-            },
-        );
-        guard.app_state.send_input_to(
-            &peer_id,
-            hyperio::net::protocol::InputPayload {
-                kind: "cursor_lock".to_string(),
-                code: 0,
-                value: if remote_mode { 0 } else { 1 },
-                flags: 0,
-                ts_ms: now_ms(),
-            },
-        );
-    }
+    let (next_x, next_y) = if target_at_candidate.is_some() || local_contains {
+        (candidate_x, candidate_y)
+    } else if guard.remote_active {
+        clamp_to_rect(
+            candidate_x,
+            candidate_y,
+            guard.active_peer_origin_x,
+            guard.active_peer_origin_y,
+            guard.active_peer_w as i32,
+            guard.active_peer_h as i32,
+        )
+    } else {
+        clamp_to_rect(candidate_x, candidate_y, 0, 0, guard.local_w, guard.local_h)
+    };
+    guard.cursor.move_to(next_x, next_y);
+
+    let next_target = guard.app_state.virtual_peer_target_at(next_x, next_y);
+    let was_remote = guard.remote_active;
+    update_active_peer(&mut guard, next_target.clone(), now);
+    let remote_mode = guard.remote_active;
 
     if remote_mode {
-        if !guard.remote_active {
+        if !was_remote {
             release_local_buttons();
-            guard.remote_entered_at = Some(now);
         }
         REMOTE_ACTIVE.store(true, Ordering::Relaxed);
         lock_cursor_to_corner(&mut guard);
     } else {
         REMOTE_ACTIVE.store(false, Ordering::Relaxed);
         unlock_cursor();
-        guard.remote_entered_at = None;
         unsafe { SetCursorPos(guard.cursor.gx().round() as i32, guard.cursor.gy().round() as i32) };
     }
-    guard.remote_active = remote_mode;
 
     let interval_ms = guard.app_state.mouse_report_interval_ms() as u128;
     if guard.last_move.elapsed().as_millis() >= interval_ms {
         guard.last_move = now;
         if (dx != 0 || dy != 0) && remote_mode {
-            let mapped_x = (guard.cursor.gx() + (remote_w - 1.0)).round() as u32;
-            let mapped_y =
-                ((guard.cursor.gy() / (local_h - 1.0)) * (remote_h - 1.0)).round() as i32;
+            let Some(peer_id) = guard.active_peer_id.clone() else {
+                return;
+            };
+            let mapped_x = (guard.cursor.gx() - guard.active_peer_origin_x as f64)
+                .round()
+                .clamp(0.0, guard.active_peer_w.saturating_sub(1) as f64) as u32;
+            let mapped_y = (guard.cursor.gy() - guard.active_peer_origin_y as f64)
+                .round()
+                .clamp(0.0, guard.active_peer_h.saturating_sub(1) as f64) as i32;
             guard.app_state.send_input_to(
                 &peer_id,
                 hyperio::net::protocol::InputPayload {
@@ -258,44 +324,51 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
 
     let within_enter_cooldown =
         guard.remote_entered_at.map(|t| now.duration_since(t).as_millis() < 300).unwrap_or(false);
+    let active_peer_id = guard.active_peer_id.clone();
     if remote_mode && !within_enter_cooldown {
+        let Some(peer_id) = active_peer_id.as_deref() else {
+            return;
+        };
         if flags & RI_MOUSE_LEFT_BUTTON_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_LEFT, true);
+            send_button(&mut guard, peer_id, BTN_LEFT, true);
         }
         if flags & RI_MOUSE_LEFT_BUTTON_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_LEFT, false);
+            send_button(&mut guard, peer_id, BTN_LEFT, false);
         }
         if flags & RI_MOUSE_RIGHT_BUTTON_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_RIGHT, true);
+            send_button(&mut guard, peer_id, BTN_RIGHT, true);
         }
         if flags & RI_MOUSE_RIGHT_BUTTON_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_RIGHT, false);
+            send_button(&mut guard, peer_id, BTN_RIGHT, false);
         }
         if flags & RI_MOUSE_MIDDLE_BUTTON_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_MIDDLE, true);
+            send_button(&mut guard, peer_id, BTN_MIDDLE, true);
         }
         if flags & RI_MOUSE_MIDDLE_BUTTON_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_MIDDLE, false);
+            send_button(&mut guard, peer_id, BTN_MIDDLE, false);
         }
         if flags & RI_MOUSE_BUTTON_4_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_BACK, true);
+            send_button(&mut guard, peer_id, BTN_BACK, true);
         }
         if flags & RI_MOUSE_BUTTON_4_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_BACK, false);
+            send_button(&mut guard, peer_id, BTN_BACK, false);
         }
         if flags & RI_MOUSE_BUTTON_5_DOWN != 0 {
-            send_button(&mut guard, &peer_id, BTN_FORWARD, true);
+            send_button(&mut guard, peer_id, BTN_FORWARD, true);
         }
         if flags & RI_MOUSE_BUTTON_5_UP != 0 {
-            send_button(&mut guard, &peer_id, BTN_FORWARD, false);
+            send_button(&mut guard, peer_id, BTN_FORWARD, false);
         }
     }
 
     if flags & RI_MOUSE_WHEEL != 0 {
         let delta = (data as i32) / WHEEL_DELTA;
         if delta != 0 && remote_mode {
+            let Some(peer_id) = active_peer_id.as_deref() else {
+                return;
+            };
             guard.app_state.send_input_to(
-                &peer_id,
+                peer_id,
                 hyperio::net::protocol::InputPayload {
                     kind: "mouse_wheel".to_string(),
                     code: 0,
@@ -309,8 +382,11 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
     if flags & RI_MOUSE_HWHEEL != 0 {
         let delta = (data as i32) / WHEEL_DELTA;
         if delta != 0 && remote_mode {
+            let Some(peer_id) = active_peer_id.as_deref() else {
+                return;
+            };
             guard.app_state.send_input_to(
-                &peer_id,
+                peer_id,
                 hyperio::net::protocol::InputPayload {
                     kind: "mouse_wheel".to_string(),
                     code: delta as u32,
@@ -330,9 +406,6 @@ pub(super) fn spawn_target_monitor(state: Arc<hyperio::AppState>) {
             if state.role() != hyperio::net::session::SessionRole::Controller {
                 continue;
             }
-            if state.input_target().is_some() {
-                continue;
-            }
             if !REMOTE_ACTIVE.load(Ordering::Relaxed) {
                 continue;
             }
@@ -343,8 +416,21 @@ pub(super) fn spawn_target_monitor(state: Arc<hyperio::AppState>) {
                 Ok(v) => v,
                 Err(_) => continue,
             };
+            if let Some(active_peer_id) = guard.active_peer_id.as_deref()
+                && state
+                    .peers()
+                    .into_iter()
+                    .any(|peer| peer.id == active_peer_id && peer.connected_online)
+            {
+                continue;
+            }
             REMOTE_ACTIVE.store(false, Ordering::Relaxed);
             guard.remote_active = false;
+            guard.active_peer_id = None;
+            guard.active_peer_origin_x = 0;
+            guard.active_peer_origin_y = 0;
+            guard.active_peer_w = 0;
+            guard.active_peer_h = 0;
             guard.remote_entered_at = None;
             unlock_cursor();
             let x = guard.cursor.gx().round().clamp(0.0, (guard.local_w.max(1) - 1) as f64);

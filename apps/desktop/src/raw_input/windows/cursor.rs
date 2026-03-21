@@ -7,6 +7,11 @@ pub(super) struct RawState {
     pub(super) local_h: i32,
     pub(super) cursor: VirtualCursor,
     pub(super) remote_active: bool,
+    pub(super) active_peer_id: Option<String>,
+    pub(super) active_peer_origin_x: i32,
+    pub(super) active_peer_origin_y: i32,
+    pub(super) active_peer_w: u32,
+    pub(super) active_peer_h: u32,
     pub(super) remote_entered_at: Option<std::time::Instant>,
     pub(super) app_state: Arc<hyperio::AppState>,
 }
@@ -31,13 +36,9 @@ impl VirtualCursor {
         }
     }
 
-    pub(super) fn update(&mut self, dx: i32, dy: i32, min_gx: f64, max_gx: f64, max_gy: f64) {
-        self.gx = (self.gx + dx as f64).clamp(min_gx, max_gx);
-        self.gy = (self.gy + dy as f64).clamp(0.0, max_gy);
-    }
-
-    pub(super) fn is_remote(&self) -> bool {
-        self.gx < 0.0
+    pub(super) fn move_to(&mut self, gx: f64, gy: f64) {
+        self.gx = gx;
+        self.gy = gy;
     }
 
     pub(super) fn gx(&self) -> f64 {

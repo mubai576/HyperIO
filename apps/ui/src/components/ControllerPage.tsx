@@ -1,10 +1,7 @@
 import { ControllerDevicePanel } from "./controller/ControllerDevicePanel";
 import { ControllerLayoutCanvas } from "./controller/ControllerLayoutCanvas";
 import type { ControllerPageProps } from "./controller/types";
-import {
-  LOCAL_DEVICE_NAME,
-  useControllerLayout,
-} from "../hooks/useControllerLayout";
+import { useControllerLayout } from "../hooks/useControllerLayout";
 
 export function ControllerPage(props: ControllerPageProps) {
   const layout = useControllerLayout(props.filteredPeers);
@@ -25,6 +22,7 @@ export function ControllerPage(props: ControllerPageProps) {
         toggleCollapsed={props.toggleCollapsed}
         disconnectPeer={props.disconnectPeer}
         removePeer={props.removePeer}
+        localDisplay={layout.localDisplay}
         selectedId={layout.selectedId}
         onSelect={layout.handleScreenClick}
         resetLayout={layout.resetLayout}
@@ -32,12 +30,13 @@ export function ControllerPage(props: ControllerPageProps) {
 
       <ControllerLayoutCanvas
         peers={props.filteredPeers}
+        localDisplay={layout.localDisplay}
         sizes={layout.sizes}
         renderPositions={layout.renderPositions}
         selectedId={layout.selectedId}
         draggingId={layout.draggingId}
         hintText={layout.hintText}
-        selectedName={layout.selectedPeer?.name ?? LOCAL_DEVICE_NAME}
+        selectedName={layout.selectedPeer?.name ?? layout.localDisplay.name}
         selectedAnchorName={layout.selectedAnchorName}
         selectedSide={layout.selectedSide}
         sharedEdge={layout.sharedEdge}

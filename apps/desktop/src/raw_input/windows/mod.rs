@@ -147,6 +147,11 @@ pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::A
         local_h,
         cursor: VirtualCursor::new(),
         remote_active: false,
+        active_peer_id: None,
+        active_peer_origin_x: 0,
+        active_peer_origin_y: 0,
+        active_peer_w: 0,
+        active_peer_h: 0,
         remote_entered_at: None,
         app_state: state.clone(),
     }));

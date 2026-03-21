@@ -1,9 +1,6 @@
 import { useState } from "react";
-import {
-  LOCAL_DEVICE_ID,
-  LOCAL_DEVICE_NAME,
-} from "../../hooks/useControllerLayout";
-import type { PeerInfo, RecentPeer } from "../../types";
+import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
+import type { LocalDisplayInfo, PeerInfo, RecentPeer } from "../../types";
 import { useToast } from "../ToastProvider";
 import {
   formatTimestamp,
@@ -27,6 +24,7 @@ type ControllerDevicePanelProps = {
   toggleCollapsed: (peerId: string) => void;
   disconnectPeer: (peerId: string) => void;
   removePeer: (peerId: string) => void;
+  localDisplay: LocalDisplayInfo;
   selectedId: string;
   onSelect: (deviceId: string) => void;
   resetLayout: () => void;
@@ -41,8 +39,8 @@ const deviceStatus = (peer: PeerInfo) => {
 
 const deviceSummary = (peer: PeerInfo) => {
   if (peer.last_error) return `状态：${peerErrorLabel(peer.last_error)}`;
-  if (isPendingPeer(peer)) return "状态：对端已发起接入请求，等待本端处理。";
-  if (peer.connected_online) return "状态：已完成授权，可建立远程控制。";
+  if (isPendingPeer(peer)) return "状态：对端已发起接入请求，等待本机处理。";
+  if (peer.connected_online) return "状态：已完成授权，可以建立远程控制。";
   if (peer.discovery_online) return "状态：设备已发现，可以发起连接。";
   return "状态：设备当前离线，但仍保留历史信任记录。";
 };
@@ -62,6 +60,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
     toggleCollapsed,
     disconnectPeer,
     removePeer,
+    localDisplay,
     selectedId,
     onSelect,
     resetLayout,
@@ -133,11 +132,14 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
           onClick={() => onSelect(LOCAL_DEVICE_ID)}
         >
           <div className="device-head">
-            <div className="device-name">{LOCAL_DEVICE_NAME}</div>
+            <div className="device-name">{localDisplay.name}</div>
             <span className="tag online">本机</span>
           </div>
-          <div className="device-meta">设备编号: 当前设备</div>
-          <div className="device-meta">1920 x 1080 · 100%</div>
+          <div className="device-meta">设备编号：当前设备</div>
+          <div className="device-meta">
+            {localDisplay.screen_w ?? 1920} x {localDisplay.screen_h ?? 1080} ·
+            100%
+          </div>
           <div className="device-actions">
             <button className="btn tiny-btn" type="button" disabled>
               当前控制端
@@ -181,7 +183,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                   </span>
                 </div>
 
-                <div className="device-meta">设备编号: {peer.id}</div>
+                <div className="device-meta">设备编号：{peer.id}</div>
                 <div className="device-meta">
                   {screenLabel(peer)} · {peer.addr}
                 </div>

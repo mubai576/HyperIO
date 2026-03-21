@@ -26,10 +26,25 @@ pub struct PeerInfo {
     pub screen_h: Option<u32>,
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct VirtualDisplayPosition {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct LocalDisplayInfo {
+    pub name: String,
+    pub screen_w: Option<u32>,
+    pub screen_h: Option<u32>,
+}
+
 pub struct AppState {
     sessions: std::sync::Arc<net::session::SessionManager>,
     pair_code_hash: core::crypto::SharedString,
     mouse_report_interval_ms: std::sync::atomic::AtomicU64,
+    controller_layout:
+        std::sync::Arc<std::sync::RwLock<std::collections::HashMap<String, VirtualDisplayPosition>>>,
 }
 
 impl Clone for AppState {
@@ -40,6 +55,7 @@ impl Clone for AppState {
             mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(
                 self.mouse_report_interval_ms.load(std::sync::atomic::Ordering::Relaxed),
             ),
+            controller_layout: self.controller_layout.clone(),
         }
     }
 }
@@ -89,8 +105,58 @@ impl AppState {
         self.sessions.set_local_screen_size(w, h);
     }
 
+    pub fn local_display_info(&self) -> LocalDisplayInfo {
+        let (screen_w, screen_h) = self.sessions.local_screen_size();
+        LocalDisplayInfo {
+            name: self.sessions.local_device_name().to_string(),
+            screen_w: if screen_w > 0 { Some(screen_w) } else { None },
+            screen_h: if screen_h > 0 { Some(screen_h) } else { None },
+        }
+    }
+
     pub fn input_target(&self) -> Option<(String, Option<u32>, Option<u32>)> {
         self.sessions.first_input_peer().map(|p| (p.peer_id, p.screen_w, p.screen_h))
+    }
+
+    pub fn set_controller_layout(
+        &self,
+        layout: std::collections::HashMap<String, VirtualDisplayPosition>,
+    ) {
+        if let Ok(mut current) = self.controller_layout.write() {
+            *current = layout;
+        }
+    }
+
+    pub fn controller_layout(
+        &self,
+    ) -> std::collections::HashMap<String, VirtualDisplayPosition> {
+        self.controller_layout.read().map(|layout| layout.clone()).unwrap_or_default()
+    }
+
+    pub fn virtual_peer_target_at(
+        &self,
+        x: f64,
+        y: f64,
+    ) -> Option<(String, i32, i32, u32, u32)> {
+        let layout = self.controller_layout.read().ok()?;
+
+        self.sessions.input_peers().into_iter().find_map(|peer| {
+            let position = layout.get(&peer.peer_id)?;
+            let (screen_w, screen_h) = match (peer.screen_w, peer.screen_h) {
+                (Some(screen_w), Some(screen_h)) if screen_w > 0 && screen_h > 0 => {
+                    (screen_w, screen_h)
+                }
+                _ => return None,
+            };
+
+            let within_x = x >= position.x as f64 && x < (position.x + screen_w as i32) as f64;
+            let within_y = y >= position.y as f64 && y < (position.y + screen_h as i32) as f64;
+            if within_x && within_y {
+                Some((peer.peer_id, position.x, position.y, screen_w, screen_h))
+            } else {
+                None
+            }
+        })
     }
 
     pub fn send_input_to(&self, peer_id: &str, payload: net::protocol::InputPayload) {
@@ -171,6 +237,9 @@ pub fn start_backend() -> AppState {
         sessions,
         pair_code_hash,
         mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(8),
+        controller_layout: std::sync::Arc::new(std::sync::RwLock::new(
+            std::collections::HashMap::new(),
+        )),
     }
 }
 
