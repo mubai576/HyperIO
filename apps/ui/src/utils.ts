@@ -14,6 +14,7 @@ export const STORAGE = {
   launchOnBoot: "hyperio.launch_on_boot",
   silentStart: "hyperio.silent_start",
   controllerPositions: "hyperio.controller.positions.v1",
+  controllerLayout: "hyperio.controller.layout.v2",
 } as const;
 
 export const formatTimestamp = (ts: number) =>

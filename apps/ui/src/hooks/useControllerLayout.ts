@@ -375,14 +375,37 @@ const getSharedEdgeLength = (
 };
 
 const persistControllerLayout = async (
-  nextPositions: Record<string, ScreenPosition>
+  nextPositions: Record<string, ScreenPosition>,
+  nextSnapState: Record<string, SnapDetails | null>
 ) => {
   const persisted = Object.fromEntries(
     Object.entries(nextPositions).filter(([id]) => id !== LOCAL_DEVICE_ID)
   );
   await storageSet(STORAGE.controllerPositions, persisted);
+  await storageSet(STORAGE.controllerLayout, {
+    positions: persisted,
+    snaps: nextSnapState,
+  });
   await invoke("set_controller_layout", { layout: persisted });
 };
+
+const computeSnapState = (
+  positions: Record<string, ScreenPosition>,
+  sizes: Record<string, ScreenSize>
+) =>
+  Object.fromEntries(
+    Object.keys(positions)
+      .filter((deviceId) => deviceId !== LOCAL_DEVICE_ID)
+      .map((deviceId) => {
+        const snapped = snapPosition(
+          deviceId,
+          positions[deviceId],
+          positions,
+          sizes
+        );
+        return [deviceId, snapped.snap];
+      })
+  ) as Record<string, SnapDetails | null>;
 
 const getDeviceName = (
   deviceId: string,
@@ -544,29 +567,52 @@ export function useControllerLayout(peers: PeerInfo[]) {
     const defaults = getDefaultVirtualPositions(peers, virtualSizes);
     let cancelled = false;
 
-    void storageGet<Record<string, ScreenPosition>>(
-      STORAGE.controllerPositions,
-      {}
-    ).then((stored) => {
+    void storageGet<{
+      positions?: Record<string, ScreenPosition>;
+      snaps?: Record<string, SnapDetails | null>;
+    } | null>(STORAGE.controllerLayout, null).then((layoutState) => {
       if (cancelled || dragRef.current) return;
 
-      const filteredStored = filterStoredPositions(stored, peerIds);
-      const next: Record<string, ScreenPosition> = {
-        [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
-      };
+      const maybePositions = layoutState?.positions;
+      if (maybePositions) {
+        const filteredStored = filterStoredPositions(maybePositions, peerIds);
+        const next: Record<string, ScreenPosition> = {
+          [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
+        };
 
-      peerIds.forEach((peerId) => {
-        next[peerId] = filteredStored[peerId] ?? defaults[peerId];
+        peerIds.forEach((peerId) => {
+          next[peerId] = filteredStored[peerId] ?? defaults[peerId];
+        });
+
+        const nextSnapState = computeSnapState(next, virtualSizes);
+        setVirtualPositions(next);
+        setSnapState(nextSnapState);
+        appliedLayoutSignatureRef.current = peerLayoutSignature;
+        void persistControllerLayout(next, nextSnapState);
+        return;
+      }
+
+      void storageGet<Record<string, ScreenPosition>>(
+        STORAGE.controllerPositions,
+        {}
+      ).then((stored) => {
+        if (cancelled || dragRef.current) return;
+
+        const filteredStored = filterStoredPositions(stored, peerIds);
+        const next: Record<string, ScreenPosition> = {
+          [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
+        };
+
+        peerIds.forEach((peerId) => {
+          next[peerId] = filteredStored[peerId] ?? defaults[peerId];
+        });
+
+        const nextSnapState = computeSnapState(next, virtualSizes);
+        setVirtualPositions(next);
+        setSnapState(nextSnapState);
+        appliedLayoutSignatureRef.current = peerLayoutSignature;
+        void persistControllerLayout(next, nextSnapState);
       });
-
-      setVirtualPositions(next);
-      setSnapState((current) =>
-        Object.fromEntries(
-          Object.entries(current).filter(([peerId]) => peerIds.includes(peerId))
-        )
-      );
-      appliedLayoutSignatureRef.current = peerLayoutSignature;
-      void persistControllerLayout(next);
     });
 
     return () => {
@@ -620,9 +666,13 @@ export function useControllerLayout(peers: PeerInfo[]) {
       [LOCAL_DEVICE_ID]: { x: 0, y: 0 },
     };
 
+    const nextSnapState = computeSnapState(
+      nextPositions,
+      virtualSizesRef.current
+    );
     setVirtualPositions(nextPositions);
-    setSnapState((current) => ({ ...current, [drag.deviceId]: snapped.snap }));
-    void persistControllerLayout(nextPositions);
+    setSnapState(nextSnapState);
+    void persistControllerLayout(nextPositions, nextSnapState);
     setHintText(
       snapped.snap
         ? `已贴靠到 ${getDeviceName(
@@ -728,11 +778,12 @@ export function useControllerLayout(peers: PeerInfo[]) {
 
   const resetLayout = () => {
     const nextPositions = getDefaultVirtualPositions(peers, virtualSizes);
+    const nextSnapState = computeSnapState(nextPositions, virtualSizes);
     setVirtualPositions(nextPositions);
-    setSnapState({});
+    setSnapState(nextSnapState);
     setSelectedId(peers[0]?.id ?? LOCAL_DEVICE_ID);
     setHintText("已恢复默认虚拟显示器布局。");
-    void persistControllerLayout(nextPositions);
+    void persistControllerLayout(nextPositions, nextSnapState);
   };
 
   const handleScreenClick = (deviceId: string) => {

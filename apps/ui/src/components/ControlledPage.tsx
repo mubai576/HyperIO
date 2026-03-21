@@ -119,8 +119,10 @@ export function ControlledPage({
       return;
     }
 
-    setSelectedHistoryId(
-      (current) => current ?? controlledHistory[0]?.id ?? null
+    setSelectedHistoryId((current) =>
+      current && controlledHistory.some((peer) => peer.id === current)
+        ? current
+        : null
     );
   }, [controlledHistory]);
 
