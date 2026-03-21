@@ -29,9 +29,12 @@
 cd apps/ui
 npm ci
 
-cd ../desktop
+cd ../..
 cargo tauri build
 ```
+
+建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置里的前端构建路径按仓库根目录解析 `apps/ui`。
+建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置中的 `beforeBuildCommand` 会以 `apps/` 为基准目录解析前端路径，因此使用的是 `ui`，对应实际目录 `apps/ui`。
 
 ## 发布前建议检查
 - `apps/desktop/Cargo.toml` 版本号
