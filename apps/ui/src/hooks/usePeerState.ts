@@ -104,6 +104,10 @@ export function usePeerState() {
     () => peers.filter((peer) => peer.last_error === "fingerprint mismatch"),
     [peers]
   );
+  const connectedPeers = useMemo(
+    () => peers.filter((peer) => peer.connected_online && !isPendingPeer(peer)),
+    [peers]
+  );
   const controlledHistory = useMemo(
     () => recents.slice(0, CONTROLLED_HISTORY_LIMIT),
     [recents]
@@ -189,6 +193,7 @@ export function usePeerState() {
     pendingPeers,
     discoveredPeers,
     mismatchPeers,
+    connectedPeers,
     controlledHistory,
     connectPeer,
     disconnectPeer,

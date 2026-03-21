@@ -1,13 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PeerInfo, RecentPeer } from "../types";
-import { useToast } from "./ToastProvider";
 import { pendingLabel } from "../utils";
+import { useToast } from "./ToastProvider";
+
+const CAP_INPUT = 1 << 0;
+const CAP_CLIPBOARD = 1 << 1;
+const CAP_FILE = 1 << 2;
+const CAP_STREAM = 1 << 3;
+const HISTORY_PAGE_SIZE = 4;
+
+type CapabilityItem = {
+  key: string;
+  label: string;
+  icon: string;
+};
 
 type ControlledPageProps = {
   pendingPeers: PeerInfo[];
+  connectedPeers: PeerInfo[];
   controlledHistory: RecentPeer[];
-  allowPeer: (peerId: string) => void;
-  denyPeer: (peerId: string) => void;
+  allowPeer: (peerId: string) => Promise<void>;
+  denyPeer: (peerId: string) => Promise<void>;
+  disconnectPeer: (peerId: string) => Promise<void>;
   removeRecent: (peerId: string) => void;
 };
 
@@ -19,21 +33,46 @@ const formatTimestamp = (ts: number) =>
     minute: "2-digit",
   });
 
+const capabilityItems = (peer: PeerInfo): CapabilityItem[] => {
+  const items: CapabilityItem[] = [];
+
+  if (peer.caps & CAP_INPUT) {
+    items.push({ key: "input", label: "键鼠控制", icon: "⌖" });
+  }
+  if (peer.caps & CAP_CLIPBOARD) {
+    items.push({ key: "clipboard", label: "剪贴板同步", icon: "⧉" });
+  }
+  if (peer.caps & CAP_FILE) {
+    items.push({ key: "file", label: "文件传输", icon: "⇅" });
+  }
+  if (peer.caps & CAP_STREAM) {
+    items.push({ key: "stream", label: "画面流化", icon: "▣" });
+  }
+
+  return items.length > 0
+    ? items
+    : [{ key: "basic", label: "基础连接", icon: "•" }];
+};
+
 export function ControlledPage({
   pendingPeers,
+  connectedPeers,
   controlledHistory,
   allowPeer,
   denyPeer,
+  disconnectPeer,
   removeRecent,
 }: ControlledPageProps) {
   const { showToast } = useToast();
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
     null
   );
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
+  const [selectedConnectedId, setSelectedConnectedId] = useState<string | null>(
     null
   );
+  const [historyPage, setHistoryPage] = useState(0);
   const [requestBusyId, setRequestBusyId] = useState<string | null>(null);
+  const [connectedBusyId, setConnectedBusyId] = useState<string | null>(null);
   const [historyBusyId, setHistoryBusyId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,18 +88,18 @@ export function ControlledPage({
   }, [pendingPeers, selectedRequestId]);
 
   useEffect(() => {
-    if (controlledHistory.length === 0) {
-      setSelectedHistoryId(null);
+    if (connectedPeers.length === 0) {
+      setSelectedConnectedId(null);
       return;
     }
 
-    const exists = controlledHistory.some(
-      (peer) => peer.id === selectedHistoryId
+    const exists = connectedPeers.some(
+      (peer) => peer.id === selectedConnectedId
     );
     if (!exists) {
-      setSelectedHistoryId(controlledHistory[0]?.id ?? null);
+      setSelectedConnectedId(connectedPeers[0]?.id ?? null);
     }
-  }, [controlledHistory, selectedHistoryId]);
+  }, [connectedPeers, selectedConnectedId]);
 
   const activeRequest = useMemo(
     () =>
@@ -70,16 +109,43 @@ export function ControlledPage({
     [pendingPeers, selectedRequestId]
   );
 
-  const selectedHistory = useMemo(
+  const activeConnectedPeer = useMemo(
     () =>
-      controlledHistory.find((peer) => peer.id === selectedHistoryId) ??
-      controlledHistory[0] ??
+      connectedPeers.find((peer) => peer.id === selectedConnectedId) ??
+      connectedPeers[0] ??
       null,
-    [controlledHistory, selectedHistoryId]
+    [connectedPeers, selectedConnectedId]
   );
+
+  const historyPageCount = useMemo(
+    () => Math.max(1, Math.ceil(controlledHistory.length / HISTORY_PAGE_SIZE)),
+    [controlledHistory.length]
+  );
+
+  useEffect(() => {
+    setHistoryPage((current) => Math.min(current, historyPageCount - 1));
+  }, [historyPageCount]);
+
+  const pagedHistory = useMemo(
+    () =>
+      controlledHistory.slice(
+        historyPage * HISTORY_PAGE_SIZE,
+        historyPage * HISTORY_PAGE_SIZE + HISTORY_PAGE_SIZE
+      ),
+    [controlledHistory, historyPage]
+  );
+
+  const requestBusy = activeRequest
+    ? requestBusyId === activeRequest.id
+    : requestBusyId != null;
+  const connectedBusy = activeConnectedPeer
+    ? connectedBusyId === activeConnectedPeer.id
+    : connectedBusyId != null;
+  const hasConnectedPeer = activeConnectedPeer != null;
 
   const handleAllow = async () => {
     if (!activeRequest) return;
+
     setRequestBusyId(activeRequest.id);
     try {
       await allowPeer(activeRequest.id);
@@ -99,6 +165,7 @@ export function ControlledPage({
 
   const handleDeny = async () => {
     if (!activeRequest) return;
+
     setRequestBusyId(activeRequest.id);
     try {
       await denyPeer(activeRequest.id);
@@ -116,6 +183,26 @@ export function ControlledPage({
     }
   };
 
+  const handleDisconnect = async () => {
+    if (!activeConnectedPeer) return;
+
+    setConnectedBusyId(activeConnectedPeer.id);
+    try {
+      await disconnectPeer(activeConnectedPeer.id);
+      showToast({
+        tone: "success",
+        message: `已断开 ${activeConnectedPeer.name} 的当前连接。`,
+      });
+    } catch {
+      showToast({
+        tone: "error",
+        message: `断开 ${activeConnectedPeer.name} 的连接失败。`,
+      });
+    } finally {
+      setConnectedBusyId(null);
+    }
+  };
+
   const handleRemoveRecent = async (peer: RecentPeer) => {
     setHistoryBusyId(peer.id);
     try {
@@ -129,26 +216,23 @@ export function ControlledPage({
     }
   };
 
-  const requestBusy = activeRequest
-    ? requestBusyId === activeRequest.id
-    : false;
-
   return (
     <main className="controlled-shell mode-panel active">
       <section className="controlled-preview">
         <div className="controlled-header">
           <div>
             <div className="panel-title">被控端</div>
-            <div className="panel-sub">
-              在这里处理接入请求，并查看最近连接过当前设备的控制端记录。
-            </div>
           </div>
-          <div className="controlled-badge">
-            {activeRequest ? `待处理 ${pendingPeers.length}` : "空闲"}
-          </div>
+          {activeRequest ? (
+            <div className="controlled-badge">{`待处理 ${pendingPeers.length}`}</div>
+          ) : null}
         </div>
 
-        <div className="controlled-card">
+        <div
+          className={`controlled-card ${
+            !activeRequest && !hasConnectedPeer ? "controlled-card-empty" : ""
+          }`}
+        >
           {activeRequest ? (
             <>
               {pendingPeers.length > 1 ? (
@@ -171,27 +255,62 @@ export function ControlledPage({
               ) : null}
 
               <div className="controlled-request">
-                <div className="request-title">
-                  {activeRequest.name} 请求控制此设备
+                <div className="request-head">
+                  <div className="request-title-group">
+                    <div className="request-eyebrow">当前请求</div>
+                    <div className="request-title">
+                      {activeRequest.name} 请求控制此设备
+                    </div>
+                  </div>
+                  <div className="request-status-chip">
+                    {requestBusy ? "处理中" : "等待确认"}
+                  </div>
                 </div>
-                <div className="request-meta">
-                  来源 IP: {activeRequest.addr}
+
+                <div className="request-info-grid">
+                  <div className="request-info-card">
+                    <div className="request-info-label">来源地址</div>
+                    <div className="request-info-value">
+                      {activeRequest.addr}
+                    </div>
+                  </div>
+                  <div className="request-info-card">
+                    <div className="request-info-label">设备编号</div>
+                    <div className="request-info-value">{activeRequest.id}</div>
+                  </div>
                 </div>
-                <div className="request-meta">设备编号: {activeRequest.id}</div>
               </div>
 
-              <div className="request-capabilities">
-                <span className="request-chip">键鼠控制</span>
-                <span className="request-chip">剪贴板同步</span>
+              <div className="request-section">
+                <div className="request-capabilities">
+                  {capabilityItems(activeRequest).map((item) => (
+                    <div className="request-capability-card" key={item.key}>
+                      <span
+                        className="request-capability-icon"
+                        aria-hidden="true"
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="request-capability-label">
+                        {item.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div className="request-tip">
-                {requestBusy
-                  ? "正在处理当前请求，请稍候。"
-                  : `${pendingLabel(activeRequest)}。允许后，对端即可控制当前设备。`}
+              <div className="request-tip-card">
+                <div className="request-tip-title">确认前提示</div>
+                <div className="request-tip">
+                  {requestBusy
+                    ? "正在处理当前请求，请稍候。"
+                    : `${pendingLabel(
+                        activeRequest
+                      )}。允许后，对端即可开始控制当前设备。`}
+                </div>
               </div>
 
-              <div className="controlled-actions">
+              <div className="controlled-actions request-actions">
                 <button
                   className="btn ghost"
                   type="button"
@@ -210,8 +329,86 @@ export function ControlledPage({
                 </button>
               </div>
             </>
+          ) : hasConnectedPeer ? (
+            <>
+              {connectedPeers.length > 1 ? (
+                <div className="request-queue">
+                  {connectedPeers.map((peer, index) => (
+                    <button
+                      key={peer.id}
+                      className={`request-queue-item ${
+                        activeConnectedPeer?.id === peer.id ? "active" : ""
+                      }`}
+                      type="button"
+                      onClick={() => setSelectedConnectedId(peer.id)}
+                    >
+                      <span className="request-queue-index">{index + 1}</span>
+                      <span className="request-queue-name">{peer.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="controlled-request connected-request">
+                <div className="request-head">
+                  <div className="request-title-group">
+                    <div className="request-eyebrow">当前连接</div>
+                    <div className="request-title">
+                      {activeConnectedPeer.name} 正在连接当前设备
+                    </div>
+                  </div>
+                  <div className="connection-live-chip">连接中</div>
+                </div>
+
+                <div className="request-info-grid">
+                  <div className="request-info-card">
+                    <div className="request-info-label">对端地址</div>
+                    <div className="request-info-value">
+                      {activeConnectedPeer.addr}
+                    </div>
+                  </div>
+                  <div className="request-info-card">
+                    <div className="request-info-label">设备编号</div>
+                    <div className="request-info-value">
+                      {activeConnectedPeer.id}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="request-section">
+                <div className="request-capabilities">
+                  {capabilityItems(activeConnectedPeer).map((item) => (
+                    <div className="request-capability-card" key={item.key}>
+                      <span
+                        className="request-capability-icon"
+                        aria-hidden="true"
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="request-capability-label">
+                        {item.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="controlled-actions request-actions">
+                <button
+                  className="btn danger request-danger-btn"
+                  type="button"
+                  disabled={connectedBusy}
+                  onClick={() => void handleDisconnect()}
+                >
+                  {connectedBusy ? "处理中..." : "终止连接"}
+                </button>
+              </div>
+            </>
           ) : (
-            <div className="empty-box large">当前没有等待处理的控制请求。</div>
+            <div className="empty-box large controlled-empty-state">
+              当前没有等待处理的控制请求。
+            </div>
           )}
         </div>
 
@@ -221,79 +418,79 @@ export function ControlledPage({
             <div className="history-meta">共 {controlledHistory.length} 条</div>
           </div>
 
-          {controlledHistory.length === 0 ? (
-            <div className="empty-box">暂无历史记录。</div>
-          ) : (
-            <>
-              <div className="history-list">
-                {controlledHistory.map((peer) => (
-                  <div className="history-item" key={peer.id}>
-                    <div className="history-main">
-                      <div className="history-name">{peer.name}</div>
-                      <div className="history-meta">{peer.addr}</div>
-                      <div className="history-meta">
-                        上次连接 {formatTimestamp(peer.lastSeen)}
-                      </div>
-                    </div>
-                    <div className="device-actions">
-                      <button
-                        className="btn tiny-btn ghost"
-                        type="button"
-                        onClick={() => setSelectedHistoryId(peer.id)}
-                      >
-                        {selectedHistory?.id === peer.id
-                          ? "已选中"
-                          : "查看记录"}
-                      </button>
-                      <button
-                        className="btn tiny-btn ghost"
-                        type="button"
-                        disabled={historyBusyId === peer.id}
-                        onClick={() => void handleRemoveRecent(peer)}
-                      >
-                        {historyBusyId === peer.id ? "清除中..." : "清除记录"}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+          <div className="connected-history-body">
+            {controlledHistory.length === 0 ? (
+              <div className="empty-box connected-history-empty">
+                暂无历史记录。
               </div>
+            ) : (
+              <>
+                <div className="history-list">
+                  {pagedHistory.map((peer) => {
+                    const isBusy = historyBusyId === peer.id;
 
-              {selectedHistory ? (
-                <div className="history-detail-card">
-                  <div className="history-detail-head">
-                    <div>
-                      <div className="history-title">
-                        {selectedHistory.name}
+                    return (
+                      <div className="history-item" key={peer.id}>
+                        <div className="history-main">
+                          <div className="history-inline-head">
+                            <div className="history-name">{peer.name}</div>
+                            <div className="history-inline-side">
+                              <div className="history-meta history-inline-addr">
+                                {peer.addr}
+                              </div>
+                              <div className="history-meta history-inline-time">
+                                上次连接 {formatTimestamp(peer.lastSeen)}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="device-actions">
+                          <button
+                            className="btn tiny-btn ghost"
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRemoveRecent(peer)}
+                          >
+                            {isBusy ? "处理中..." : "历史连接记录"}
+                          </button>
+                        </div>
                       </div>
-                      <div className="history-meta">{selectedHistory.addr}</div>
+                    );
+                  })}
+                </div>
+
+                {historyPageCount > 1 ? (
+                  <div className="history-pagination">
+                    <button
+                      className="btn tiny-btn ghost"
+                      type="button"
+                      disabled={historyPage === 0}
+                      onClick={() =>
+                        setHistoryPage((current) => Math.max(0, current - 1))
+                      }
+                    >
+                      上一页
+                    </button>
+                    <div className="history-page-indicator">
+                      {historyPage + 1} / {historyPageCount}
                     </div>
                     <button
                       className="btn tiny-btn ghost"
                       type="button"
-                      disabled={historyBusyId === selectedHistory.id}
-                      onClick={() => void handleRemoveRecent(selectedHistory)}
+                      disabled={historyPage >= historyPageCount - 1}
+                      onClick={() =>
+                        setHistoryPage((current) =>
+                          Math.min(historyPageCount - 1, current + 1)
+                        )
+                      }
                     >
-                      {historyBusyId === selectedHistory.id
-                        ? "清除中..."
-                        : "清除此记录"}
+                      下一页
                     </button>
                   </div>
-                  <div className="history-detail-grid">
-                    <div className="empty-box">
-                      <strong>设备编号</strong>
-                      <div className="history-meta">{selectedHistory.id}</div>
-                    </div>
-                    <div className="empty-box">
-                      <strong>最近接入</strong>
-                      <div className="history-meta">
-                        {formatTimestamp(selectedHistory.lastSeen)}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-            </>
-          )}
+                ) : null}
+              </>
+            )}
+          </div>
         </div>
       </section>
     </main>

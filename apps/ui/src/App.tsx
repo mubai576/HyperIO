@@ -31,6 +31,7 @@ export default function App() {
     pendingPeers,
     discoveredPeers,
     mismatchPeers,
+    connectedPeers,
     controlledHistory,
     connectPeer,
     disconnectPeer,
@@ -192,9 +193,11 @@ export default function App() {
       {mode === "controlled" ? (
         <ControlledPage
           pendingPeers={pendingPeers}
+          connectedPeers={connectedPeers}
           controlledHistory={controlledHistory}
           allowPeer={allowPeer}
           denyPeer={denyPeer}
+          disconnectPeer={disconnectPeer}
           removeRecent={removeRecent}
         />
       ) : null}
