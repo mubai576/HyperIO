@@ -63,7 +63,7 @@ export const peerConnectionState = (peer: PeerInfo) => {
     return {
       tone: "error",
       label: "身份变化",
-      detail: "证书指纹发生变化，需要重新授权",
+      detail: "证书指纹发生变化，需要重新授权。",
     };
   }
 
@@ -71,7 +71,7 @@ export const peerConnectionState = (peer: PeerInfo) => {
     return {
       tone: "warning",
       label: "等待重连",
-      detail: "对端掉线后，正在等待重新建立连接",
+      detail: "对端掉线后，正在等待重新建立连接。",
     };
   }
 
@@ -79,7 +79,7 @@ export const peerConnectionState = (peer: PeerInfo) => {
     return {
       tone: "error",
       label: "连接超时",
-      detail: "上次连接请求已超时，可以重新发起",
+      detail: "上次连接请求已超时，可以重新发起。",
     };
   }
 
@@ -87,7 +87,7 @@ export const peerConnectionState = (peer: PeerInfo) => {
     return {
       tone: "error",
       label: "能力不匹配",
-      detail: "当前设备能力组合无法建立连接",
+      detail: "当前设备能力组合无法建立连接。",
     };
   }
 
@@ -103,7 +103,7 @@ export const peerConnectionState = (peer: PeerInfo) => {
     return {
       tone: "success",
       label: "已连接",
-      detail: "远程控制链路已建立",
+      detail: "远程控制链路已建立。",
     };
   }
 
@@ -111,15 +111,13 @@ export const peerConnectionState = (peer: PeerInfo) => {
     return {
       tone: "info",
       label: peer.user_initiated ? "正在连接" : "已发现",
-      detail: peer.user_initiated
-        ? "已发起连接，正在等待对端响应"
-        : "设备在线，可以立即发起连接",
+      detail: peer.user_initiated ? "已发起连接，正在等待对端响应。" : "",
     };
   }
 
   return {
     tone: "muted",
     label: "当前离线",
-    detail: "设备当前不在线，但仍保留历史信任关系",
+    detail: "设备当前不在线，但仍保留历史信任关系。",
   };
 };

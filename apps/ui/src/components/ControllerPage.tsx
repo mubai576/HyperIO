@@ -13,9 +13,7 @@ export function ControllerPage(props: ControllerPageProps) {
         discoveredPeers={props.discoveredPeers}
         mismatchPeers={props.mismatchPeers}
         clearTrust={props.clearTrust}
-        recents={props.recents}
         peers={props.peers}
-        clearRecents={props.clearRecents}
         connectPeer={props.connectPeer}
         filteredPeers={props.filteredPeers}
         collapsed={props.collapsed}
@@ -25,7 +23,6 @@ export function ControllerPage(props: ControllerPageProps) {
         localDisplay={layout.localDisplay}
         selectedId={layout.selectedId}
         onSelect={layout.handleScreenClick}
-        resetLayout={layout.resetLayout}
       />
 
       <ControllerLayoutCanvas
@@ -42,6 +39,7 @@ export function ControllerPage(props: ControllerPageProps) {
         sharedEdge={layout.sharedEdge}
         canvasRef={layout.canvasRef}
         onSelect={layout.handleScreenClick}
+        onResetLayout={layout.resetLayout}
         onPointerDown={layout.startDragging}
       />
     </main>

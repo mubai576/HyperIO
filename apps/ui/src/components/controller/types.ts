@@ -1,13 +1,11 @@
-import type { PeerInfo, RecentPeer } from "../../types";
+import type { PeerInfo } from "../../types";
 
 export type ControllerPageProps = {
   pendingPeers: PeerInfo[];
   discoveredPeers: PeerInfo[];
   mismatchPeers: PeerInfo[];
   clearTrust: (peerId: string) => void;
-  recents: RecentPeer[];
   peers: PeerInfo[];
-  clearRecents: () => void;
   connectPeer: (peerId: string) => void;
   filteredPeers: PeerInfo[];
   collapsed: Record<string, boolean>;

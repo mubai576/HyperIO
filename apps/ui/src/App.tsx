@@ -25,7 +25,6 @@ export default function App() {
   const { mode, setMode, role } = useAppShell();
   const {
     peers,
-    recents,
     collapsed,
     totalOnline,
     pendingPeers,
@@ -38,7 +37,6 @@ export default function App() {
     allowPeer,
     denyPeer,
     removePeer,
-    clearRecents,
     removeRecent,
     toggleCollapsed,
   } = usePeerState();
@@ -178,9 +176,7 @@ export default function App() {
           discoveredPeers={discoveredPeers}
           mismatchPeers={mismatchPeers}
           clearTrust={clearTrust}
-          recents={recents}
           peers={peers}
-          clearRecents={clearRecents}
           connectPeer={connectPeer}
           filteredPeers={peers}
           collapsed={collapsed}

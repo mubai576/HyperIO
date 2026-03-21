@@ -18,6 +18,7 @@ type ControllerLayoutCanvasProps = {
   sharedEdge: string;
   canvasRef: Ref<HTMLDivElement>;
   onSelect: (deviceId: string) => void;
+  onResetLayout: () => void;
   onPointerDown: (
     event: ReactPointerEvent<HTMLDivElement>,
     deviceId: string
@@ -39,15 +40,13 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
     sharedEdge,
     canvasRef,
     onSelect,
+    onResetLayout,
     onPointerDown,
   } = props;
 
   return (
     <main className="panel canvas">
       <div className="panel-title">屏幕布局</div>
-      <div className="panel-sub">
-        这里编辑的是虚拟显示器布局。画布只负责缩放和居中显示，不会直接修改系统真实屏幕坐标。
-      </div>
 
       <div className="canvas-toolbar">
         <div className="legend">
@@ -83,7 +82,13 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
 
       <div className="canvas-area cross-enabled edge-enabled" ref={canvasRef}>
         <div className="grid-bg" />
-        <div className="origin-tag">主显示器基准</div>
+        <button
+          className="origin-tag origin-action"
+          type="button"
+          onClick={onResetLayout}
+        >
+          重置布局
+        </button>
 
         <div
           className={`screen ${selectedId === LOCAL_DEVICE_ID ? "is-selected" : ""}`}
