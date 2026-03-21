@@ -1,44 +1,71 @@
-﻿# HyperIO 运行命令与环境变量
+# HyperIO 运行命令与环境变量
 
-此文档用于记录当前支持的命令与环境变量。
-更新规则：任何新增/修改/删除命令或环境变量时，必须同步更新此文档。
+更新时间：2026-03-21
+版本：`1.0.0`
 
-## 命令（运行中控制台输入）
+## 本地开发命令
+### 前端
+- `cd apps/ui`
+- `npm ci`
+- `npm run dev`
+- `npm run typecheck`
+- `npm run lint`
+- `npm run test`
+- `npm run build`
+
+### Rust
+- `cargo fmt --check`
+- `cargo clippy --workspace --all-targets -- -D warnings`
+- `cargo test`
+
+### 桌面端打包
+- `cd apps/desktop`
+- `cargo tauri build`
+
+## GitHub Actions
+- `CI`
+  自动执行前端检查、Rust 检查与测试。
+- `Build Desktop`
+  手动执行，生成 Windows `exe` 与 `bundle` artifact。
+
+## 运行时控制台命令
 - `code 123456`
-  - 设置 6 位配对码（会计算 SHA256 并广播哈希）
+  设置 6 位配对码，并广播其哈希。
 - `code`
-  - 清空配对码
+  清空配对码。
 - `allow <peer_id>`
-  - 允许指定设备
+  允许指定设备。
 - `deny <peer_id>`
-  - 拒绝指定设备
-- `rx handshake`
-  - 模拟接收 handshake（调试）
-- `rx auth_request`
-  - 模拟接收 auth_request（调试）
-- `rx auth_response`
-  - 模拟接收 auth_response（调试）
+  拒绝指定设备。
 - `discover <ip>`
-  - 向指定 IP 的 38600 端口发送一次 discovery 单播
+  向指定 IP 发送一次发现单播。
 - `peers`
-  - 输出已发现/已授权设备列表
+  输出当前已发现和已授权设备。
+- `rx handshake`
+  调试用，模拟接收握手消息。
+- `rx auth_request`
+  调试用，模拟接收授权请求。
+- `rx auth_response`
+  调试用，模拟接收授权响应。
 
 ## 环境变量
 - `HYPERIO_PAIR_CODE`
-  - 启动时设置 6 位配对码
-  - 无效值会忽略并输出警告
+  启动时设置 6 位配对码。
 - `HYPERIO_CODEC`
-  - 编码格式：`bincode`（默认）或 `json`
-  - 例：`set HYPERIO_CODEC=json`
+  消息编码格式，可选 `bincode` 或 `json`。
 - `HYPERIO_DEVICE_ID_PREFIX`
-  - 设备 ID 前缀（可用作版本位/兼容标记）
-  - 例：`set HYPERIO_DEVICE_ID_PREFIX=v1`
- 
-## 持久化
-- 信任列表：`data/trust.json`
-- 配置文件：`data/config.json`
-  - 当前保存 `device_id`、`device_name`、`run_as_admin`、`launch_on_boot` 与 `silent_start`
-  - 旧版 `data/device_id`、`data/settings.json` 会在读取后迁移写回到该文件
-  - Windows 下启用开机自启时，会同步写入当前用户的 `Run` 注册表项
-- 控制台日志：`data/console.log`
-  - 核心库的 `logln!` 输出和桌面端输入诊断日志都会写入这一份文件
+  设备 ID 前缀，可用于调试或兼容标记。
+
+## 持久化文件
+- `data/config.json`
+  保存 `device_id`、`device_name`、`run_as_admin`、`launch_on_boot`、`silent_start` 等配置。
+- `data/trust.json`
+  保存受信任设备列表。
+- `data/console.log`
+  保存桌面端与核心库日志。
+
+## 前端本地存储
+- `hyperio.controller.positions.v1`
+  兼容旧版的控制端布局位置键。
+- `hyperio.controller.layout.v2`
+  当前使用的控制端布局键，保存虚拟显示器 `positions` 与 `snaps`。

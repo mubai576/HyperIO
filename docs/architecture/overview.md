@@ -1,89 +1,91 @@
-﻿# HyperIO 架构梳理（v0.1.0）
+# HyperIO 架构总览
 
-更新时间：2026-03-18
+更新时间：2026-03-21
+版本：`1.0.0`
 
-## 架构总览
-- Core 后端（Rust）：发现、握手、授权、心跳、信任持久化、剪贴板文本同步
-- 传输层：QUIC/TLS（自签证书 + 指纹钉扎）
-- Tauri 后端（Rust）：UI 入口与命令桥接
-- 前端（Vite + React）：连接页面 UI
-- 数据持久化：`data/` 保存 `config.json`（含 `device_id` / `device_name`）与 `trust.json`
+## 总体结构
+- `crates/core`
+  负责发现、配对、会话、输入路由、持久化与协议模型。
+- `apps/desktop`
+  负责 Tauri 命令桥接、Windows 系统能力接入、托盘与应用生命周期。
+- `apps/ui`
+  负责控制端、被控端、设置页与控制端屏幕布局编辑界面。
 
-## 运行时拓扑（Mermaid）
+## 运行时拓扑
 ```mermaid
 flowchart LR
-  subgraph UI[Vite + React]
-    UI1[连接页面\n配对码输入\n设备列表]
+  subgraph UI[apps/ui]
+    U1[控制端页面]
+    U2[被控端页面]
+    U3[设置页面]
   end
 
-  subgraph TAURI[Tauri 后端]
-    T1[Commands\nset_pair_code/list_peers]
-    T2[AppState]
+  subgraph TAURI[apps/desktop]
+    T1[Tauri Commands]
+    T2[Windows Runtime]
   end
 
-  subgraph CORE[Core 后端]
-    C1[Discovery UDP]
+  subgraph CORE[crates/core]
+    C1[Discovery]
     C2[SessionManager]
-    C3[QUIC Stub/UDP]
-    C4[Storage\ntrust.json/config.json]
+    C3[Controller Layout]
+    C4[Storage]
   end
 
-  UI1 -->|invoke| T1 --> T2
+  U1 -->|invoke| T1
+  U2 -->|invoke| T1
+  U3 -->|invoke| T1
+  T1 --> T2
+  T1 --> C2
   T2 --> C2
   C1 --> C2
-  C2 <--> C3
+  C2 --> C3
   C2 --> C4
-  C3 -->|UDP| NET[(LAN)]
-
-  NET --> C1
-  NET --> C3
 ```
 
-## 关键流程（简述）
-1. `start_backend()` 启动 discovery + quic + heartbeat。
-2. Discovery 发现对端后触发握手，进入授权流程。
-3. 授权通过后写入 `data/trust.json`，下次自动授权。
-4. UI 每秒轮询 `list_peers` 刷新设备状态。
-5. UI 输入配对码调用 `set_pair_code`，更新过滤规则。
+## 关键模块
+### Core
+- 发现层
+  基于局域网广播与单播补充发现对端。
+- 会话层
+  管理握手、授权、在线状态、重试与连接状态。
+- 控制端布局
+  保存控制端维护的虚拟显示器布局，并为鼠标路由提供命中目标。
+- 存储层
+  负责配置、信任关系与运行时数据持久化。
 
-## 文件结构（核心路径）
+### Desktop
+- Tauri 命令
+  将前端操作映射到 Rust 后端。
+- Windows 输入运行时
+  捕获本地输入、执行远端注入，并在跨屏时根据虚拟布局选择目标设备。
+- 平台集成
+  包括托盘、权限检测、开机自启和日志入口。
 
-### 仓库根
-- `Cargo.toml`：workspace + 核心库定义
-- `crates/`：Rust 核心库
-- `apps/`：桌面端与前端
-- `doc/`：文档
-- `data/`：运行时数据
+### UI
+- 控制端页面
+  展示设备列表、布局编辑器和连接操作。
+- 被控端页面
+  展示授权请求与历史连接信息。
+- 设置页
+  展示权限、管理员模式、开机自启、静默启动和日志入口。
 
-### Core（Rust）
-- `crates/core/lib.rs`：`start_backend()`、`AppState`
-- `crates/core/net/discovery/mod.rs`：UDP 发现
-- `crates/core/net/session/mod.rs`：会话状态机 + 授权 + 心跳 + 剪贴板同步
-- `crates/core/net/quic/mod.rs`：UDP stub 通道（QUIC/TLS 待接入）
-- `crates/core/net/protocol.rs`：消息结构与编解码
-- `crates/core/storage/mod.rs`：信任列表、`device_id` 与 `device_name` 持久化
-- `crates/core/core/*`：配置/日志/加密/ID
+## 当前关键数据
+- `data/config.json`
+  本地设备配置与系统设置。
+- `data/trust.json`
+  信任设备记录。
+- `data/console.log`
+  控制台与后端日志。
+- `localStorage`
+  控制端屏幕布局编辑状态，包含布局位置与吸附结果。
 
-### Desktop（Tauri 后端）
-- `apps/desktop/src/main.rs`：命令桥接
-- `apps/desktop/tauri.conf.json`：Tauri 配置
-- `apps/desktop/build.rs`：build 脚本
-- `apps/desktop/icons/icon.ico`：Windows icon
+## 当前实现重点
+- 控制端屏幕编辑修改的是虚拟显示器布局，而不是单纯的画布缩略图位置。
+- 每次吸附计算后会写回布局存储，保证刷新后仍能恢复。
+- 鼠标跨屏命中逻辑基于虚拟显示器矩形，而不是旧的固定边界规则。
 
-### UI（Vite + React）
-- `apps/ui/src/App.tsx`：连接页面
-- `apps/ui/src/styles.css`：样式
-
-## 当前能力范围
-- 发现/握手/授权/信任持久化（支持清信任与重新授权）
-- 心跳与超时降级 + 自动重试（仅用户发起）
-- QUIC/TLS 自签证书 + 指纹钉扎校验
-- UI 角色切换（控制端/被控端）、授权、移除设备、错误提示
-- 发现在线与连接在线分离展示
-- 剪贴板文本同步（文本）
-- 键鼠事件捕获与远端注入（Windows Raw Input + Enigo）
-- 单屏跨屏边界与鼠标锁定/释放
-
-## 已知限制
-- QUIC/TLS 已接入，但证书变更仍需手动重新授权
-- 多显示器映射与 DPI/速度一致性未接入
+## 已知边界
+- 当前以 Windows 为主要运行平台。
+- 远端输入、权限和管理员窗口控制仍受 Windows 系统权限模型约束。
+- 文档归档区中的 M0 / 旧版计划文档不再视为当前实现说明。
