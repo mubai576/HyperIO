@@ -3,8 +3,8 @@ mod settings;
 mod storage;
 
 pub(crate) use peer::{
-    allow_peer, clear_trust, connect_peer, deny_peer, disconnect_peer, list_peers, remove_peer,
-    get_local_display_info, set_controller_layout, set_mouse_report_rate, set_pair_code, set_role,
+    allow_peer, clear_trust, connect_peer, deny_peer, disconnect_peer, get_local_display_info,
+    list_peers, remove_peer, set_controller_layout, set_mouse_report_rate, set_pair_code, set_role,
 };
 pub(crate) use settings::{
     check_permissions, clear_console_logs, get_console_logs, get_startup_settings, open_logs,

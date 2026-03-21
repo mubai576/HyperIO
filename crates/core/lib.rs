@@ -43,8 +43,9 @@ pub struct AppState {
     sessions: std::sync::Arc<net::session::SessionManager>,
     pair_code_hash: core::crypto::SharedString,
     mouse_report_interval_ms: std::sync::atomic::AtomicU64,
-    controller_layout:
-        std::sync::Arc<std::sync::RwLock<std::collections::HashMap<String, VirtualDisplayPosition>>>,
+    controller_layout: std::sync::Arc<
+        std::sync::RwLock<std::collections::HashMap<String, VirtualDisplayPosition>>,
+    >,
 }
 
 impl Clone for AppState {
@@ -127,17 +128,11 @@ impl AppState {
         }
     }
 
-    pub fn controller_layout(
-        &self,
-    ) -> std::collections::HashMap<String, VirtualDisplayPosition> {
+    pub fn controller_layout(&self) -> std::collections::HashMap<String, VirtualDisplayPosition> {
         self.controller_layout.read().map(|layout| layout.clone()).unwrap_or_default()
     }
 
-    pub fn virtual_peer_target_at(
-        &self,
-        x: f64,
-        y: f64,
-    ) -> Option<(String, i32, i32, u32, u32)> {
+    pub fn virtual_peer_target_at(&self, x: f64, y: f64) -> Option<(String, i32, i32, u32, u32)> {
         let layout = self.controller_layout.read().ok()?;
 
         self.sessions.input_peers().into_iter().find_map(|peer| {

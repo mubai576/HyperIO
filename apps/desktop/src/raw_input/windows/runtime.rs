@@ -26,10 +26,7 @@ fn point_in_rect(x: f64, y: f64, left: i32, top: i32, width: i32, height: i32) -
 fn clamp_to_rect(x: f64, y: f64, left: i32, top: i32, width: i32, height: i32) -> (f64, f64) {
     let max_x = left.saturating_add(width.saturating_sub(1));
     let max_y = top.saturating_add(height.saturating_sub(1));
-    (
-        x.clamp(left as f64, max_x as f64),
-        y.clamp(top as f64, max_y as f64),
-    )
+    (x.clamp(left as f64, max_x as f64), y.clamp(top as f64, max_y as f64))
 }
 
 fn send_cursor_state(state: &hyperio::AppState, peer_id: &str, active: bool) {
@@ -260,7 +257,8 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
     let now = Instant::now();
     let candidate_x = guard.cursor.gx() + dx as f64;
     let candidate_y = guard.cursor.gy() + dy as f64;
-    let local_contains = point_in_rect(candidate_x, candidate_y, 0, 0, guard.local_w, guard.local_h);
+    let local_contains =
+        point_in_rect(candidate_x, candidate_y, 0, 0, guard.local_w, guard.local_h);
     let target_at_candidate = guard.app_state.virtual_peer_target_at(candidate_x, candidate_y);
 
     let (next_x, next_y) = if target_at_candidate.is_some() || local_contains {
@@ -305,10 +303,12 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
             };
             let mapped_x = (guard.cursor.gx() - guard.active_peer_origin_x as f64)
                 .round()
-                .clamp(0.0, guard.active_peer_w.saturating_sub(1) as f64) as u32;
+                .clamp(0.0, guard.active_peer_w.saturating_sub(1) as f64)
+                as u32;
             let mapped_y = (guard.cursor.gy() - guard.active_peer_origin_y as f64)
                 .round()
-                .clamp(0.0, guard.active_peer_h.saturating_sub(1) as f64) as i32;
+                .clamp(0.0, guard.active_peer_h.saturating_sub(1) as f64)
+                as i32;
             guard.app_state.send_input_to(
                 &peer_id,
                 hyperio::net::protocol::InputPayload {

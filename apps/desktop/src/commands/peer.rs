@@ -73,10 +73,7 @@ pub(crate) fn set_controller_layout(
         layout
             .into_iter()
             .map(|(device_id, position)| {
-                (
-                    device_id,
-                    hyperio::VirtualDisplayPosition { x: position.x, y: position.y },
-                )
+                (device_id, hyperio::VirtualDisplayPosition { x: position.x, y: position.y })
             })
             .collect(),
     );

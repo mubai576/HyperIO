@@ -118,11 +118,9 @@ fn sync_controller_layout(storage: &UiStorage, app_state: &Arc<hyperio::AppState
     let Ok(Some(value)) = storage.get("hyperio.controller.positions.v1") else {
         return;
     };
-    let Ok(layout) =
-        serde_json::from_value::<std::collections::HashMap<String, hyperio::VirtualDisplayPosition>>(
-            value,
-        )
-    else {
+    let Ok(layout) = serde_json::from_value::<
+        std::collections::HashMap<String, hyperio::VirtualDisplayPosition>,
+    >(value) else {
         return;
     };
     app_state.set_controller_layout(layout);
