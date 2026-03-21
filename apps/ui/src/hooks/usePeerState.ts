@@ -113,6 +113,35 @@ export function usePeerState() {
     [recents]
   );
 
+  useEffect(() => {
+    if (connectedPeers.length === 0) {
+      return;
+    }
+
+    setRecents((current) => {
+      const missingPeers = connectedPeers.filter(
+        (peer) => !current.some((item) => item.id === peer.id)
+      );
+
+      if (missingPeers.length === 0) {
+        return current;
+      }
+
+      const next = [
+        ...missingPeers.map((peer) => ({
+          id: peer.id,
+          name: peer.name,
+          addr: peer.addr,
+          lastSeen: Date.now(),
+        })),
+        ...current,
+      ].slice(0, RECENT_LIMIT);
+
+      void storageSet(STORAGE.recents, next);
+      return next;
+    });
+  }, [connectedPeers]);
+
   const recordRecent = (peerId: string) => {
     const peer = peersRef.current.find((item) => item.id === peerId);
     if (!peer) {

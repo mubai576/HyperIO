@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PeerInfo, RecentPeer } from "../types";
-import { pendingLabel } from "../utils";
 import { useToast } from "./ToastProvider";
 
 const CAP_INPUT = 1 << 0;
@@ -32,6 +31,15 @@ const formatTimestamp = (ts: number) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+
+const pendingStatusText = (peer: PeerInfo) => {
+  if (!peer.retry_enabled) {
+    return "等待授权。允许后，对端即可开始控制当前设备。";
+  }
+
+  const attempt = Math.min((peer.retry_count ?? 0) + 1, 5);
+  return `等待授权，第 ${attempt}/5 次重试。允许后，对端即可开始控制当前设备。`;
+};
 
 const capabilityItems = (peer: PeerInfo): CapabilityItem[] => {
   const items: CapabilityItem[] = [];
@@ -70,6 +78,9 @@ export function ControlledPage({
   const [selectedConnectedId, setSelectedConnectedId] = useState<string | null>(
     null
   );
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(
+    null
+  );
   const [historyPage, setHistoryPage] = useState(0);
   const [requestBusyId, setRequestBusyId] = useState<string | null>(null);
   const [connectedBusyId, setConnectedBusyId] = useState<string | null>(null);
@@ -101,6 +112,18 @@ export function ControlledPage({
     }
   }, [connectedPeers, selectedConnectedId]);
 
+  useEffect(() => {
+    if (controlledHistory.length === 0) {
+      setSelectedHistoryId(null);
+      setHistoryPage(0);
+      return;
+    }
+
+    setSelectedHistoryId(
+      (current) => current ?? controlledHistory[0]?.id ?? null
+    );
+  }, [controlledHistory]);
+
   const activeRequest = useMemo(
     () =>
       pendingPeers.find((peer) => peer.id === selectedRequestId) ??
@@ -115,6 +138,12 @@ export function ControlledPage({
       connectedPeers[0] ??
       null,
     [connectedPeers, selectedConnectedId]
+  );
+
+  const selectedHistory = useMemo(
+    () =>
+      controlledHistory.find((peer) => peer.id === selectedHistoryId) ?? null,
+    [controlledHistory, selectedHistoryId]
   );
 
   const historyPageCount = useMemo(
@@ -211,6 +240,7 @@ export function ControlledPage({
         tone: "success",
         message: `已清除 ${peer.name} 的历史记录。`,
       });
+      setSelectedHistoryId((current) => (current === peer.id ? null : current));
     } finally {
       setHistoryBusyId(null);
     }
@@ -302,11 +332,7 @@ export function ControlledPage({
               <div className="request-tip-card">
                 <div className="request-tip-title">确认前提示</div>
                 <div className="request-tip">
-                  {requestBusy
-                    ? "正在处理当前请求，请稍候。"
-                    : `${pendingLabel(
-                        activeRequest
-                      )}。允许后，对端即可开始控制当前设备。`}
+                  {pendingStatusText(activeRequest)}
                 </div>
               </div>
 
@@ -449,9 +475,9 @@ export function ControlledPage({
                             className="btn tiny-btn ghost"
                             type="button"
                             disabled={isBusy}
-                            onClick={() => void handleRemoveRecent(peer)}
+                            onClick={() => setSelectedHistoryId(peer.id)}
                           >
-                            {isBusy ? "处理中..." : "历史连接记录"}
+                            历史连接记录
                           </button>
                         </div>
                       </div>
@@ -493,6 +519,60 @@ export function ControlledPage({
           </div>
         </div>
       </section>
+
+      {selectedHistory ? (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="history-record-title"
+          onClick={() => setSelectedHistoryId(null)}
+        >
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-title" id="history-record-title">
+              历史连接记录
+            </div>
+            <div className="modal-body">
+              <div className="history-record-line">
+                <strong>设备名称：</strong>
+                {selectedHistory.name}
+              </div>
+              <div className="history-record-line">
+                <strong>地址：</strong>
+                {selectedHistory.addr}
+              </div>
+              <div className="history-record-line">
+                <strong>设备编号：</strong>
+                {selectedHistory.id}
+              </div>
+              <div className="history-record-line">
+                <strong>上次连接：</strong>
+                {formatTimestamp(selectedHistory.lastSeen)}
+              </div>
+            </div>
+            <div className="action-row right">
+              <button
+                className="btn ghost"
+                type="button"
+                disabled={historyBusyId === selectedHistory.id}
+                onClick={() => setSelectedHistoryId(null)}
+              >
+                关闭
+              </button>
+              <button
+                className="btn ghost"
+                type="button"
+                disabled={historyBusyId === selectedHistory.id}
+                onClick={() => void handleRemoveRecent(selectedHistory)}
+              >
+                {historyBusyId === selectedHistory.id
+                  ? "处理中..."
+                  : "移除记录"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
