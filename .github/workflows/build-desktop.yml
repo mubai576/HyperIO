@@ -1,0 +1,55 @@
+name: Build Desktop
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Build Windows Artifact
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/ui/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install UI dependencies
+        working-directory: apps/ui
+        run: npm ci
+
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --locked --version "^2.0"
+
+      - name: Build Tauri bundle
+        working-directory: apps/desktop
+        run: cargo tauri build
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperio-windows-exe
+          path: target/release/hyperio-tauri.exe
+          if-no-files-found: error
+
+      - name: Upload bundled artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperio-windows-bundle
+          path: target/release/bundle/**
+          if-no-files-found: error

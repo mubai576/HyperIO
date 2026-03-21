@@ -1512,7 +1512,7 @@ dependencies = [
 
 [[package]]
 name = "hyperio"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "bincode",
@@ -1533,7 +1533,7 @@ dependencies = [
 
 [[package]]
 name = "hyperio-tauri"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "hyperio",
