@@ -17,7 +17,7 @@
 - `hyperio-windows-exe`
   包含 Windows 可执行文件。
 - `hyperio-windows-bundle`
-  包含 Tauri 打包输出目录，例如安装包和 bundle 文件。
+  包含 NSIS 安装包等 Tauri bundle 输出。
 
 ## 当前流水线位置
 - `.github/workflows/build-desktop.yml`
@@ -35,6 +35,12 @@ cargo tauri build
 
 建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置里的前端构建路径按仓库根目录解析 `apps/ui`。
 建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置中的 `beforeBuildCommand` 会以 `apps/` 为基准目录解析前端路径，因此使用的是 `ui`，对应实际目录 `apps/ui`。
+
+如果希望本地同时生成安装包，使用：
+
+```powershell
+cargo tauri build --bundles nsis --no-sign
+```
 
 ## 发布前建议检查
 - `apps/desktop/Cargo.toml` 版本号
