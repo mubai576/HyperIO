@@ -26,14 +26,13 @@
 如果需要在本地生成桌面包：
 
 ```powershell
-cd apps/ui
+cd HyperIO\apps\ui
 npm ci
 
-cd ../..
+cd HyperIO
 cargo tauri build
 ```
 
-建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置里的前端构建路径按仓库根目录解析 `apps/ui`。
 建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置中的 `beforeBuildCommand` 会以 `apps/` 为基准目录解析前端路径，因此使用的是 `ui`，对应实际目录 `apps/ui`。
 
 如果希望本地同时生成安装包，使用：
@@ -41,6 +40,10 @@ cargo tauri build
 ```powershell
 cargo tauri build --bundles nsis --no-sign
 ```
+
+当前项目的 NSIS 安装器已配置为简体中文，并关闭语言选择弹窗。
+
+如果重新打包时出现 `拒绝访问。 (os error 5)`，优先检查是否有旧的安装包或应用进程仍在运行。常见情况是上一次生成的 `HyperIO_1.0.0_x64-setup.exe` 正在被系统占用，导致 NSIS 无法覆盖输出文件。
 
 ## 发布前建议检查
 - `apps/desktop/Cargo.toml` 版本号

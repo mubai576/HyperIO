@@ -9,6 +9,15 @@
     "devUrl": "http://localhost:5173",
     "frontendDist": "../ui/dist"
   },
+  "bundle": {
+    "targets": ["nsis"],
+    "windows": {
+      "nsis": {
+        "languages": ["SimpChinese"],
+        "displayLanguageSelector": false
+      }
+    }
+  },
   "app": {
     "windows": [
       {
