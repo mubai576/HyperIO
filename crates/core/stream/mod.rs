@@ -50,6 +50,8 @@ pub struct WindowStreamRuntime {
     pub first_frame_latency_ms: Option<u64>,
     pub last_capture_started_at_ms: Option<u64>,
     pub last_capture_duration_ms: Option<u64>,
+    pub consecutive_fallback_count: u64,
+    pub last_capture_error: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -74,6 +76,7 @@ pub struct CapturedFrame {
     pub fallback_reason: Option<String>,
     pub capture_started_at_ms: Option<u64>,
     pub capture_duration_ms: Option<u64>,
+    pub capture_error: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -118,6 +121,8 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         first_frame_latency_ms: None,
         last_capture_started_at_ms: None,
         last_capture_duration_ms: None,
+        consecutive_fallback_count: 0,
+        last_capture_error: None,
     };
 
     if let Ok(mut registry) = runtime_registry().lock() {
@@ -171,6 +176,7 @@ pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
             fallback_reason: runtime.fallback_reason,
             capture_started_at_ms: runtime.last_capture_started_at_ms,
             capture_duration_ms: runtime.last_capture_duration_ms,
+            capture_error: runtime.last_capture_error,
         },
     )
 }
@@ -197,9 +203,17 @@ pub fn submit_captured_frame(
         runtime.bytes_len = frame.bytes_len;
         runtime.preview_available = frame.preview_available;
         runtime.preview_updated_at_ms = frame.preview_updated_at_ms;
+        let had_fallback = frame.fallback_reason.is_some();
         runtime.fallback_reason = frame.fallback_reason;
         runtime.last_capture_started_at_ms = frame.capture_started_at_ms;
         runtime.last_capture_duration_ms = frame.capture_duration_ms;
+        runtime.last_capture_error = frame.capture_error.clone();
+        if had_fallback {
+            runtime.consecutive_fallback_count =
+                runtime.consecutive_fallback_count.saturating_add(1);
+        } else {
+            runtime.consecutive_fallback_count = 0;
+        }
         if runtime.first_frame_latency_ms.is_none() {
             runtime.first_frame_latency_ms =
                 Some(frame.meta.ts_ms.saturating_sub(runtime.started_at_ms));
@@ -237,7 +251,8 @@ pub fn fail_window_stream(session_id: &str, error: String) -> Option<WindowStrea
         && let Some(runtime) = registry.get_mut(session_id)
     {
         runtime.state = WindowStreamState::Failed;
-        runtime.error = Some(error);
+        runtime.error = Some(error.clone());
+        runtime.last_capture_error = Some(error);
         updated = Some(runtime.clone());
     }
     updated

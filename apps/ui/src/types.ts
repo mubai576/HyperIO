@@ -105,6 +105,8 @@ export type WindowStreamSession = {
   first_frame_latency_ms?: number | null;
   last_capture_started_at_ms?: number | null;
   last_capture_duration_ms?: number | null;
+  consecutive_fallback_count: number;
+  last_capture_error?: string | null;
 };
 
 export type WindowStreamPreview = {

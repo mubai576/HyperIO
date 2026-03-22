@@ -665,6 +665,7 @@ fn capture_once(
     let meta = query_window_frame_meta(hwnd)?;
     let capture = capture_frame(hwnd, &meta, provider)?;
     let capture_duration_ms = now_ms().saturating_sub(capture_started_at_ms);
+    let capture_error = capture.fallback_reason.clone();
 
     Ok(CaptureOutput {
         frame: hyperio::stream::CapturedFrame {
@@ -685,6 +686,7 @@ fn capture_once(
             fallback_reason: capture.fallback_reason,
             capture_started_at_ms: Some(capture_started_at_ms),
             capture_duration_ms: Some(capture_duration_ms),
+            capture_error,
         },
         preview_png: capture.preview_png,
     })

@@ -98,6 +98,8 @@ pub struct WindowStreamSession {
     pub first_frame_latency_ms: Option<u64>,
     pub last_capture_started_at_ms: Option<u64>,
     pub last_capture_duration_ms: Option<u64>,
+    pub consecutive_fallback_count: u64,
+    pub last_capture_error: Option<String>,
 }
 
 pub struct AppState {
@@ -259,6 +261,8 @@ impl AppState {
             first_frame_latency_ms: runtime.first_frame_latency_ms,
             last_capture_started_at_ms: runtime.last_capture_started_at_ms,
             last_capture_duration_ms: runtime.last_capture_duration_ms,
+            consecutive_fallback_count: runtime.consecutive_fallback_count,
+            last_capture_error: runtime.last_capture_error,
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -319,6 +323,8 @@ impl AppState {
                             session.first_frame_latency_ms = runtime.first_frame_latency_ms;
                             session.last_capture_started_at_ms = runtime.last_capture_started_at_ms;
                             session.last_capture_duration_ms = runtime.last_capture_duration_ms;
+                            session.consecutive_fallback_count = runtime.consecutive_fallback_count;
+                            session.last_capture_error = runtime.last_capture_error;
                         }
                         session
                     })

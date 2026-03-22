@@ -484,6 +484,13 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                           : ""}
                       </div>
                       <div className="device-meta">
+                        Diagnostics fallback-streak{" "}
+                        {session.consecutive_fallback_count}
+                        {session.last_capture_error
+                          ? ` 路 last ${session.last_capture_error}`
+                          : ""}
+                      </div>
+                      <div className="device-meta">
                         Preview{" "}
                         {session.preview_available
                           ? session.preview_updated_at_ms &&
