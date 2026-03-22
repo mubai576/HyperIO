@@ -87,6 +87,21 @@ const eventTone = (event: WindowStreamEvent) => {
   return "neutral";
 };
 
+const eventIsAnomalous = (event: WindowStreamEvent) => {
+  if (
+    event.event === "failed" ||
+    event.event === "fallback" ||
+    event.event === "recovered"
+  ) {
+    return true;
+  }
+  if (event.event === "first_frame") {
+    const latency = Number(event.message.match(/latency_ms=(\d+)/)?.[1] ?? 0);
+    return latency > SLOW_FIRST_FRAME_MS;
+  }
+  return false;
+};
+
 export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const {
     pendingPeers,
@@ -112,6 +127,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const { showToast } = useToast();
   const [busyPeerId, setBusyPeerId] = useState<string | null>(null);
   const [previewNowMs, setPreviewNowMs] = useState(() => Date.now());
+  const [onlyAnomalies, setOnlyAnomalies] = useState(true);
 
   const onlineCount = filteredPeers.filter(
     (peer) => peer.connected_online
@@ -216,6 +232,13 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                 {localDisplay.screen_w ?? 1920} x{" "}
                 {localDisplay.screen_h ?? 1080}
               </span>
+              <button
+                className="btn ghost tiny-btn"
+                type="button"
+                onClick={() => setOnlyAnomalies((current) => !current)}
+              >
+                {onlyAnomalies ? "仅异常事件" : "全部事件"}
+              </button>
             </div>
           </div>
         </div>
@@ -531,7 +554,12 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       ) : null}
                       {streamEvents[session.session_id]?.length ? (
                         <div className="stream-event-list">
-                          {streamEvents[session.session_id]
+                          {(onlyAnomalies
+                            ? streamEvents[session.session_id].filter(
+                                eventIsAnomalous
+                              )
+                            : streamEvents[session.session_id]
+                          )
                             .slice(-4)
                             .map((event, index) => (
                               <div
