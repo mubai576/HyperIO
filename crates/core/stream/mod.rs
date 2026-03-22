@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -79,6 +79,17 @@ pub struct CapturedFrame {
     pub capture_error: Option<String>,
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct WindowStreamEvent {
+    pub session_id: String,
+    pub ts_ms: u64,
+    pub event: String,
+    pub capture_provider: CaptureProvider,
+    pub effective_capture_provider: CaptureProvider,
+    pub capture_backend: CaptureBackend,
+    pub message: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct StartWindowStreamRequest {
     pub session_id: String,
@@ -91,9 +102,24 @@ fn runtime_registry() -> &'static Mutex<HashMap<String, WindowStreamRuntime>> {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn event_registry() -> &'static Mutex<VecDeque<WindowStreamEvent>> {
+    static REGISTRY: OnceLock<Mutex<VecDeque<WindowStreamEvent>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(VecDeque::with_capacity(512)))
+}
+
 pub fn init() {
     let _ = runtime_registry();
+    let _ = event_registry();
     crate::logln!("[stream] init");
+}
+
+fn push_event(event: WindowStreamEvent) {
+    if let Ok(mut events) = event_registry().lock() {
+        if events.len() >= 512 {
+            let _ = events.pop_front();
+        }
+        events.push_back(event);
+    }
 }
 
 pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRuntime {
@@ -135,6 +161,15 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         runtime.window_id,
         runtime.capture_provider
     );
+    push_event(WindowStreamEvent {
+        session_id: request.session_id,
+        ts_ms: now_ms(),
+        event: "start".to_string(),
+        capture_provider: runtime.capture_provider,
+        effective_capture_provider: runtime.effective_capture_provider,
+        capture_backend: runtime.capture_backend,
+        message: format!("window={} provider={:?}", runtime.window_id, runtime.capture_provider),
+    });
 
     runtime
 }
@@ -161,6 +196,15 @@ pub fn mark_window_streaming(session_id: &str) -> Option<WindowStreamRuntime> {
                 session_id,
                 runtime.capture_provider
             );
+            push_event(WindowStreamEvent {
+                session_id: session_id.to_string(),
+                ts_ms: now_ms(),
+                event: "streaming".to_string(),
+                capture_provider: runtime.capture_provider,
+                effective_capture_provider: runtime.effective_capture_provider,
+                capture_backend: runtime.capture_backend,
+                message: format!("provider={:?}", runtime.capture_provider),
+            });
         }
         updated = Some(runtime.clone());
     }
@@ -241,6 +285,21 @@ pub fn submit_captured_frame(
                 runtime.bytes_len,
                 runtime.preview_available
             );
+            push_event(WindowStreamEvent {
+                session_id: session_id.to_string(),
+                ts_ms: frame.meta.ts_ms,
+                event: "first_frame".to_string(),
+                capture_provider: runtime.capture_provider,
+                effective_capture_provider: runtime.effective_capture_provider,
+                capture_backend: runtime.capture_backend,
+                message: format!(
+                    "latency_ms={} capture_ms={} bytes={} preview={}",
+                    runtime.first_frame_latency_ms.unwrap_or_default(),
+                    runtime.last_capture_duration_ms.unwrap_or_default(),
+                    runtime.bytes_len,
+                    runtime.preview_available
+                ),
+            });
         }
         if had_fallback {
             crate::logln!(
@@ -251,6 +310,19 @@ pub fn submit_captured_frame(
                 runtime.consecutive_fallback_count,
                 runtime.last_capture_error.as_deref().unwrap_or("unknown")
             );
+            push_event(WindowStreamEvent {
+                session_id: session_id.to_string(),
+                ts_ms: frame.meta.ts_ms,
+                event: "fallback".to_string(),
+                capture_provider: runtime.capture_provider,
+                effective_capture_provider: runtime.effective_capture_provider,
+                capture_backend: runtime.capture_backend,
+                message: format!(
+                    "streak={} reason={}",
+                    runtime.consecutive_fallback_count,
+                    runtime.last_capture_error.as_deref().unwrap_or("unknown")
+                ),
+            });
         } else if previous_fallback_count > 0 {
             crate::logln!(
                 "[stream] event=recovered session={} backend={:?} previous_fallback_streak={} capture_ms={}",
@@ -259,6 +331,19 @@ pub fn submit_captured_frame(
                 previous_fallback_count,
                 runtime.last_capture_duration_ms.unwrap_or_default()
             );
+            push_event(WindowStreamEvent {
+                session_id: session_id.to_string(),
+                ts_ms: frame.meta.ts_ms,
+                event: "recovered".to_string(),
+                capture_provider: runtime.capture_provider,
+                effective_capture_provider: runtime.effective_capture_provider,
+                capture_backend: runtime.capture_backend,
+                message: format!(
+                    "previous_fallback_streak={} capture_ms={}",
+                    previous_fallback_count,
+                    runtime.last_capture_duration_ms.unwrap_or_default()
+                ),
+            });
         }
         updated = Some(runtime.clone());
     }
@@ -304,6 +389,20 @@ pub fn fail_window_stream(session_id: &str, error: String) -> Option<WindowStrea
             runtime.consecutive_fallback_count,
             runtime.last_capture_error.as_deref().unwrap_or("unknown")
         );
+        push_event(WindowStreamEvent {
+            session_id: session_id.to_string(),
+            ts_ms: now_ms(),
+            event: "failed".to_string(),
+            capture_provider: runtime.capture_provider,
+            effective_capture_provider: runtime.effective_capture_provider,
+            capture_backend: runtime.capture_backend,
+            message: format!(
+                "frames={} fallback_streak={} error={}",
+                runtime.frame_count,
+                runtime.consecutive_fallback_count,
+                runtime.last_capture_error.as_deref().unwrap_or("unknown")
+            ),
+        });
         updated = Some(runtime.clone());
     }
     updated
@@ -318,6 +417,23 @@ pub fn list_window_stream_runtimes() -> Vec<WindowStreamRuntime> {
         .lock()
         .map(|registry| registry.values().cloned().collect())
         .unwrap_or_default()
+}
+
+pub fn list_window_stream_events(session_ids: &[String], limit: usize) -> Vec<WindowStreamEvent> {
+    let Ok(events) = event_registry().lock() else {
+        return Vec::new();
+    };
+    let session_filter = !session_ids.is_empty();
+    events
+        .iter()
+        .rev()
+        .filter(|event| !session_filter || session_ids.iter().any(|id| id == &event.session_id))
+        .take(limit.max(1))
+        .cloned()
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect()
 }
 
 fn now_ms() -> u64 {

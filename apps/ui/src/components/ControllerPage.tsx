@@ -32,6 +32,7 @@ export function ControllerPage(props: ControllerPageProps) {
         streamableWindows={streams.windows}
         streamSessions={streams.sessions}
         streamPreviews={streams.frameResources}
+        streamEvents={streams.eventsBySession}
         streamLoading={streams.loading}
         openWindowStream={async (window) => {
           await streams.openWindowStream(window);

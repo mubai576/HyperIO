@@ -134,3 +134,13 @@ export type WindowFrameResource = {
   bytes_len: number;
   updated_at_ms: number;
 };
+
+export type WindowStreamEvent = {
+  session_id: string;
+  ts_ms: number;
+  event: string;
+  capture_provider: CaptureProvider;
+  effective_capture_provider: CaptureProvider;
+  capture_backend: CaptureBackend;
+  message: string;
+};

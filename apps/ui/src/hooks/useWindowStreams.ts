@@ -4,6 +4,7 @@ import type {
   PeerInfo,
   StreamableWindowInfo,
   WindowFrameResource,
+  WindowStreamEvent,
   WindowStreamFrameSnapshot,
   WindowStreamSession,
 } from "../types";
@@ -19,6 +20,9 @@ export function useWindowStreams(peers: PeerInfo[]) {
   >({});
   const [frameResources, setFrameResources] = useState<
     Record<string, WindowFrameResource>
+  >({});
+  const [eventsBySession, setEventsBySession] = useState<
+    Record<string, WindowStreamEvent[]>
   >({});
   const frameResourcesRef = useRef<Record<string, WindowFrameResource>>({});
   const [loading, setLoading] = useState(false);
@@ -152,6 +156,50 @@ export function useWindowStreams(peers: PeerInfo[]) {
     };
   }, [sessions]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const refreshEvents = async () => {
+      if (sessions.length === 0) {
+        if (!cancelled) {
+          setEventsBySession({});
+        }
+        return;
+      }
+
+      const events = await invoke<WindowStreamEvent[]>(
+        "list_window_stream_events",
+        {
+          sessionIds: sessions.map((session) => session.session_id),
+          limit: 96,
+        }
+      );
+
+      if (cancelled) {
+        return;
+      }
+
+      const grouped: Record<string, WindowStreamEvent[]> = {};
+      for (const event of events) {
+        if (!grouped[event.session_id]) {
+          grouped[event.session_id] = [];
+        }
+        grouped[event.session_id].push(event);
+      }
+      setEventsBySession(grouped);
+    };
+
+    void refreshEvents();
+    const id = window.setInterval(() => {
+      void refreshEvents();
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [sessions]);
+
   const openWindowStream = async (window: StreamableWindowInfo) => {
     const session = await invoke<WindowStreamSession>("open_window_stream", {
       window,
@@ -192,6 +240,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
     sessions,
     frameSnapshots,
     frameResources,
+    eventsBySession,
     loading,
     openWindowStream,
     closeWindowStream,

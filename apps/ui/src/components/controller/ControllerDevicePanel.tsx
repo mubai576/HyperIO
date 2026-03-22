@@ -5,6 +5,7 @@ import type {
   PeerInfo,
   StreamableWindowInfo,
   WindowFrameResource,
+  WindowStreamEvent,
   WindowStreamSession,
 } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
@@ -28,6 +29,7 @@ type ControllerDevicePanelProps = {
   streamableWindows: StreamableWindowInfo[];
   streamSessions: WindowStreamSession[];
   streamPreviews: Record<string, WindowFrameResource>;
+  streamEvents: Record<string, WindowStreamEvent[]>;
   streamLoading: boolean;
   openWindowStream: (window: StreamableWindowInfo) => Promise<void>;
   closeWindowStream: (sessionId: string) => Promise<void>;
@@ -89,6 +91,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
     streamableWindows,
     streamSessions,
     streamPreviews,
+    streamEvents,
     streamLoading,
     openWindowStream,
     closeWindowStream,
@@ -505,6 +508,18 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                       {session.fallback_reason ? (
                         <div className="device-meta">
                           Fallback {session.fallback_reason}
+                        </div>
+                      ) : null}
+                      {streamEvents[session.session_id]?.length ? (
+                        <div className="device-meta">
+                          Events{" "}
+                          {streamEvents[session.session_id]
+                            .slice(-4)
+                            .map(
+                              (event) =>
+                                `${new Date(event.ts_ms).toLocaleTimeString()} ${event.event} ${event.message}`
+                            )
+                            .join(" | ")}
                         </div>
                       ) : null}
                     </div>

@@ -66,6 +66,14 @@ pub(crate) fn list_window_stream_frame_snapshots(
 }
 
 #[tauri::command]
+pub(crate) fn list_window_stream_events(
+    session_ids: Vec<String>,
+    limit: Option<usize>,
+) -> Vec<hyperio::stream::WindowStreamEvent> {
+    hyperio::stream::list_window_stream_events(&session_ids, limit.unwrap_or(64))
+}
+
+#[tauri::command]
 pub(crate) fn get_window_frame_resource(
     resource_id: String,
 ) -> Option<crate::window_capture::WindowFrameResource> {
