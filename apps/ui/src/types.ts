@@ -103,10 +103,18 @@ export type WindowStreamPreview = {
 
 export type WindowStreamFrameSnapshot = {
   session_id: string;
-  data_url: string;
+  resource_id: string;
   updated_at_ms: number;
   width: number;
   height: number;
   pixel_format: string;
   bytes_len: number;
+};
+
+export type WindowFrameResource = {
+  resource_id: string;
+  data_url: string;
+  mime_type: string;
+  bytes_len: number;
+  updated_at_ms: number;
 };

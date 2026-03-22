@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   PeerInfo,
   StreamableWindowInfo,
+  WindowFrameResource,
   WindowStreamFrameSnapshot,
   WindowStreamSession,
 } from "../types";
@@ -16,12 +17,20 @@ export function useWindowStreams(peers: PeerInfo[]) {
   const [frameSnapshots, setFrameSnapshots] = useState<
     Record<string, WindowStreamFrameSnapshot>
   >({});
+  const [frameResources, setFrameResources] = useState<
+    Record<string, WindowFrameResource>
+  >({});
+  const frameResourcesRef = useRef<Record<string, WindowFrameResource>>({});
   const [loading, setLoading] = useState(false);
 
   const defaultHostPeerId =
     peers.find((peer) => peer.connected_online)?.id ??
     peers.find((peer) => peer.discovery_online)?.id ??
     "local";
+
+  useEffect(() => {
+    frameResourcesRef.current = frameResources;
+  }, [frameResources]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +71,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
       if (sessions.length === 0) {
         if (!cancelled) {
           setFrameSnapshots({});
+          setFrameResources({});
         }
         return;
       }
@@ -83,6 +93,51 @@ export function useWindowStreams(peers: PeerInfo[]) {
             (snapshot) => [snapshot.session_id, snapshot] as const
           )
         )
+      );
+
+      const nextResourceIds = new Set(
+        nextSnapshots.map((snapshot) => snapshot.resource_id)
+      );
+      const missingResourceIds = nextSnapshots
+        .map((snapshot) => snapshot.resource_id)
+        .filter((resourceId) => !frameResourcesRef.current[resourceId]);
+
+      if (missingResourceIds.length > 0) {
+        const resources = await Promise.all(
+          missingResourceIds.map((resourceId) =>
+            invoke<WindowFrameResource | null>("get_window_frame_resource", {
+              resourceId,
+            })
+          )
+        );
+
+        if (cancelled) {
+          return;
+        }
+
+        setFrameResources((current) => {
+          const next = Object.fromEntries(
+            Object.entries(current).filter(([resourceId]) =>
+              nextResourceIds.has(resourceId)
+            )
+          ) as Record<string, WindowFrameResource>;
+          for (const resource of resources) {
+            if (resource) {
+              next[resource.resource_id] = resource;
+            }
+          }
+          return next;
+        });
+        return;
+      }
+
+      setFrameResources(
+        (current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(([resourceId]) =>
+              nextResourceIds.has(resourceId)
+            )
+          ) as Record<string, WindowFrameResource>
       );
     };
 
@@ -136,6 +191,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
     windows,
     sessions,
     frameSnapshots,
+    frameResources,
     loading,
     openWindowStream,
     closeWindowStream,

@@ -4,7 +4,7 @@ import type {
   LocalDisplayInfo,
   PeerInfo,
   StreamableWindowInfo,
-  WindowStreamFrameSnapshot,
+  WindowFrameResource,
   WindowStreamSession,
 } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
@@ -27,7 +27,7 @@ type ControllerDevicePanelProps = {
   onSelect: (deviceId: string) => void;
   streamableWindows: StreamableWindowInfo[];
   streamSessions: WindowStreamSession[];
-  streamPreviews: Record<string, WindowStreamFrameSnapshot>;
+  streamPreviews: Record<string, WindowFrameResource>;
   streamLoading: boolean;
   openWindowStream: (window: StreamableWindowInfo) => Promise<void>;
   closeWindowStream: (sessionId: string) => Promise<void>;

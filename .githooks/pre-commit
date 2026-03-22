@@ -11,19 +11,24 @@ prettier_files="$(printf '%s\n' "$ui_relative_files" | grep -E '\.(css|html|json
 eslint_files="$(printf '%s\n' "$ui_relative_files" | grep -E '\.(js|mjs|ts|tsx)$' || true)"
 
 if [ -n "$prettier_files" ]; then
-  echo "[pre-commit] ui prettier check (staged files)"
+  echo "[pre-commit] ui prettier format (staged files)"
   (
     cd apps/ui
+    # 自动格式化
     # shellcheck disable=SC2086
-    npm exec -- prettier --check -- $prettier_files
+    npm exec -- prettier --write -- $prettier_files
   )
 fi
 
 if [ -n "$eslint_files" ]; then
-  echo "[pre-commit] ui lint (staged files)"
+  echo "[pre-commit] ui eslint fix (staged files)"
   (
     cd apps/ui
+    # 自动修复
     # shellcheck disable=SC2086
-    npm exec -- eslint -- $eslint_files
+    npm exec -- eslint --fix -- $eslint_files
   )
 fi
+
+# ⚠️ 关键：把修改后的文件重新加入暂存区
+printf '%s\n' "$ui_files" | xargs git add

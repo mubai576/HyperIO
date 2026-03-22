@@ -3,7 +3,7 @@ import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
 import type {
   LocalDisplayInfo,
   PeerInfo,
-  WindowStreamFrameSnapshot,
+  WindowFrameResource,
   WindowStreamSession,
 } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
@@ -29,7 +29,7 @@ type ControllerLayoutCanvasProps = {
       renderHeight: number;
     }
   >;
-  windowPreviews: Record<string, WindowStreamFrameSnapshot>;
+  windowPreviews: Record<string, WindowFrameResource>;
   draggingWindowId: string | null;
   canvasRef: Ref<HTMLDivElement>;
   onSelect: (deviceId: string) => void;

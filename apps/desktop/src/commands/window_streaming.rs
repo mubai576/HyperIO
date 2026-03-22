@@ -64,3 +64,10 @@ pub(crate) fn list_window_stream_frame_snapshots(
 ) -> Vec<crate::window_capture::WindowStreamFrameSnapshot> {
     crate::window_capture::list_window_stream_frame_snapshots(&session_ids)
 }
+
+#[tauri::command]
+pub(crate) fn get_window_frame_resource(
+    resource_id: String,
+) -> Option<crate::window_capture::WindowFrameResource> {
+    crate::window_capture::get_frame_resource(&resource_id)
+}

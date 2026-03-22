@@ -19,12 +19,21 @@ pub(crate) struct WindowStreamPreview {
 #[derive(Clone, serde::Serialize)]
 pub(crate) struct WindowStreamFrameSnapshot {
     pub session_id: String,
-    pub data_url: String,
+    pub resource_id: String,
     pub updated_at_ms: u64,
     pub width: u32,
     pub height: u32,
     pub pixel_format: String,
     pub bytes_len: usize,
+}
+
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct WindowFrameResource {
+    pub resource_id: String,
+    pub data_url: String,
+    pub mime_type: String,
+    pub bytes_len: usize,
+    pub updated_at_ms: u64,
 }
 
 struct WindowFrameMeta {
@@ -126,6 +135,11 @@ fn snapshot_registry() -> &'static Mutex<HashMap<String, WindowStreamFrameSnapsh
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn frame_resource_registry() -> &'static Mutex<HashMap<String, WindowFrameResource>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, WindowFrameResource>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 pub(crate) fn get_window_stream_preview(session_id: &str) -> Option<WindowStreamPreview> {
     preview_registry().lock().ok()?.get(session_id).cloned()
 }
@@ -148,6 +162,10 @@ pub(crate) fn list_window_stream_frame_snapshots(
     session_ids.iter().filter_map(|session_id| registry.get(session_id).cloned()).collect()
 }
 
+pub(crate) fn get_frame_resource(resource_id: &str) -> Option<WindowFrameResource> {
+    frame_resource_registry().lock().ok()?.get(resource_id).cloned()
+}
+
 fn update_window_stream_preview(
     session_id: &str,
     png_bytes: &[u8],
@@ -161,6 +179,7 @@ fn update_window_stream_preview(
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(png_bytes)
     );
+    let resource_id = format!("{session_id}:{ts_ms}");
     if let Ok(mut registry) = preview_registry().lock() {
         registry.insert(
             session_id.to_string(),
@@ -178,12 +197,24 @@ fn update_window_stream_preview(
             session_id.to_string(),
             WindowStreamFrameSnapshot {
                 session_id: session_id.to_string(),
-                data_url,
+                resource_id: resource_id.clone(),
                 updated_at_ms: ts_ms,
                 width,
                 height,
                 pixel_format: pixel_format.to_string(),
                 bytes_len,
+            },
+        );
+    }
+    if let Ok(mut registry) = frame_resource_registry().lock() {
+        registry.insert(
+            resource_id.clone(),
+            WindowFrameResource {
+                resource_id,
+                data_url,
+                mime_type: "image/png".to_string(),
+                bytes_len,
+                updated_at_ms: ts_ms,
             },
         );
     }
@@ -195,6 +226,10 @@ fn remove_window_stream_preview(session_id: &str) {
     }
     if let Ok(mut registry) = snapshot_registry().lock() {
         registry.remove(session_id);
+    }
+    if let Ok(mut registry) = frame_resource_registry().lock() {
+        let prefix = format!("{session_id}:");
+        registry.retain(|resource_id, _| !resource_id.starts_with(&prefix));
     }
 }
 

@@ -31,7 +31,7 @@ export function ControllerPage(props: ControllerPageProps) {
         onSelect={layout.handleScreenClick}
         streamableWindows={streams.windows}
         streamSessions={streams.sessions}
-        streamPreviews={streams.frameSnapshots}
+        streamPreviews={streams.frameResources}
         streamLoading={streams.loading}
         openWindowStream={async (window) => {
           await streams.openWindowStream(window);
@@ -54,7 +54,7 @@ export function ControllerPage(props: ControllerPageProps) {
         selectedSide={layout.selectedSide}
         sharedEdge={layout.sharedEdge}
         windowSessions={layout.renderWindowSessions}
-        windowPreviews={streams.frameSnapshots}
+        windowPreviews={streams.frameResources}
         draggingWindowId={layout.draggingWindowId}
         canvasRef={layout.canvasRef}
         onSelect={layout.handleScreenClick}
