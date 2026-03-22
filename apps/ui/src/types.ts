@@ -83,4 +83,6 @@ export type WindowStreamSession = {
   source_x: number;
   source_y: number;
   minimized: boolean;
+  pixel_format: string;
+  bytes_len: number;
 };

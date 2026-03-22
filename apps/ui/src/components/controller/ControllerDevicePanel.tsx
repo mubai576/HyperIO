@@ -441,6 +441,16 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         源窗口 {session.source_x}, {session.source_y}
                         {session.minimized ? " · 已最小化" : ""}
                       </div>
+                      <div className="device-meta">
+                        帧格式 {session.pixel_format} · 数据 {session.bytes_len}{" "}
+                        B
+                      </div>
+                      <div className="device-meta">
+                        Provider{" "}
+                        {session.pixel_format === "metadata_only"
+                          ? "metadata"
+                          : session.pixel_format}
+                      </div>
                     </div>
                     <button
                       className="btn tiny-btn ghost"

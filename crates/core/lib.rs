@@ -87,6 +87,8 @@ pub struct WindowStreamSession {
     pub source_x: i32,
     pub source_y: i32,
     pub minimized: bool,
+    pub pixel_format: String,
+    pub bytes_len: usize,
 }
 
 pub struct AppState {
@@ -220,6 +222,8 @@ impl AppState {
             source_x: runtime.source_x,
             source_y: runtime.source_y,
             minimized: runtime.minimized,
+            pixel_format: runtime.pixel_format,
+            bytes_len: runtime.bytes_len,
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -269,6 +273,8 @@ impl AppState {
                             session.source_x = runtime.source_x;
                             session.source_y = runtime.source_y;
                             session.minimized = runtime.minimized;
+                            session.pixel_format = runtime.pixel_format;
+                            session.bytes_len = runtime.bytes_len;
                         }
                         session
                     })

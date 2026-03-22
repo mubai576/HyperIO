@@ -12,14 +12,86 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-fn capture_once(window_id: &str) -> Result<hyperio::stream::CapturedFrame, String> {
+struct WindowFrameMeta {
+    ts_ms: u64,
+    source_x: i32,
+    source_y: i32,
+    width: u32,
+    height: u32,
+    minimized: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CaptureProviderKind {
+    MetadataOnly,
+    WindowsGraphicsCapture,
+}
+
+trait PixelCaptureProvider {
+    fn kind(&self) -> CaptureProviderKind;
+    fn capture(
+        &self,
+        hwnd: windows_sys::Win32::Foundation::HWND,
+        meta: &WindowFrameMeta,
+    ) -> Result<(String, usize), String>;
+}
+
+struct MetadataOnlyProvider;
+
+impl PixelCaptureProvider for MetadataOnlyProvider {
+    fn kind(&self) -> CaptureProviderKind {
+        CaptureProviderKind::MetadataOnly
+    }
+
+    fn capture(
+        &self,
+        _hwnd: windows_sys::Win32::Foundation::HWND,
+        meta: &WindowFrameMeta,
+    ) -> Result<(String, usize), String> {
+        if meta.width == 0 || meta.height == 0 {
+            return Err("empty_frame".to_string());
+        }
+        Ok(("metadata_only".to_string(), 0))
+    }
+}
+
+struct WindowsGraphicsCaptureProvider;
+
+impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
+    fn kind(&self) -> CaptureProviderKind {
+        CaptureProviderKind::WindowsGraphicsCapture
+    }
+
+    fn capture(
+        &self,
+        _hwnd: windows_sys::Win32::Foundation::HWND,
+        meta: &WindowFrameMeta,
+    ) -> Result<(String, usize), String> {
+        if meta.width == 0 || meta.height == 0 {
+            return Err("empty_frame".to_string());
+        }
+
+        Err("windows_graphics_capture_not_implemented".to_string())
+    }
+}
+
+fn selected_capture_provider() -> Box<dyn PixelCaptureProvider> {
+    match std::env::var("HYPERIO_CAPTURE_PROVIDER")
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "wgc" | "windows_graphics_capture" => Box::new(WindowsGraphicsCaptureProvider),
+        _ => Box::new(MetadataOnlyProvider),
+    }
+}
+
+fn query_window_frame_meta(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+) -> Result<WindowFrameMeta, String> {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowRect, IsIconic, IsWindow, IsWindowVisible,
-    };
-
-    let Some(hwnd) = parse_window_handle(window_id) else {
-        return Err("invalid_window_handle".to_string());
     };
 
     if unsafe { IsWindow(hwnd) } == 0 || unsafe { IsWindowVisible(hwnd) } == 0 {
@@ -35,17 +107,53 @@ fn capture_once(window_id: &str) -> Result<hyperio::stream::CapturedFrame, Strin
     let height = rect.bottom.saturating_sub(rect.top).max(0) as u32;
     let minimized = unsafe { IsIconic(hwnd) } != 0;
 
+    Ok(WindowFrameMeta {
+        ts_ms: now_ms(),
+        source_x: rect.left,
+        source_y: rect.top,
+        width,
+        height,
+        minimized,
+    })
+}
+
+fn capture_frame_pixels(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    meta: &WindowFrameMeta,
+) -> Result<(String, usize), String> {
+    let provider = selected_capture_provider();
+    match provider.capture(hwnd, meta) {
+        Ok(result) => Ok(result),
+        Err(error) if provider.kind() == CaptureProviderKind::WindowsGraphicsCapture => {
+            hyperio::core::log::append_console_log_line(&format!(
+                "[window_capture] provider=wgc fallback=metadata_only reason={}",
+                error
+            ));
+            MetadataOnlyProvider.capture(hwnd, meta)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn capture_once(window_id: &str) -> Result<hyperio::stream::CapturedFrame, String> {
+    let Some(hwnd) = parse_window_handle(window_id) else {
+        return Err("invalid_window_handle".to_string());
+    };
+
+    let meta = query_window_frame_meta(hwnd)?;
+    let (pixel_format, bytes_len) = capture_frame_pixels(hwnd, &meta)?;
+
     Ok(hyperio::stream::CapturedFrame {
         meta: hyperio::stream::CapturedFrameMeta {
-            ts_ms: now_ms(),
-            width,
-            height,
-            source_x: rect.left,
-            source_y: rect.top,
-            minimized,
+            ts_ms: meta.ts_ms,
+            width: meta.width,
+            height: meta.height,
+            source_x: meta.source_x,
+            source_y: meta.source_y,
+            minimized: meta.minimized,
         },
-        pixel_format: "metadata_only".to_string(),
-        bytes_len: 0,
+        pixel_format,
+        bytes_len,
     })
 }
 
@@ -67,7 +175,7 @@ pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String
 
             match capture_once(&window_id) {
                 Ok(frame) => {
-                    let _ = hyperio::stream::submit_captured_frame(&session_id, frame.meta);
+                    let _ = hyperio::stream::submit_captured_frame(&session_id, frame);
                 }
                 Err(error) => {
                     let _ = hyperio::stream::fail_window_stream(&session_id, error);

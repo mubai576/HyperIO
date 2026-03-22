@@ -24,6 +24,8 @@ pub struct WindowStreamRuntime {
     pub source_width: u32,
     pub source_height: u32,
     pub minimized: bool,
+    pub pixel_format: String,
+    pub bytes_len: usize,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -73,6 +75,8 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         source_width: 0,
         source_height: 0,
         minimized: false,
+        pixel_format: "unknown".to_string(),
+        bytes_len: 0,
     };
 
     if let Ok(mut registry) = runtime_registry().lock() {
@@ -108,20 +112,24 @@ pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
     let runtime = get_window_stream_runtime(session_id)?;
     submit_captured_frame(
         session_id,
-        CapturedFrameMeta {
-            ts_ms: now_ms(),
-            width: runtime.source_width.max(1),
-            height: runtime.source_height.max(1),
-            source_x: runtime.source_x,
-            source_y: runtime.source_y,
-            minimized: runtime.minimized,
+        CapturedFrame {
+            meta: CapturedFrameMeta {
+                ts_ms: now_ms(),
+                width: runtime.source_width.max(1),
+                height: runtime.source_height.max(1),
+                source_x: runtime.source_x,
+                source_y: runtime.source_y,
+                minimized: runtime.minimized,
+            },
+            pixel_format: runtime.pixel_format,
+            bytes_len: runtime.bytes_len,
         },
     )
 }
 
 pub fn submit_captured_frame(
     session_id: &str,
-    frame: CapturedFrameMeta,
+    frame: CapturedFrame,
 ) -> Option<WindowStreamRuntime> {
     let mut updated = None;
     if let Ok(mut registry) = runtime_registry().lock()
@@ -129,12 +137,14 @@ pub fn submit_captured_frame(
     {
         runtime.state = WindowStreamState::Streaming;
         runtime.frame_count = runtime.frame_count.saturating_add(1);
-        runtime.last_frame_ts_ms = Some(frame.ts_ms);
-        runtime.source_x = frame.source_x;
-        runtime.source_y = frame.source_y;
-        runtime.source_width = frame.width;
-        runtime.source_height = frame.height;
-        runtime.minimized = frame.minimized;
+        runtime.last_frame_ts_ms = Some(frame.meta.ts_ms);
+        runtime.source_x = frame.meta.source_x;
+        runtime.source_y = frame.meta.source_y;
+        runtime.source_width = frame.meta.width;
+        runtime.source_height = frame.meta.height;
+        runtime.minimized = frame.meta.minimized;
+        runtime.pixel_format = frame.pixel_format;
+        runtime.bytes_len = frame.bytes_len;
         updated = Some(runtime.clone());
     }
     updated
