@@ -836,7 +836,6 @@ pub(crate) fn spawn_window_capture_monitor(
     state: std::sync::Arc<hyperio::AppState>,
     session_id: String,
     window_id: String,
-    host_peer_id: String,
 ) {
     std::thread::spawn(move || {
         let _ = hyperio::stream::mark_window_streaming(&session_id);
@@ -870,18 +869,28 @@ pub(crate) fn spawn_window_capture_monitor(
                         get_window_stream_preview(&session_id).map(|preview| preview.data_url);
                     let _ = hyperio::stream::submit_captured_frame(&session_id, capture.frame);
                     if let Some(session) = state.get_window_stream_session(&session_id) {
+                        if session.host_peer_id.is_empty() {
+                            continue;
+                        }
                         if let Some(payload) =
                             state.build_remote_window_stream_payload(&session, preview_data_url)
                         {
-                            state.send_window_stream_surface(&host_peer_id, payload);
+                            state.send_window_stream_surface(&session.host_peer_id, payload);
                         } else {
-                            state.send_window_stream_close(&host_peer_id, session.session_id);
+                            state.send_window_stream_close(
+                                &session.host_peer_id,
+                                session.session_id,
+                            );
                         }
                     }
                 }
                 Err(error) => {
                     remove_window_stream_preview(&session_id);
-                    state.send_window_stream_close(&host_peer_id, session_id.clone());
+                    if let Some(session) = state.get_window_stream_session(&session_id)
+                        && !session.host_peer_id.is_empty()
+                    {
+                        state.send_window_stream_close(&session.host_peer_id, session_id.clone());
+                    }
                     let _ = hyperio::stream::fail_window_stream(&session_id, error);
                     return;
                 }

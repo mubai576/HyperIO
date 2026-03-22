@@ -25,7 +25,6 @@ pub(crate) fn open_window_stream(
         state.inner().clone(),
         session.session_id.clone(),
         source_window_id,
-        session.host_peer_id.clone(),
     );
     session
 }

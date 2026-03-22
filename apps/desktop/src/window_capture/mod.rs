@@ -14,7 +14,6 @@ pub(crate) fn spawn_window_capture_monitor(
     _state: std::sync::Arc<HyperIO::AppState>,
     _session_id: String,
     _window_id: String,
-    _host_peer_id: String,
 ) {
 }
 

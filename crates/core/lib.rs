@@ -291,12 +291,22 @@ impl AppState {
         if let Ok(mut sessions) = self.window_stream_sessions.write()
             && let Some(session) = sessions.iter_mut().find(|item| item.session_id == session_id)
         {
+            let previous_host_peer_id = session.host_peer_id.clone();
             session.x = x;
             session.y = y;
+            session.host_peer_id = self
+                .pick_window_stream_host_peer(x, y, session.width, session.height)
+                .unwrap_or_default();
+
+            if !previous_host_peer_id.is_empty() && previous_host_peer_id != session.host_peer_id {
+                self.sessions
+                    .send_window_stream_close(&previous_host_peer_id, session.session_id.clone());
+            }
+
             let payload = self.build_remote_window_stream_payload(session, None);
             if let Some(payload) = payload {
                 self.sessions.send_window_stream_surface(&session.host_peer_id, payload);
-            } else {
+            } else if !session.host_peer_id.is_empty() {
                 self.sessions
                     .send_window_stream_close(&session.host_peer_id, session.session_id.clone());
             }
@@ -374,6 +384,47 @@ impl AppState {
             _ => return None,
         };
         Some((position.x, position.y, screen_w, screen_h))
+    }
+
+    fn pick_window_stream_host_peer(
+        &self,
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) -> Option<String> {
+        let layout = self.controller_layout.read().ok()?;
+        let mut best_peer_id: Option<String> = None;
+        let mut best_area = 0u64;
+
+        for peer in self.sessions.input_peers() {
+            let Some(position) = layout.get(&peer.peer_id) else {
+                continue;
+            };
+            let (screen_w, screen_h) = match (peer.screen_w, peer.screen_h) {
+                (Some(screen_w), Some(screen_h)) if screen_w > 0 && screen_h > 0 => {
+                    (screen_w as i32, screen_h as i32)
+                }
+                _ => continue,
+            };
+
+            let intersection_left = x.max(position.x);
+            let intersection_top = y.max(position.y);
+            let intersection_right = (x + width as i32).min(position.x + screen_w);
+            let intersection_bottom = (y + height as i32).min(position.y + screen_h);
+            if intersection_right <= intersection_left || intersection_bottom <= intersection_top {
+                continue;
+            }
+
+            let area = (intersection_right - intersection_left) as u64
+                * (intersection_bottom - intersection_top) as u64;
+            if area > best_area {
+                best_area = area;
+                best_peer_id = Some(peer.peer_id);
+            }
+        }
+
+        best_peer_id
     }
 
     pub fn window_stream_sessions(&self) -> Vec<WindowStreamSession> {
