@@ -114,6 +114,14 @@ pub(crate) fn get_window_stream_preview(session_id: &str) -> Option<WindowStream
     preview_registry().lock().ok()?.get(session_id).cloned()
 }
 
+pub(crate) fn list_window_stream_previews(session_ids: &[String]) -> Vec<WindowStreamPreview> {
+    let Ok(registry) = preview_registry().lock() else {
+        return Vec::new();
+    };
+
+    session_ids.iter().filter_map(|session_id| registry.get(session_id).cloned()).collect()
+}
+
 fn update_window_stream_preview(
     session_id: &str,
     png_bytes: &[u8],

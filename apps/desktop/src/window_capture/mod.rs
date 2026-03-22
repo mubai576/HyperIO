@@ -4,7 +4,7 @@ mod windows;
 #[cfg(windows)]
 pub(crate) use windows::{
     WindowStreamPreview, clear_window_stream_preview, get_window_stream_preview,
-    spawn_window_capture_monitor,
+    list_window_stream_previews, spawn_window_capture_monitor,
 };
 
 #[cfg(not(windows))]
@@ -27,3 +27,8 @@ pub(crate) fn get_window_stream_preview(_session_id: &str) -> Option<WindowStrea
 
 #[cfg(not(windows))]
 pub(crate) fn clear_window_stream_preview(_session_id: &str) {}
+
+#[cfg(not(windows))]
+pub(crate) fn list_window_stream_previews(_session_ids: &[String]) -> Vec<WindowStreamPreview> {
+    Vec::new()
+}

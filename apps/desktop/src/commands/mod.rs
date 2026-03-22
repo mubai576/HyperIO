@@ -16,5 +16,6 @@ pub(crate) use settings::{
 pub(crate) use storage::{storage_get, storage_get_many, storage_remove, storage_set};
 pub(crate) use window_streaming::{
     close_window_stream, get_window_stream_preview, list_streamable_windows,
-    list_window_stream_sessions, move_window_stream_surface, open_window_stream,
+    list_window_stream_previews, list_window_stream_sessions, move_window_stream_surface,
+    open_window_stream,
 };

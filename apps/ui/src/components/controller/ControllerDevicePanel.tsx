@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
 import type {
   LocalDisplayInfo,
@@ -95,10 +95,18 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   } = props;
   const { showToast } = useToast();
   const [busyPeerId, setBusyPeerId] = useState<string | null>(null);
+  const [previewNowMs, setPreviewNowMs] = useState(() => Date.now());
 
   const onlineCount = filteredPeers.filter(
     (peer) => peer.connected_online
   ).length;
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setPreviewNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const runPeerAction = async (
     peer: PeerInfo,
@@ -461,7 +469,13 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         {session.effective_capture_provider}
                       </div>
                       <div className="device-meta">
-                        Preview {session.preview_available ? "ready" : "empty"}
+                        Preview{" "}
+                        {session.preview_available
+                          ? session.preview_updated_at_ms &&
+                            previewNowMs - session.preview_updated_at_ms <= 2000
+                            ? "live"
+                            : "stale"
+                          : "empty"}
                         {session.preview_updated_at_ms
                           ? ` 路 ${new Date(session.preview_updated_at_ms).toLocaleTimeString()}`
                           : ""}

@@ -66,16 +66,11 @@ export function useWindowStreams(peers: PeerInfo[]) {
         return;
       }
 
-      const nextEntries = await Promise.all(
-        sessions.map(async (session) => {
-          const preview = await invoke<WindowStreamPreview | null>(
-            "get_window_stream_preview",
-            {
-              sessionId: session.session_id,
-            }
-          );
-          return [session.session_id, preview] as const;
-        })
+      const nextPreviews = await invoke<WindowStreamPreview[]>(
+        "list_window_stream_previews",
+        {
+          sessionIds: sessions.map((session) => session.session_id),
+        }
       );
 
       if (cancelled) {
@@ -84,9 +79,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
 
       setPreviews(() =>
         Object.fromEntries(
-          nextEntries.filter(
-            (entry): entry is [string, WindowStreamPreview] => entry[1] !== null
-          )
+          nextPreviews.map((preview) => [preview.session_id, preview] as const)
         )
       );
     };
