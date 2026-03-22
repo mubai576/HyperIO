@@ -4,6 +4,7 @@ import type {
   LocalDisplayInfo,
   PeerInfo,
   StreamableWindowInfo,
+  WindowStreamPreview,
   WindowStreamSession,
 } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
@@ -26,6 +27,7 @@ type ControllerDevicePanelProps = {
   onSelect: (deviceId: string) => void;
   streamableWindows: StreamableWindowInfo[];
   streamSessions: WindowStreamSession[];
+  streamPreviews: Record<string, WindowStreamPreview>;
   streamLoading: boolean;
   openWindowStream: (window: StreamableWindowInfo) => Promise<void>;
   closeWindowStream: (sessionId: string) => Promise<void>;
@@ -86,6 +88,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
     onSelect,
     streamableWindows,
     streamSessions,
+    streamPreviews,
     streamLoading,
     openWindowStream,
     closeWindowStream,
@@ -425,6 +428,14 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
               <div className="stream-window-list">
                 {streamSessions.map((session) => (
                   <div className="stream-window-card" key={session.session_id}>
+                    {streamPreviews[session.session_id] ? (
+                      <img
+                        className="stream-window-preview"
+                        src={streamPreviews[session.session_id].data_url}
+                        alt={session.title}
+                        draggable={false}
+                      />
+                    ) : null}
                     <div className="stream-window-main">
                       <div className="device-name">{session.title}</div>
                       <div className="device-meta">

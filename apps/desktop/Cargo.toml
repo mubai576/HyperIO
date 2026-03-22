@@ -9,8 +9,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 HyperIO = { path = "../../crates/core", package = "hyperio" }
 arboard = "3"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_Security",
   "Win32_System_Registry",
   "Win32_System_Threading",

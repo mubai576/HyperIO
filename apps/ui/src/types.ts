@@ -88,3 +88,11 @@ export type WindowStreamSession = {
   pixel_format: string;
   bytes_len: number;
 };
+
+export type WindowStreamPreview = {
+  session_id: string;
+  data_url: string;
+  updated_at_ms: number;
+  width: number;
+  height: number;
+};

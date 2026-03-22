@@ -1,15 +1,19 @@
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::{Mutex, OnceLock};
+
 use HyperIO as hyperio;
+use base64::Engine;
+use image::codecs::png::PngEncoder;
+use image::{ColorType, ImageEncoder};
 
-fn parse_window_handle(window_id: &str) -> Option<windows_sys::Win32::Foundation::HWND> {
-    let value = window_id.strip_prefix("hwnd:")?.parse::<usize>().ok()?;
-    Some(value as windows_sys::Win32::Foundation::HWND)
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct WindowStreamPreview {
+    pub session_id: String,
+    pub data_url: String,
+    pub updated_at_ms: u64,
+    pub width: u32,
+    pub height: u32,
 }
 
 struct WindowFrameMeta {
@@ -27,13 +31,24 @@ enum CaptureProviderKind {
     WindowsGraphicsCapture,
 }
 
+struct ProviderCapture {
+    pixel_format: String,
+    bytes_len: usize,
+    preview_png: Option<Vec<u8>>,
+}
+
+struct CaptureOutput {
+    frame: hyperio::stream::CapturedFrame,
+    preview_png: Option<Vec<u8>>,
+}
+
 trait PixelCaptureProvider {
     fn kind(&self) -> CaptureProviderKind;
     fn capture(
         &self,
         hwnd: windows_sys::Win32::Foundation::HWND,
         meta: &WindowFrameMeta,
-    ) -> Result<(String, usize), String>;
+    ) -> Result<ProviderCapture, String>;
 }
 
 struct MetadataOnlyProvider;
@@ -47,11 +62,15 @@ impl PixelCaptureProvider for MetadataOnlyProvider {
         &self,
         _hwnd: windows_sys::Win32::Foundation::HWND,
         meta: &WindowFrameMeta,
-    ) -> Result<(String, usize), String> {
+    ) -> Result<ProviderCapture, String> {
         if meta.width == 0 || meta.height == 0 {
             return Err("empty_frame".to_string());
         }
-        Ok(("metadata_only".to_string(), 0))
+        Ok(ProviderCapture {
+            pixel_format: "metadata_only".to_string(),
+            bytes_len: 0,
+            preview_png: None,
+        })
     }
 }
 
@@ -64,25 +83,82 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
 
     fn capture(
         &self,
-        _hwnd: windows_sys::Win32::Foundation::HWND,
+        hwnd: windows_sys::Win32::Foundation::HWND,
         meta: &WindowFrameMeta,
-    ) -> Result<(String, usize), String> {
+    ) -> Result<ProviderCapture, String> {
         if meta.width == 0 || meta.height == 0 {
             return Err("empty_frame".to_string());
         }
 
-        Err("windows_graphics_capture_not_implemented".to_string())
+        let png = capture_window_preview_png(hwnd, meta.width, meta.height)?;
+        Ok(ProviderCapture {
+            pixel_format: "png_rgba8_gdi_compat".to_string(),
+            bytes_len: png.len(),
+            preview_png: Some(png),
+        })
     }
 }
 
-fn selected_capture_provider() -> Box<dyn PixelCaptureProvider> {
-    match std::env::var("HYPERIO_CAPTURE_PROVIDER")
+fn preview_registry() -> &'static Mutex<HashMap<String, WindowStreamPreview>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, WindowStreamPreview>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub(crate) fn get_window_stream_preview(session_id: &str) -> Option<WindowStreamPreview> {
+    preview_registry().lock().ok()?.get(session_id).cloned()
+}
+
+fn update_window_stream_preview(
+    session_id: &str,
+    png_bytes: &[u8],
+    ts_ms: u64,
+    width: u32,
+    height: u32,
+) {
+    let data_url = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(png_bytes)
+    );
+    if let Ok(mut registry) = preview_registry().lock() {
+        registry.insert(
+            session_id.to_string(),
+            WindowStreamPreview {
+                session_id: session_id.to_string(),
+                data_url,
+                updated_at_ms: ts_ms,
+                width,
+                height,
+            },
+        );
+    }
+}
+
+fn remove_window_stream_preview(session_id: &str) {
+    if let Ok(mut registry) = preview_registry().lock() {
+        registry.remove(session_id);
+    }
+}
+
+fn parse_window_handle(window_id: &str) -> Option<windows_sys::Win32::Foundation::HWND> {
+    let value = window_id.strip_prefix("hwnd:")?.parse::<usize>().ok()?;
+    Some(value as windows_sys::Win32::Foundation::HWND)
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "wgc" | "windows_graphics_capture" => Box::new(WindowsGraphicsCaptureProvider),
-        _ => Box::new(MetadataOnlyProvider),
+        .as_millis() as u64
+}
+
+fn selected_capture_provider(
+    provider: hyperio::stream::CaptureProvider,
+) -> Box<dyn PixelCaptureProvider> {
+    match provider {
+        hyperio::stream::CaptureProvider::WindowsGraphicsCapture => {
+            Box::new(WindowsGraphicsCaptureProvider)
+        }
+        hyperio::stream::CaptureProvider::MetadataOnly => Box::new(MetadataOnlyProvider),
     }
 }
 
@@ -117,17 +193,17 @@ fn query_window_frame_meta(
     })
 }
 
-fn capture_frame_pixels(
+fn capture_frame(
     hwnd: windows_sys::Win32::Foundation::HWND,
     meta: &WindowFrameMeta,
-) -> Result<(String, usize), String> {
-    let provider = selected_capture_provider();
-    match provider.capture(hwnd, meta) {
+    provider: hyperio::stream::CaptureProvider,
+) -> Result<ProviderCapture, String> {
+    let capture_provider = selected_capture_provider(provider);
+    match capture_provider.capture(hwnd, meta) {
         Ok(result) => Ok(result),
-        Err(error) if provider.kind() == CaptureProviderKind::WindowsGraphicsCapture => {
+        Err(error) if capture_provider.kind() == CaptureProviderKind::WindowsGraphicsCapture => {
             hyperio::core::log::append_console_log_line(&format!(
-                "[window_capture] provider=wgc fallback=metadata_only reason={}",
-                error
+                "[window_capture] provider=wgc fallback=metadata_only reason={error}"
             ));
             MetadataOnlyProvider.capture(hwnd, meta)
         }
@@ -135,26 +211,145 @@ fn capture_frame_pixels(
     }
 }
 
-fn capture_once(window_id: &str) -> Result<hyperio::stream::CapturedFrame, String> {
+fn capture_once(
+    window_id: &str,
+    provider: hyperio::stream::CaptureProvider,
+) -> Result<CaptureOutput, String> {
     let Some(hwnd) = parse_window_handle(window_id) else {
         return Err("invalid_window_handle".to_string());
     };
 
     let meta = query_window_frame_meta(hwnd)?;
-    let (pixel_format, bytes_len) = capture_frame_pixels(hwnd, &meta)?;
+    let capture = capture_frame(hwnd, &meta, provider)?;
 
-    Ok(hyperio::stream::CapturedFrame {
-        meta: hyperio::stream::CapturedFrameMeta {
-            ts_ms: meta.ts_ms,
-            width: meta.width,
-            height: meta.height,
-            source_x: meta.source_x,
-            source_y: meta.source_y,
-            minimized: meta.minimized,
+    Ok(CaptureOutput {
+        frame: hyperio::stream::CapturedFrame {
+            meta: hyperio::stream::CapturedFrameMeta {
+                ts_ms: meta.ts_ms,
+                width: meta.width,
+                height: meta.height,
+                source_x: meta.source_x,
+                source_y: meta.source_y,
+                minimized: meta.minimized,
+            },
+            pixel_format: capture.pixel_format,
+            bytes_len: capture.bytes_len,
         },
-        pixel_format,
-        bytes_len,
+        preview_png: capture.preview_png,
     })
+}
+
+fn capture_window_preview_png(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let rgba = capture_window_rgba(hwnd, width, height)?;
+    let mut out = Cursor::new(Vec::new());
+    let encoder = PngEncoder::new(&mut out);
+    encoder
+        .write_image(&rgba, width, height, ColorType::Rgba8.into())
+        .map_err(|error| format!("encode_png_failed:{error}"))?;
+    Ok(out.into_inner())
+}
+
+fn capture_window_rgba(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap,
+        CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits, GetWindowDC,
+        HBITMAP, HDC, HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
+    };
+    if width == 0 || height == 0 {
+        return Err("empty_frame".to_string());
+    }
+
+    let width_i32 = i32::try_from(width).map_err(|_| "frame_too_wide".to_string())?;
+    let height_i32 = i32::try_from(height).map_err(|_| "frame_too_tall".to_string())?;
+    let bytes_len = usize::try_from(width)
+        .ok()
+        .and_then(|w| usize::try_from(height).ok().map(|h| w.saturating_mul(h)))
+        .map(|pixel_count| pixel_count.saturating_mul(4))
+        .ok_or_else(|| "frame_allocation_overflow".to_string())?;
+
+    unsafe {
+        let window_dc: HDC = GetWindowDC(hwnd);
+        if window_dc.is_null() {
+            return Err("get_window_dc_failed".to_string());
+        }
+
+        let memory_dc: HDC = CreateCompatibleDC(window_dc);
+        if memory_dc.is_null() {
+            ReleaseDC(hwnd, window_dc);
+            return Err("create_compatible_dc_failed".to_string());
+        }
+
+        let bitmap: HBITMAP = CreateCompatibleBitmap(window_dc, width_i32, height_i32);
+        if bitmap.is_null() {
+            DeleteDC(memory_dc);
+            ReleaseDC(hwnd, window_dc);
+            return Err("create_bitmap_failed".to_string());
+        }
+
+        let previous = SelectObject(memory_dc, bitmap as HGDIOBJ);
+        if previous.is_null() {
+            DeleteObject(bitmap as HGDIOBJ);
+            DeleteDC(memory_dc);
+            ReleaseDC(hwnd, window_dc);
+            return Err("select_bitmap_failed".to_string());
+        }
+
+        let blit_ok =
+            BitBlt(memory_dc, 0, 0, width_i32, height_i32, window_dc, 0, 0, SRCCOPY | CAPTUREBLT);
+        if blit_ok == 0 {
+            SelectObject(memory_dc, previous);
+            DeleteObject(bitmap as HGDIOBJ);
+            DeleteDC(memory_dc);
+            ReleaseDC(hwnd, window_dc);
+            return Err("capture_blit_failed".to_string());
+        }
+
+        let mut bitmap_info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width_i32,
+                biHeight: -height_i32,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..Default::default()
+            },
+            bmiColors: [Default::default(); 1],
+        };
+        let mut bgra = vec![0u8; bytes_len];
+        let rows = GetDIBits(
+            memory_dc,
+            bitmap,
+            0,
+            height,
+            bgra.as_mut_ptr().cast(),
+            &mut bitmap_info,
+            DIB_RGB_COLORS,
+        );
+
+        SelectObject(memory_dc, previous);
+        DeleteObject(bitmap as HGDIOBJ);
+        DeleteDC(memory_dc);
+        ReleaseDC(hwnd, window_dc);
+
+        if rows == 0 {
+            return Err("get_dibits_failed".to_string());
+        }
+
+        for pixel in bgra.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+        }
+
+        Ok(bgra)
+    }
 }
 
 pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String) {
@@ -165,23 +360,37 @@ pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String
             std::thread::sleep(std::time::Duration::from_millis(250));
 
             let Some(runtime) = hyperio::stream::get_window_stream_runtime(&session_id) else {
+                remove_window_stream_preview(&session_id);
                 return;
             };
             if runtime.state == hyperio::stream::WindowStreamState::Stopped
                 || runtime.state == hyperio::stream::WindowStreamState::Failed
             {
+                remove_window_stream_preview(&session_id);
                 return;
             }
 
-            match capture_once(&window_id) {
-                Ok(frame) => {
-                    let _ = hyperio::stream::submit_captured_frame(&session_id, frame);
+            match capture_once(&window_id, runtime.capture_provider) {
+                Ok(capture) => {
+                    if let Some(preview_png) = capture.preview_png.as_ref() {
+                        update_window_stream_preview(
+                            &session_id,
+                            preview_png,
+                            capture.frame.meta.ts_ms,
+                            capture.frame.meta.width,
+                            capture.frame.meta.height,
+                        );
+                    }
+                    let _ = hyperio::stream::submit_captured_frame(&session_id, capture.frame);
                 }
                 Err(error) => {
+                    remove_window_stream_preview(&session_id);
                     let _ = hyperio::stream::fail_window_stream(&session_id, error);
                     return;
                 }
             }
         }
+
+        remove_window_stream_preview(&session_id);
     });
 }

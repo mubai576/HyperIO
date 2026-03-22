@@ -1536,7 +1536,9 @@ name = "hyperio-tauri"
 version = "1.0.0"
 dependencies = [
  "arboard",
+ "base64 0.22.1",
  "hyperio",
+ "image",
  "serde",
  "serde_json",
  "tauri",

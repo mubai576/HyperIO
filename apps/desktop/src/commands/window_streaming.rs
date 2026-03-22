@@ -42,3 +42,10 @@ pub(crate) fn move_window_stream_surface(
 ) {
     state.move_window_stream_surface(&session_id, x, y);
 }
+
+#[tauri::command]
+pub(crate) fn get_window_stream_preview(
+    session_id: String,
+) -> Option<crate::window_capture::WindowStreamPreview> {
+    crate::window_capture::get_window_stream_preview(&session_id)
+}

@@ -3,14 +3,19 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   PeerInfo,
   StreamableWindowInfo,
+  WindowStreamPreview,
   WindowStreamSession,
 } from "../types";
 
 const POLL_MS = 2000;
+const PREVIEW_POLL_MS = 500;
 
 export function useWindowStreams(peers: PeerInfo[]) {
   const [windows, setWindows] = useState<StreamableWindowInfo[]>([]);
   const [sessions, setSessions] = useState<WindowStreamSession[]>([]);
+  const [previews, setPreviews] = useState<Record<string, WindowStreamPreview>>(
+    {}
+  );
   const [loading, setLoading] = useState(false);
 
   const defaultHostPeerId =
@@ -50,6 +55,53 @@ export function useWindowStreams(peers: PeerInfo[]) {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const refreshPreviews = async () => {
+      if (sessions.length === 0) {
+        if (!cancelled) {
+          setPreviews({});
+        }
+        return;
+      }
+
+      const nextEntries = await Promise.all(
+        sessions.map(async (session) => {
+          const preview = await invoke<WindowStreamPreview | null>(
+            "get_window_stream_preview",
+            {
+              sessionId: session.session_id,
+            }
+          );
+          return [session.session_id, preview] as const;
+        })
+      );
+
+      if (cancelled) {
+        return;
+      }
+
+      setPreviews(() =>
+        Object.fromEntries(
+          nextEntries.filter(
+            (entry): entry is [string, WindowStreamPreview] => entry[1] !== null
+          )
+        )
+      );
+    };
+
+    void refreshPreviews();
+    const id = window.setInterval(() => {
+      void refreshPreviews();
+    }, PREVIEW_POLL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [sessions]);
+
   const openWindowStream = async (window: StreamableWindowInfo) => {
     const session = await invoke<WindowStreamSession>("open_window_stream", {
       window,
@@ -88,6 +140,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
   return {
     windows,
     sessions,
+    previews,
     loading,
     openWindowStream,
     closeWindowStream,

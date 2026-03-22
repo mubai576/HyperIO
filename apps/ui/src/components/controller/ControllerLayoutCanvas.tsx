@@ -3,6 +3,7 @@ import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
 import type {
   LocalDisplayInfo,
   PeerInfo,
+  WindowStreamPreview,
   WindowStreamSession,
 } from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
@@ -28,6 +29,7 @@ type ControllerLayoutCanvasProps = {
       renderHeight: number;
     }
   >;
+  windowPreviews: Record<string, WindowStreamPreview>;
   draggingWindowId: string | null;
   canvasRef: Ref<HTMLDivElement>;
   onSelect: (deviceId: string) => void;
@@ -60,6 +62,7 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
     selectedSide,
     sharedEdge,
     windowSessions,
+    windowPreviews,
     draggingWindowId,
     canvasRef,
     onSelect,
@@ -203,6 +206,14 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
               zIndex: draggingWindowId === session.session_id ? 8 : 6,
             }}
           >
+            {windowPreviews[session.session_id] ? (
+              <img
+                className="window-surface-preview"
+                src={windowPreviews[session.session_id].data_url}
+                alt={session.title}
+                draggable={false}
+              />
+            ) : null}
             <div className="window-surface-bar">
               <span className="window-surface-app">{session.app_name}</span>
               <span className="window-surface-size">
