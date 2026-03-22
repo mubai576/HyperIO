@@ -172,6 +172,21 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
     }
     return (right.last_frame_ts_ms ?? 0) - (left.last_frame_ts_ms ?? 0);
   });
+  const failedSessionCount = streamSessions.filter(
+    (session) => session.stream_state === "failed"
+  ).length;
+  const fallbackSessionCount = streamSessions.filter(
+    (session) => session.consecutive_fallback_count > 0
+  ).length;
+  const slowFirstFrameCount = streamSessions.filter(
+    (session) =>
+      session.first_frame_latency_ms != null &&
+      session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS
+  ).length;
+  const stableSessionCount = streamSessions.filter((session) => {
+    const events = streamEvents[session.session_id] ?? [];
+    return !sessionHasAnomaly(session, events);
+  }).length;
 
   const onlineCount = filteredPeers.filter(
     (peer) => peer.connected_online
@@ -467,6 +482,20 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                   ? "正在刷新窗口列表"
                   : `可流化窗口 ${streamableWindows.length}`}
               </span>
+              <div className="stream-summary-bar">
+                <span className="stream-session-badge danger">
+                  failed {failedSessionCount}
+                </span>
+                <span className="stream-session-badge warning">
+                  fallback {fallbackSessionCount}
+                </span>
+                <span className="stream-session-badge warning">
+                  slow-first {slowFirstFrameCount}
+                </span>
+                <span className="stream-session-badge">
+                  stable {stableSessionCount}
+                </span>
+              </div>
             </div>
 
             {streamableWindows.length === 0 ? (
