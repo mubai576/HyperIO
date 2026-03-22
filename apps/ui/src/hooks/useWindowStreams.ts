@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  PeerInfo,
+  StreamableWindowInfo,
+  WindowStreamSession,
+} from "../types";
+
+const POLL_MS = 2000;
+
+export function useWindowStreams(peers: PeerInfo[]) {
+  const [windows, setWindows] = useState<StreamableWindowInfo[]>([]);
+  const [sessions, setSessions] = useState<WindowStreamSession[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const defaultHostPeerId =
+    peers.find((peer) => peer.connected_online)?.id ??
+    peers.find((peer) => peer.discovery_online)?.id ??
+    "local";
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const refresh = async () => {
+      setLoading(true);
+      try {
+        const [nextWindows, nextSessions] = await Promise.all([
+          invoke<StreamableWindowInfo[]>("list_streamable_windows"),
+          invoke<WindowStreamSession[]>("list_window_stream_sessions"),
+        ]);
+        if (!cancelled) {
+          setWindows(nextWindows);
+          setSessions(nextSessions);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void refresh();
+    const id = window.setInterval(() => {
+      void refresh();
+    }, POLL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const openWindowStream = async (window: StreamableWindowInfo) => {
+    const session = await invoke<WindowStreamSession>("open_window_stream", {
+      window,
+      hostPeerId: defaultHostPeerId,
+    });
+    setSessions((current) => {
+      const next = current.filter(
+        (item) => item.window_id !== session.window_id
+      );
+      next.unshift(session);
+      return next;
+    });
+    return session;
+  };
+
+  const closeWindowStream = async (sessionId: string) => {
+    await invoke("close_window_stream", { sessionId });
+    setSessions((current) =>
+      current.filter((item) => item.session_id !== sessionId)
+    );
+  };
+
+  return {
+    windows,
+    sessions,
+    loading,
+    openWindowStream,
+    closeWindowStream,
+  };
+}

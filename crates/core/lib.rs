@@ -54,12 +54,40 @@ pub struct LocalDisplayInfo {
     pub screen_h: Option<u32>,
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct StreamableWindowInfo {
+    pub window_id: String,
+    pub title: String,
+    pub app_name: String,
+    pub process_id: u32,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub minimized: bool,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct WindowStreamSession {
+    pub session_id: String,
+    pub window_id: String,
+    pub title: String,
+    pub app_name: String,
+    pub host_peer_id: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub active: bool,
+}
+
 pub struct AppState {
     sessions: std::sync::Arc<net::session::SessionManager>,
     pair_code_hash: core::crypto::SharedString,
     mouse_report_interval_ms: std::sync::atomic::AtomicU64,
     input_mode: std::sync::RwLock<InputMode>,
     virtual_cursor_state: std::sync::RwLock<VirtualCursorState>,
+    window_stream_sessions: std::sync::RwLock<Vec<WindowStreamSession>>,
     controller_layout: std::sync::Arc<
         std::sync::RwLock<std::collections::HashMap<String, VirtualDisplayPosition>>,
     >,
@@ -75,6 +103,7 @@ impl Clone for AppState {
             ),
             input_mode: std::sync::RwLock::new(self.input_mode()),
             virtual_cursor_state: std::sync::RwLock::new(self.virtual_cursor_state()),
+            window_stream_sessions: std::sync::RwLock::new(self.window_stream_sessions()),
             controller_layout: self.controller_layout.clone(),
         }
     }
@@ -152,6 +181,40 @@ impl AppState {
             visible: false,
             remote_active: false,
         })
+    }
+
+    pub fn open_window_stream(
+        &self,
+        info: StreamableWindowInfo,
+        host_peer_id: String,
+    ) -> WindowStreamSession {
+        let session = WindowStreamSession {
+            session_id: format!("ws-{}-{}", info.window_id, now_ms()),
+            window_id: info.window_id,
+            title: info.title,
+            app_name: info.app_name,
+            host_peer_id,
+            x: info.x,
+            y: info.y,
+            width: info.width,
+            height: info.height,
+            active: true,
+        };
+        if let Ok(mut sessions) = self.window_stream_sessions.write() {
+            sessions.retain(|item| item.window_id != session.window_id);
+            sessions.push(session.clone());
+        }
+        session
+    }
+
+    pub fn close_window_stream(&self, session_id: &str) {
+        if let Ok(mut sessions) = self.window_stream_sessions.write() {
+            sessions.retain(|item| item.session_id != session_id);
+        }
+    }
+
+    pub fn window_stream_sessions(&self) -> Vec<WindowStreamSession> {
+        self.window_stream_sessions.read().map(|sessions| sessions.clone()).unwrap_or_default()
     }
 
     pub fn local_display_info(&self) -> LocalDisplayInfo {
@@ -287,6 +350,7 @@ pub fn start_backend() -> AppState {
             visible: false,
             remote_active: false,
         }),
+        window_stream_sessions: std::sync::RwLock::new(Vec::new()),
         controller_layout: std::sync::Arc::new(std::sync::RwLock::new(
             std::collections::HashMap::new(),
         )),
@@ -454,4 +518,9 @@ fn print_peers(sessions: &std::sync::Arc<net::session::SessionManager>) {
             p.caps
         );
     }
+}
+
+fn now_ms() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }

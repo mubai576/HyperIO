@@ -158,6 +158,115 @@ pub(crate) fn is_elevated() -> bool {
     false
 }
 
+#[cfg(windows)]
+pub(crate) fn list_streamable_windows() -> Vec<hyperio::StreamableWindowInfo> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcessId, QueryFullProcessImageNameW};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GWL_EXSTYLE, GetShellWindow, GetWindowLongW, GetWindowRect,
+        GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindowVisible, WS_EX_TOOLWINDOW,
+    };
+
+    unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> i32 {
+        let windows = unsafe { &mut *(lparam as *mut Vec<hyperio::StreamableWindowInfo>) };
+
+        if unsafe { IsWindowVisible(hwnd) } == 0 || hwnd == unsafe { GetShellWindow() } {
+            return 1;
+        }
+
+        let style = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+        if (style & WS_EX_TOOLWINDOW) != 0 {
+            return 1;
+        }
+
+        let title_len = unsafe { GetWindowTextLengthW(hwnd) };
+        if title_len <= 0 {
+            return 1;
+        }
+
+        let mut title_buf = vec![0u16; title_len as usize + 1];
+        let copied =
+            unsafe { GetWindowTextW(hwnd, title_buf.as_mut_ptr(), title_buf.len() as i32) };
+        if copied <= 0 {
+            return 1;
+        }
+        let title = std::ffi::OsString::from_wide(&title_buf[..copied as usize])
+            .to_string_lossy()
+            .trim()
+            .to_string();
+        if title.is_empty() {
+            return 1;
+        }
+
+        let mut rect = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+            return 1;
+        }
+        let width = rect.right.saturating_sub(rect.left);
+        let height = rect.bottom.saturating_sub(rect.top);
+        if width <= 0 || height <= 0 {
+            return 1;
+        }
+
+        let mut process_id = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, &mut process_id) };
+        if process_id == 0 || process_id == unsafe { GetCurrentProcessId() } {
+            return 1;
+        }
+
+        let app_name =
+            unsafe { process_name_from_pid(process_id) }.unwrap_or_else(|| "Unknown".to_string());
+        windows.push(hyperio::StreamableWindowInfo {
+            window_id: format!("hwnd:{:?}", hwnd),
+            title,
+            app_name,
+            process_id,
+            x: rect.left,
+            y: rect.top,
+            width: width as u32,
+            height: height as u32,
+            minimized: unsafe { IsIconic(hwnd) } != 0,
+        });
+
+        1
+    }
+
+    unsafe fn process_name_from_pid(process_id: u32) -> Option<String> {
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process_id) };
+        if handle.is_null() {
+            return None;
+        }
+        let mut size = 260u32;
+        let mut buffer = vec![0u16; size as usize];
+        let ok = unsafe { QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut size) };
+        unsafe { CloseHandle(handle) };
+        if ok == 0 || size == 0 {
+            return None;
+        }
+        let full =
+            std::ffi::OsString::from_wide(&buffer[..size as usize]).to_string_lossy().to_string();
+        std::path::Path::new(&full).file_stem().map(|name| name.to_string_lossy().to_string())
+    }
+
+    let mut windows = Vec::new();
+    unsafe {
+        EnumWindows(Some(enum_windows_proc), &mut windows as *mut _ as isize);
+    }
+    windows.sort_by(|a: &hyperio::StreamableWindowInfo, b: &hyperio::StreamableWindowInfo| {
+        a.title.to_lowercase().cmp(&b.title.to_lowercase())
+    });
+    windows
+}
+
+#[cfg(not(windows))]
+pub(crate) fn list_streamable_windows() -> Vec<hyperio::StreamableWindowInfo> {
+    Vec::new()
+}
+
 pub(crate) fn check_clipboard() -> (bool, Option<String>) {
     let mut clipboard = match arboard::Clipboard::new() {
         Ok(c) => c,
@@ -229,3 +338,4 @@ pub(crate) fn relaunch_as_admin_impl() -> Result<(), String> {
 pub(crate) fn relaunch_as_admin_impl() -> Result<(), String> {
     Err("relaunch_as_admin is only supported on Windows".to_string())
 }
+use HyperIO as hyperio;

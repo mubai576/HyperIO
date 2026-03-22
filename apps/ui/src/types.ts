@@ -51,3 +51,28 @@ export type VirtualCursorState = {
   visible: boolean;
   remote_active: boolean;
 };
+
+export type StreamableWindowInfo = {
+  window_id: string;
+  title: string;
+  app_name: string;
+  process_id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  minimized: boolean;
+};
+
+export type WindowStreamSession = {
+  session_id: string;
+  window_id: string;
+  title: string;
+  app_name: string;
+  host_peer_id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  active: boolean;
+};

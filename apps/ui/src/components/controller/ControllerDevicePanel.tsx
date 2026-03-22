@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
-import type { LocalDisplayInfo, PeerInfo } from "../../types";
+import type {
+  LocalDisplayInfo,
+  PeerInfo,
+  StreamableWindowInfo,
+  WindowStreamSession,
+} from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
 import { useToast } from "../ToastProvider";
 
@@ -19,6 +24,11 @@ type ControllerDevicePanelProps = {
   localDisplay: LocalDisplayInfo;
   selectedId: string;
   onSelect: (deviceId: string) => void;
+  streamableWindows: StreamableWindowInfo[];
+  streamSessions: WindowStreamSession[];
+  streamLoading: boolean;
+  openWindowStream: (window: StreamableWindowInfo) => Promise<void>;
+  closeWindowStream: (sessionId: string) => Promise<void>;
 };
 
 const deviceStatus = (peer: PeerInfo) => {
@@ -74,6 +84,11 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
     localDisplay,
     selectedId,
     onSelect,
+    streamableWindows,
+    streamSessions,
+    streamLoading,
+    openWindowStream,
+    closeWindowStream,
   } = props;
   const { showToast } = useToast();
   const [busyPeerId, setBusyPeerId] = useState<string | null>(null);
@@ -340,6 +355,107 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
             );
           })
         )}
+
+        <div className="stream-panel">
+          <div className="panel-title-row">
+            <div>
+              <div className="panel-title">窗口流化</div>
+              <div className="panel-sub">
+                先接入窗口清单和会话骨架，后续补单窗口捕获。
+              </div>
+            </div>
+          </div>
+
+          <div className="stream-section">
+            <div className="stream-section-head">
+              <span className="device-section-note">
+                {streamLoading
+                  ? "正在刷新窗口列表"
+                  : `可流化窗口 ${streamableWindows.length}`}
+              </span>
+            </div>
+
+            {streamableWindows.length === 0 ? (
+              <div className="empty-box">当前没有可流化的桌面窗口。</div>
+            ) : (
+              <div className="stream-window-list">
+                {streamableWindows.slice(0, 8).map((window) => (
+                  <div className="stream-window-card" key={window.window_id}>
+                    <div className="stream-window-main">
+                      <div className="device-name">{window.title}</div>
+                      <div className="device-meta">
+                        {window.app_name} · {window.width} x {window.height}
+                      </div>
+                    </div>
+                    <button
+                      className="btn tiny-btn"
+                      type="button"
+                      onClick={() =>
+                        void runPeerAction(
+                          {
+                            id: window.window_id,
+                            name: window.title,
+                          } as PeerInfo,
+                          () => openWindowStream(window),
+                          {
+                            success: `已创建 ${window.title} 的流化会话。`,
+                            error: `打开 ${window.title} 的流化会话失败。`,
+                          }
+                        )
+                      }
+                    >
+                      打开流
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="stream-section">
+            <div className="stream-section-head">
+              <span className="device-section-note">
+                当前会话 {streamSessions.length}
+              </span>
+            </div>
+
+            {streamSessions.length === 0 ? (
+              <div className="empty-box">还没有打开任何窗口流会话。</div>
+            ) : (
+              <div className="stream-window-list">
+                {streamSessions.map((session) => (
+                  <div className="stream-window-card" key={session.session_id}>
+                    <div className="stream-window-main">
+                      <div className="device-name">{session.title}</div>
+                      <div className="device-meta">
+                        {session.app_name} · {session.width} x {session.height}
+                      </div>
+                    </div>
+                    <button
+                      className="btn tiny-btn ghost"
+                      type="button"
+                      onClick={() =>
+                        void runPeerAction(
+                          {
+                            id: session.session_id,
+                            name: session.title,
+                          } as PeerInfo,
+                          () => closeWindowStream(session.session_id),
+                          {
+                            success: `已关闭 ${session.title} 的流化会话。`,
+                            error: `关闭 ${session.title} 的流化会话失败。`,
+                          }
+                        )
+                      }
+                    >
+                      关闭
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </aside>
   );

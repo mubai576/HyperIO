@@ -1,6 +1,7 @@
 mod peer;
 mod settings;
 mod storage;
+mod window_streaming;
 
 pub(crate) use peer::{
     allow_peer, clear_trust, connect_peer, deny_peer, disconnect_peer, get_input_mode,
@@ -12,3 +13,6 @@ pub(crate) use settings::{
     relaunch_as_admin, set_launch_on_boot, set_run_as_admin, set_silent_start,
 };
 pub(crate) use storage::{storage_get, storage_get_many, storage_remove, storage_set};
+pub(crate) use window_streaming::{
+    close_window_stream, list_streamable_windows, list_window_stream_sessions, open_window_stream,
+};

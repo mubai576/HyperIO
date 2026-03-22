@@ -2,9 +2,11 @@ import { ControllerDevicePanel } from "./controller/ControllerDevicePanel";
 import { ControllerLayoutCanvas } from "./controller/ControllerLayoutCanvas";
 import type { ControllerPageProps } from "./controller/types";
 import { useControllerLayout } from "../hooks/useControllerLayout";
+import { useWindowStreams } from "../hooks/useWindowStreams";
 
 export function ControllerPage(props: ControllerPageProps) {
   const layout = useControllerLayout(props.filteredPeers);
+  const streams = useWindowStreams(props.peers);
 
   return (
     <main className="layout mode-panel active">
@@ -23,6 +25,15 @@ export function ControllerPage(props: ControllerPageProps) {
         localDisplay={layout.localDisplay}
         selectedId={layout.selectedId}
         onSelect={layout.handleScreenClick}
+        streamableWindows={streams.windows}
+        streamSessions={streams.sessions}
+        streamLoading={streams.loading}
+        openWindowStream={async (window) => {
+          await streams.openWindowStream(window);
+        }}
+        closeWindowStream={async (sessionId) => {
+          await streams.closeWindowStream(sessionId);
+        }}
       />
 
       <ControllerLayoutCanvas

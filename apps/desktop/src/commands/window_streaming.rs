@@ -1,0 +1,28 @@
+use HyperIO as hyperio;
+use std::sync::Arc;
+
+#[tauri::command]
+pub(crate) fn list_streamable_windows() -> Vec<hyperio::StreamableWindowInfo> {
+    crate::platform::list_streamable_windows()
+}
+
+#[tauri::command]
+pub(crate) fn list_window_stream_sessions(
+    state: tauri::State<Arc<hyperio::AppState>>,
+) -> Vec<hyperio::WindowStreamSession> {
+    state.window_stream_sessions()
+}
+
+#[tauri::command]
+pub(crate) fn open_window_stream(
+    state: tauri::State<Arc<hyperio::AppState>>,
+    window: hyperio::StreamableWindowInfo,
+    host_peer_id: String,
+) -> hyperio::WindowStreamSession {
+    state.open_window_stream(window, host_peer_id)
+}
+
+#[tauri::command]
+pub(crate) fn close_window_stream(state: tauri::State<Arc<hyperio::AppState>>, session_id: String) {
+    state.close_window_stream(&session_id);
+}
