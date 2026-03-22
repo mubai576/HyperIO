@@ -26,3 +26,13 @@ pub(crate) fn open_window_stream(
 pub(crate) fn close_window_stream(state: tauri::State<Arc<hyperio::AppState>>, session_id: String) {
     state.close_window_stream(&session_id);
 }
+
+#[tauri::command]
+pub(crate) fn move_window_stream_surface(
+    state: tauri::State<Arc<hyperio::AppState>>,
+    session_id: String,
+    x: i32,
+    y: i32,
+) {
+    state.move_window_stream_surface(&session_id, x, y);
+}

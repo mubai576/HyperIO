@@ -1,6 +1,10 @@
 import type { PointerEvent as ReactPointerEvent, Ref } from "react";
 import { LOCAL_DEVICE_ID } from "../../hooks/useControllerLayout";
-import type { LocalDisplayInfo, PeerInfo } from "../../types";
+import type {
+  LocalDisplayInfo,
+  PeerInfo,
+  WindowStreamSession,
+} from "../../types";
 import { isPendingPeer, screenLabel } from "../../utils";
 import type { ScreenPosition, ScreenSize } from "./types";
 
@@ -16,12 +20,29 @@ type ControllerLayoutCanvasProps = {
   selectedAnchorName: string;
   selectedSide: string;
   sharedEdge: string;
+  windowSessions: Array<
+    WindowStreamSession & {
+      renderX: number;
+      renderY: number;
+      renderWidth: number;
+      renderHeight: number;
+    }
+  >;
+  draggingWindowId: string | null;
   canvasRef: Ref<HTMLDivElement>;
   onSelect: (deviceId: string) => void;
   onResetLayout: () => void;
   onPointerDown: (
     event: ReactPointerEvent<HTMLDivElement>,
     deviceId: string
+  ) => void;
+  onWindowPointerDown: (
+    event: ReactPointerEvent<HTMLDivElement>,
+    sessionId: string,
+    renderX: number,
+    renderY: number,
+    x: number,
+    y: number
   ) => void;
 };
 
@@ -38,10 +59,13 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
     selectedAnchorName,
     selectedSide,
     sharedEdge,
+    windowSessions,
+    draggingWindowId,
     canvasRef,
     onSelect,
     onResetLayout,
     onPointerDown,
+    onWindowPointerDown,
   } = props;
 
   return (
@@ -156,6 +180,38 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
             </div>
           );
         })}
+
+        {windowSessions.map((session) => (
+          <div
+            className={`window-surface ${draggingWindowId === session.session_id ? "dragging" : ""}`}
+            key={session.session_id}
+            onPointerDown={(event) =>
+              onWindowPointerDown(
+                event,
+                session.session_id,
+                session.renderX,
+                session.renderY,
+                session.x,
+                session.y
+              )
+            }
+            style={{
+              left: session.renderX,
+              top: session.renderY,
+              width: session.renderWidth,
+              height: session.renderHeight,
+              zIndex: draggingWindowId === session.session_id ? 8 : 6,
+            }}
+          >
+            <div className="window-surface-bar">
+              <span className="window-surface-app">{session.app_name}</span>
+              <span className="window-surface-size">
+                {session.width} x {session.height}
+              </span>
+            </div>
+            <div className="window-surface-title">{session.title}</div>
+          </div>
+        ))}
 
         <div className="hint">{hintText}</div>
       </div>

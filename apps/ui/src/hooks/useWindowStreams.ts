@@ -72,11 +72,25 @@ export function useWindowStreams(peers: PeerInfo[]) {
     );
   };
 
+  const moveWindowStreamSurface = async (
+    sessionId: string,
+    x: number,
+    y: number
+  ) => {
+    await invoke("move_window_stream_surface", { sessionId, x, y });
+    setSessions((current) =>
+      current.map((item) =>
+        item.session_id === sessionId ? { ...item, x, y } : item
+      )
+    );
+  };
+
   return {
     windows,
     sessions,
     loading,
     openWindowStream,
     closeWindowStream,
+    moveWindowStreamSurface,
   };
 }

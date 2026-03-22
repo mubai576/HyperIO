@@ -8,7 +8,7 @@ import type {
   SnapDetails,
   ViewportOffset,
 } from "../components/controller/types";
-import type { LocalDisplayInfo, PeerInfo } from "../types";
+import type { LocalDisplayInfo, PeerInfo, WindowStreamSession } from "../types";
 import { STORAGE } from "../utils";
 
 type ScreenRect = ScreenPosition & ScreenSize;
@@ -25,6 +25,14 @@ type DragState = {
   currentPosition: ScreenPosition;
   transform: ViewportTransform;
   moved: boolean;
+};
+
+type WindowDragState = {
+  sessionId: string;
+  pointerOffsetX: number;
+  pointerOffsetY: number;
+  currentPosition: ScreenPosition;
+  transform: ViewportTransform;
 };
 
 export const LOCAL_DEVICE_ID = "__local__";
@@ -423,9 +431,18 @@ export function sideLabel(side: SnapDetails["side"]) {
   return "上方";
 }
 
-export function useControllerLayout(peers: PeerInfo[]) {
+export function useControllerLayout(
+  peers: PeerInfo[],
+  windowSessions: WindowStreamSession[],
+  moveWindowStreamSurface: (
+    sessionId: string,
+    x: number,
+    y: number
+  ) => Promise<void>
+) {
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const windowDragRef = useRef<WindowDragState | null>(null);
   const virtualPositionsRef = useRef<Record<string, ScreenPosition>>({});
   const virtualSizesRef = useRef<Record<string, ScreenSize>>({});
   const suppressClickRef = useRef<string | null>(null);
@@ -440,6 +457,10 @@ export function useControllerLayout(peers: PeerInfo[]) {
   >({});
   const [selectedId, setSelectedId] = useState<string>(LOCAL_DEVICE_ID);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingWindowId, setDraggingWindowId] = useState<string | null>(null);
+  const [windowPreviewPositions, setWindowPreviewPositions] = useState<
+    Record<string, ScreenPosition>
+  >({});
   const [viewportTransform, setViewportTransform] = useState<ViewportTransform>(
     {
       scale: 1,
@@ -535,6 +556,32 @@ export function useControllerLayout(peers: PeerInfo[]) {
         ])
       ) as Record<string, ScreenSize>,
     [virtualSizes, viewportTransform.scale]
+  );
+
+  const renderWindowSessions = useMemo(
+    () =>
+      windowSessions.map((session) => ({
+        ...session,
+        x: windowPreviewPositions[session.session_id]?.x ?? session.x,
+        y: windowPreviewPositions[session.session_id]?.y ?? session.y,
+        renderX:
+          (windowPreviewPositions[session.session_id]?.x ?? session.x) *
+            viewportTransform.scale +
+          viewportTransform.offsetX,
+        renderY:
+          (windowPreviewPositions[session.session_id]?.y ?? session.y) *
+            viewportTransform.scale +
+          viewportTransform.offsetY,
+        renderWidth: session.width * viewportTransform.scale,
+        renderHeight: session.height * viewportTransform.scale,
+      })),
+    [
+      viewportTransform.offsetX,
+      viewportTransform.offsetY,
+      viewportTransform.scale,
+      windowPreviewPositions,
+      windowSessions,
+    ]
   );
 
   useEffect(() => {
@@ -698,7 +745,36 @@ export function useControllerLayout(peers: PeerInfo[]) {
     const handleMove = (event: PointerEvent) => {
       const drag = dragRef.current;
       const canvas = canvasRef.current;
-      if (!drag || !canvas) return;
+      if (!canvas) return;
+
+      const windowDrag = windowDragRef.current;
+      if (windowDrag) {
+        const scale = Math.max(windowDrag.transform.scale, 0.0001);
+        const canvasRect = canvas.getBoundingClientRect();
+        windowDrag.currentPosition = {
+          x: Math.round(
+            (event.clientX -
+              canvasRect.left -
+              windowDrag.pointerOffsetX -
+              windowDrag.transform.offsetX) /
+              scale
+          ),
+          y: Math.round(
+            (event.clientY -
+              canvasRect.top -
+              windowDrag.pointerOffsetY -
+              windowDrag.transform.offsetY) /
+              scale
+          ),
+        };
+        setWindowPreviewPositions((current) => ({
+          ...current,
+          [windowDrag.sessionId]: windowDrag.currentPosition,
+        }));
+        return;
+      }
+
+      if (!drag) return;
 
       const scale = Math.max(drag.transform.scale, 0.0001);
       const canvasRect = canvas.getBoundingClientRect();
@@ -735,6 +811,23 @@ export function useControllerLayout(peers: PeerInfo[]) {
     };
 
     const handleUp = () => {
+      if (windowDragRef.current) {
+        const current = windowDragRef.current;
+        windowDragRef.current = null;
+        setDraggingWindowId(null);
+        setWindowPreviewPositions((positions) => {
+          const next = { ...positions };
+          delete next[current.sessionId];
+          return next;
+        });
+        void moveWindowStreamSurface(
+          current.sessionId,
+          current.currentPosition.x,
+          current.currentPosition.y
+        );
+        setHintText("已更新窗口 surface 的虚拟桌面位置。");
+        return;
+      }
       if (!dragRef.current) return;
       commitDrop();
     };
@@ -774,6 +867,34 @@ export function useControllerLayout(peers: PeerInfo[]) {
     setDraggingId(deviceId);
     setSelectedId(deviceId);
     setHintText("拖拽预览的是虚拟显示器位置，松开鼠标后才会结算贴边。");
+  };
+
+  const startWindowDragging = (
+    event: ReactPointerEvent<HTMLDivElement>,
+    sessionId: string,
+    renderX: number,
+    renderY: number,
+    x: number,
+    y: number
+  ) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    event.preventDefault();
+    const canvasRect = canvas.getBoundingClientRect();
+    windowDragRef.current = {
+      sessionId,
+      pointerOffsetX: event.clientX - canvasRect.left - renderX,
+      pointerOffsetY: event.clientY - canvasRect.top - renderY,
+      currentPosition: { x, y },
+      transform: viewportTransform,
+    };
+    setDraggingWindowId(sessionId);
+    setWindowPreviewPositions((current) => ({
+      ...current,
+      [sessionId]: { x, y },
+    }));
+    setHintText("拖拽预览的是窗口 surface 位置，松开后会写回会话矩形。");
   };
 
   const resetLayout = () => {
@@ -835,8 +956,11 @@ export function useControllerLayout(peers: PeerInfo[]) {
     selectedAnchorName,
     selectedSide,
     sharedEdge,
+    renderWindowSessions,
+    draggingWindowId,
     resetLayout,
     handleScreenClick,
     startDragging,
+    startWindowDragging,
   };
 }

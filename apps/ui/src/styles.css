@@ -1380,6 +1380,54 @@ button:disabled {
     border-color 0.15s ease;
 }
 
+.window-surface {
+  position: absolute;
+  border-radius: 14px;
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  background:
+    linear-gradient(180deg, rgba(8, 47, 73, 0.78), rgba(15, 23, 42, 0.92)),
+    rgba(15, 23, 42, 0.94);
+  box-shadow: 0 16px 34px rgba(8, 47, 73, 0.28);
+  padding: 10px 12px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 96px;
+  min-height: 72px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.window-surface.dragging {
+  cursor: grabbing;
+  box-shadow: 0 22px 40px rgba(8, 47, 73, 0.42);
+}
+
+.window-surface-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #a5f3fc;
+  font-family: "JetBrains Mono", monospace;
+}
+
+.window-surface-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.window-surface-size {
+  color: #67e8f9;
+}
+
 .screen[data-device="alpha"] {
   border-color: rgba(96, 165, 250, 0.75);
   background:

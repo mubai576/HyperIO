@@ -213,6 +213,15 @@ impl AppState {
         }
     }
 
+    pub fn move_window_stream_surface(&self, session_id: &str, x: i32, y: i32) {
+        if let Ok(mut sessions) = self.window_stream_sessions.write()
+            && let Some(session) = sessions.iter_mut().find(|item| item.session_id == session_id)
+        {
+            session.x = x;
+            session.y = y;
+        }
+    }
+
     pub fn window_stream_sessions(&self) -> Vec<WindowStreamSession> {
         self.window_stream_sessions.read().map(|sessions| sessions.clone()).unwrap_or_default()
     }

@@ -5,8 +5,12 @@ import { useControllerLayout } from "../hooks/useControllerLayout";
 import { useWindowStreams } from "../hooks/useWindowStreams";
 
 export function ControllerPage(props: ControllerPageProps) {
-  const layout = useControllerLayout(props.filteredPeers);
   const streams = useWindowStreams(props.peers);
+  const layout = useControllerLayout(
+    props.filteredPeers,
+    streams.sessions,
+    streams.moveWindowStreamSurface
+  );
 
   return (
     <main className="layout mode-panel active">
@@ -48,10 +52,13 @@ export function ControllerPage(props: ControllerPageProps) {
         selectedAnchorName={layout.selectedAnchorName}
         selectedSide={layout.selectedSide}
         sharedEdge={layout.sharedEdge}
+        windowSessions={layout.renderWindowSessions}
+        draggingWindowId={layout.draggingWindowId}
         canvasRef={layout.canvasRef}
         onSelect={layout.handleScreenClick}
         onResetLayout={layout.resetLayout}
         onPointerDown={layout.startDragging}
+        onWindowPointerDown={layout.startWindowDragging}
       />
     </main>
   );
