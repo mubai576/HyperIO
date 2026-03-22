@@ -36,6 +36,13 @@ pub struct CapturedFrameMeta {
     pub minimized: bool,
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct CapturedFrame {
+    pub meta: CapturedFrameMeta,
+    pub pixel_format: String,
+    pub bytes_len: usize,
+}
+
 #[derive(Clone, Debug)]
 pub struct StartWindowStreamRequest {
     pub session_id: String,
