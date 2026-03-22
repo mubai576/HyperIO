@@ -57,3 +57,10 @@ pub(crate) fn list_window_stream_previews(
 ) -> Vec<crate::window_capture::WindowStreamPreview> {
     crate::window_capture::list_window_stream_previews(&session_ids)
 }
+
+#[tauri::command]
+pub(crate) fn list_window_stream_frame_snapshots(
+    session_ids: Vec<String>,
+) -> Vec<crate::window_capture::WindowStreamFrameSnapshot> {
+    crate::window_capture::list_window_stream_frame_snapshots(&session_ids)
+}

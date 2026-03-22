@@ -3,8 +3,9 @@ mod windows;
 
 #[cfg(windows)]
 pub(crate) use windows::{
-    WindowStreamPreview, clear_window_stream_preview, get_window_stream_preview,
-    list_window_stream_previews, spawn_window_capture_monitor,
+    WindowStreamFrameSnapshot, WindowStreamPreview, clear_window_stream_preview,
+    get_window_stream_preview, list_window_stream_frame_snapshots, list_window_stream_previews,
+    spawn_window_capture_monitor,
 };
 
 #[cfg(not(windows))]
@@ -21,6 +22,18 @@ pub(crate) struct WindowStreamPreview {
 }
 
 #[cfg(not(windows))]
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct WindowStreamFrameSnapshot {
+    pub session_id: String,
+    pub data_url: String,
+    pub updated_at_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixel_format: String,
+    pub bytes_len: usize,
+}
+
+#[cfg(not(windows))]
 pub(crate) fn get_window_stream_preview(_session_id: &str) -> Option<WindowStreamPreview> {
     None
 }
@@ -30,5 +43,12 @@ pub(crate) fn clear_window_stream_preview(_session_id: &str) {}
 
 #[cfg(not(windows))]
 pub(crate) fn list_window_stream_previews(_session_ids: &[String]) -> Vec<WindowStreamPreview> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub(crate) fn list_window_stream_frame_snapshots(
+    _session_ids: &[String],
+) -> Vec<WindowStreamFrameSnapshot> {
     Vec::new()
 }

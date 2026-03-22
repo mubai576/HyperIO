@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   PeerInfo,
   StreamableWindowInfo,
-  WindowStreamPreview,
+  WindowStreamFrameSnapshot,
   WindowStreamSession,
 } from "../types";
 
@@ -13,9 +13,9 @@ const PREVIEW_POLL_MS = 500;
 export function useWindowStreams(peers: PeerInfo[]) {
   const [windows, setWindows] = useState<StreamableWindowInfo[]>([]);
   const [sessions, setSessions] = useState<WindowStreamSession[]>([]);
-  const [previews, setPreviews] = useState<Record<string, WindowStreamPreview>>(
-    {}
-  );
+  const [frameSnapshots, setFrameSnapshots] = useState<
+    Record<string, WindowStreamFrameSnapshot>
+  >({});
   const [loading, setLoading] = useState(false);
 
   const defaultHostPeerId =
@@ -61,13 +61,13 @@ export function useWindowStreams(peers: PeerInfo[]) {
     const refreshPreviews = async () => {
       if (sessions.length === 0) {
         if (!cancelled) {
-          setPreviews({});
+          setFrameSnapshots({});
         }
         return;
       }
 
-      const nextPreviews = await invoke<WindowStreamPreview[]>(
-        "list_window_stream_previews",
+      const nextSnapshots = await invoke<WindowStreamFrameSnapshot[]>(
+        "list_window_stream_frame_snapshots",
         {
           sessionIds: sessions.map((session) => session.session_id),
         }
@@ -77,9 +77,11 @@ export function useWindowStreams(peers: PeerInfo[]) {
         return;
       }
 
-      setPreviews(() =>
+      setFrameSnapshots(() =>
         Object.fromEntries(
-          nextPreviews.map((preview) => [preview.session_id, preview] as const)
+          nextSnapshots.map(
+            (snapshot) => [snapshot.session_id, snapshot] as const
+          )
         )
       );
     };
@@ -133,7 +135,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
   return {
     windows,
     sessions,
-    previews,
+    frameSnapshots,
     loading,
     openWindowStream,
     closeWindowStream,

@@ -100,3 +100,13 @@ export type WindowStreamPreview = {
   width: number;
   height: number;
 };
+
+export type WindowStreamFrameSnapshot = {
+  session_id: string;
+  data_url: string;
+  updated_at_ms: number;
+  width: number;
+  height: number;
+  pixel_format: string;
+  bytes_len: number;
+};
