@@ -1,4 +1,4 @@
-import type { InputMode, PermissionStatus } from "../types";
+import type { CaptureProvider, InputMode, PermissionStatus } from "../types";
 
 type SettingsPageProps = {
   permission: PermissionStatus | null;
@@ -15,6 +15,8 @@ type SettingsPageProps = {
   setMouseRateHz: (next: number) => void;
   inputMode: InputMode;
   setInputMode: (next: InputMode) => void;
+  captureProvider: CaptureProvider;
+  setCaptureProvider: (next: CaptureProvider) => void;
   settingsBusy: boolean;
 };
 
@@ -34,6 +36,8 @@ export function SettingsPage(props: SettingsPageProps) {
     setMouseRateHz,
     inputMode,
     setInputMode,
+    captureProvider,
+    setCaptureProvider,
     settingsBusy,
   } = props;
 
@@ -171,6 +175,33 @@ export function SettingsPage(props: SettingsPageProps) {
               />
               <span className="slider" />
             </label>
+          </div>
+        </div>
+
+        <div className="settings-group">
+          <div className="settings-group-title">捕获 Provider</div>
+
+          <div className="setting-row">
+            <div className="setting-copy">
+              <div className="setting-name">窗口捕获后端</div>
+              <div className="setting-desc">
+                当前默认使用 metadata 占位 provider。切到 WGC 后会先尝试真实
+                provider，失败时自动回退。
+              </div>
+            </div>
+            <select
+              className="provider-select"
+              value={captureProvider}
+              disabled={settingsBusy}
+              onChange={(e) =>
+                setCaptureProvider(e.target.value as CaptureProvider)
+              }
+            >
+              <option value="metadata_only">Metadata Only</option>
+              <option value="windows_graphics_capture">
+                Windows Graphics Capture
+              </option>
+            </select>
           </div>
         </div>
 

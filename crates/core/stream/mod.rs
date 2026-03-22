@@ -10,6 +10,13 @@ pub enum WindowStreamState {
     Failed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureProvider {
+    MetadataOnly,
+    WindowsGraphicsCapture,
+}
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct WindowStreamRuntime {
     pub session_id: String,
@@ -24,6 +31,7 @@ pub struct WindowStreamRuntime {
     pub source_width: u32,
     pub source_height: u32,
     pub minimized: bool,
+    pub capture_provider: CaptureProvider,
     pub pixel_format: String,
     pub bytes_len: usize,
 }
@@ -49,6 +57,7 @@ pub struct CapturedFrame {
 pub struct StartWindowStreamRequest {
     pub session_id: String,
     pub window_id: String,
+    pub capture_provider: CaptureProvider,
 }
 
 fn runtime_registry() -> &'static Mutex<HashMap<String, WindowStreamRuntime>> {
@@ -75,6 +84,7 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         source_width: 0,
         source_height: 0,
         minimized: false,
+        capture_provider: request.capture_provider,
         pixel_format: "unknown".to_string(),
         bytes_len: 0,
     };

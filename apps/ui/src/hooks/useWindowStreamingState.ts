@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { storageGetMany, storageSet } from "../storage";
-import type { InputMode, VirtualCursorState } from "../types";
+import type { CaptureProvider, InputMode, VirtualCursorState } from "../types";
 import { STORAGE } from "../utils";
 
 const DEFAULT_CURSOR: VirtualCursorState = {
@@ -15,6 +15,8 @@ const POLL_MS = 33;
 
 export function useWindowStreamingState() {
   const [inputMode, setInputModeState] = useState<InputMode>("remote_control");
+  const [captureProvider, setCaptureProviderState] =
+    useState<CaptureProvider>("metadata_only");
   const [cursor, setCursor] = useState<VirtualCursorState>(DEFAULT_CURSOR);
   const [hydrated, setHydrated] = useState(false);
 
@@ -23,6 +25,7 @@ export function useWindowStreamingState() {
 
     void storageGetMany({
       [STORAGE.inputMode]: "remote_control",
+      [STORAGE.captureProvider]: "metadata_only",
     }).then((stored) => {
       if (cancelled) {
         return;
@@ -31,7 +34,12 @@ export function useWindowStreamingState() {
         stored[STORAGE.inputMode] === "window_streaming"
           ? "window_streaming"
           : "remote_control";
+      const nextCaptureProvider =
+        stored[STORAGE.captureProvider] === "windows_graphics_capture"
+          ? "windows_graphics_capture"
+          : "metadata_only";
       setInputModeState(nextMode);
+      setCaptureProviderState(nextCaptureProvider);
       setHydrated(true);
     });
 
@@ -48,6 +56,15 @@ export function useWindowStreamingState() {
     void invoke("set_input_mode", { mode: inputMode });
     void storageSet(STORAGE.inputMode, inputMode);
   }, [hydrated, inputMode]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+
+    void invoke("set_capture_provider", { provider: captureProvider });
+    void storageSet(STORAGE.captureProvider, captureProvider);
+  }, [captureProvider, hydrated]);
 
   useEffect(() => {
     if (!hydrated || inputMode !== "window_streaming") {
@@ -88,6 +105,8 @@ export function useWindowStreamingState() {
   return {
     inputMode,
     setInputMode: setInputModeState,
+    captureProvider,
+    setCaptureProvider: setCaptureProviderState,
     virtualCursor: cursor,
   };
 }

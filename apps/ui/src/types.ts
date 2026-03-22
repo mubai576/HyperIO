@@ -37,6 +37,7 @@ export type StartupSettings = {
 export type AppRole = "controller" | "controlled";
 export type AppMode = "controlled" | "controller" | "settings";
 export type InputMode = "remote_control" | "window_streaming";
+export type CaptureProvider = "metadata_only" | "windows_graphics_capture";
 
 export type RecentPeer = {
   id: string;
@@ -83,6 +84,7 @@ export type WindowStreamSession = {
   source_x: number;
   source_y: number;
   minimized: boolean;
+  capture_provider: CaptureProvider;
   pixel_format: string;
   bytes_len: number;
 };

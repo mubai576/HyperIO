@@ -94,6 +94,32 @@ pub(crate) fn get_virtual_cursor_state(
 }
 
 #[tauri::command]
+pub(crate) fn set_capture_provider(
+    state: tauri::State<Arc<hyperio::AppState>>,
+    provider: String,
+) -> Result<(), String> {
+    let provider = match provider.to_lowercase().as_str() {
+        "metadata_only" => hyperio::stream::CaptureProvider::MetadataOnly,
+        "windows_graphics_capture" | "wgc" => {
+            hyperio::stream::CaptureProvider::WindowsGraphicsCapture
+        }
+        _ => return Err("invalid capture provider".to_string()),
+    };
+    state.set_capture_provider(provider);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn get_capture_provider(state: tauri::State<Arc<hyperio::AppState>>) -> String {
+    match state.capture_provider() {
+        hyperio::stream::CaptureProvider::MetadataOnly => "metadata_only".to_string(),
+        hyperio::stream::CaptureProvider::WindowsGraphicsCapture => {
+            "windows_graphics_capture".to_string()
+        }
+    }
+}
+
+#[tauri::command]
 pub(crate) fn set_controller_layout(
     state: tauri::State<Arc<hyperio::AppState>>,
     layout: std::collections::HashMap<String, VirtualDisplayPosition>,

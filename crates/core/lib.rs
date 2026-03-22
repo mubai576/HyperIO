@@ -87,6 +87,7 @@ pub struct WindowStreamSession {
     pub source_x: i32,
     pub source_y: i32,
     pub minimized: bool,
+    pub capture_provider: stream::CaptureProvider,
     pub pixel_format: String,
     pub bytes_len: usize,
 }
@@ -96,6 +97,7 @@ pub struct AppState {
     pair_code_hash: core::crypto::SharedString,
     mouse_report_interval_ms: std::sync::atomic::AtomicU64,
     input_mode: std::sync::RwLock<InputMode>,
+    capture_provider: std::sync::RwLock<stream::CaptureProvider>,
     virtual_cursor_state: std::sync::RwLock<VirtualCursorState>,
     window_stream_sessions: std::sync::RwLock<Vec<WindowStreamSession>>,
     controller_layout: std::sync::Arc<
@@ -112,6 +114,7 @@ impl Clone for AppState {
                 self.mouse_report_interval_ms.load(std::sync::atomic::Ordering::Relaxed),
             ),
             input_mode: std::sync::RwLock::new(self.input_mode()),
+            capture_provider: std::sync::RwLock::new(self.capture_provider()),
             virtual_cursor_state: std::sync::RwLock::new(self.virtual_cursor_state()),
             window_stream_sessions: std::sync::RwLock::new(self.window_stream_sessions()),
             controller_layout: self.controller_layout.clone(),
@@ -184,6 +187,20 @@ impl AppState {
         }
     }
 
+    pub fn set_capture_provider(&self, provider: stream::CaptureProvider) {
+        if let Ok(mut current) = self.capture_provider.write() {
+            *current = provider;
+        }
+        crate::logln!("[stream] capture_provider -> {:?}", provider);
+    }
+
+    pub fn capture_provider(&self) -> stream::CaptureProvider {
+        self.capture_provider
+            .read()
+            .map(|provider| *provider)
+            .unwrap_or(stream::CaptureProvider::MetadataOnly)
+    }
+
     pub fn virtual_cursor_state(&self) -> VirtualCursorState {
         self.virtual_cursor_state.read().map(|state| state.clone()).unwrap_or(VirtualCursorState {
             x: 0.0,
@@ -202,6 +219,7 @@ impl AppState {
         let runtime = stream::start_window_stream(stream::StartWindowStreamRequest {
             session_id: session_id.clone(),
             window_id: info.window_id.clone(),
+            capture_provider: self.capture_provider(),
         });
         let session = WindowStreamSession {
             session_id,
@@ -222,6 +240,7 @@ impl AppState {
             source_x: runtime.source_x,
             source_y: runtime.source_y,
             minimized: runtime.minimized,
+            capture_provider: runtime.capture_provider,
             pixel_format: runtime.pixel_format,
             bytes_len: runtime.bytes_len,
         };
@@ -273,6 +292,7 @@ impl AppState {
                             session.source_x = runtime.source_x;
                             session.source_y = runtime.source_y;
                             session.minimized = runtime.minimized;
+                            session.capture_provider = runtime.capture_provider;
                             session.pixel_format = runtime.pixel_format;
                             session.bytes_len = runtime.bytes_len;
                         }
@@ -411,6 +431,7 @@ pub fn start_backend() -> AppState {
         pair_code_hash,
         mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(8),
         input_mode: std::sync::RwLock::new(InputMode::RemoteControl),
+        capture_provider: std::sync::RwLock::new(stream::CaptureProvider::MetadataOnly),
         virtual_cursor_state: std::sync::RwLock::new(VirtualCursorState {
             x: 0.0,
             y: 0.0,

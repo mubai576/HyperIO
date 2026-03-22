@@ -48,7 +48,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -1579,6 +1580,16 @@ button:disabled {
 
 .inline-error {
   color: #fca5a5;
+}
+
+.provider-select {
+  min-width: 220px;
+  height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  background: #0b1017;
+  color: var(--text);
 }
 
 .global-toast-layer {

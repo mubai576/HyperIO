@@ -22,6 +22,8 @@ function SettingsPageHarness() {
       setMouseRateHz={() => {}}
       inputMode="remote_control"
       setInputMode={() => {}}
+      captureProvider="metadata_only"
+      setCaptureProvider={() => {}}
       settingsBusy={false}
     />
   );

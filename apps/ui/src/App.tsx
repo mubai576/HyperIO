@@ -25,7 +25,13 @@ const reverseLogLines = (content: string) => {
 export default function App() {
   const { showToast } = useToast();
   const { mode, setMode, role } = useAppShell();
-  const { inputMode, setInputMode, virtualCursor } = useWindowStreamingState();
+  const {
+    inputMode,
+    setInputMode,
+    captureProvider,
+    setCaptureProvider,
+    virtualCursor,
+  } = useWindowStreamingState();
   const {
     peers,
     collapsed,
@@ -217,6 +223,8 @@ export default function App() {
           setMouseRateHz={setMouseRateHz}
           inputMode={inputMode}
           setInputMode={setInputMode}
+          captureProvider={captureProvider}
+          setCaptureProvider={setCaptureProvider}
           settingsBusy={settingsBusy}
         />
       ) : null}
