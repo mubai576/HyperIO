@@ -21,7 +21,10 @@ pub(crate) fn open_window_stream(
 ) -> hyperio::WindowStreamSession {
     let source_window_id = window.window_id.clone();
     let session = state.open_window_stream(window, host_peer_id);
-    crate::platform::spawn_window_stream_stub(session.session_id.clone(), source_window_id);
+    crate::window_capture::spawn_window_capture_monitor(
+        session.session_id.clone(),
+        source_window_id,
+    );
     session
 }
 

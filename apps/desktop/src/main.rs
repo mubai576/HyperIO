@@ -7,6 +7,7 @@ mod raw_input;
 mod storage;
 mod support;
 mod tray;
+mod window_capture;
 
 use commands::{
     allow_peer, check_permissions, clear_console_logs, clear_trust, close_window_stream,
