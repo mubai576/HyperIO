@@ -154,9 +154,15 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
         if size.Width <= 0 || size.Height <= 0 {
             return Err("wgc_item_has_empty_size".to_string());
         }
-        let _bootstrap = try_create_wgc_bootstrap(&capture_item, size.Width, size.Height)?;
-
-        Err("wgc_frame_readback_not_implemented".to_string())
+        let png = capture_window_preview_png_wgc(&capture_item, size.Width, size.Height)?;
+        Ok(ProviderCapture {
+            effective_capture_provider: hyperio::stream::CaptureProvider::WindowsGraphicsCapture,
+            capture_backend: hyperio::stream::CaptureBackend::WindowsGraphicsCapture,
+            pixel_format: "png_rgba8_wgc".to_string(),
+            bytes_len: png.len(),
+            preview_png: Some(png),
+            fallback_reason: None,
+        })
     }
 }
 
@@ -199,9 +205,9 @@ fn try_create_wgc_capture_item(
 
 #[cfg(windows)]
 struct WgcBootstrap {
-    _device: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice,
-    _frame_pool: windows::Graphics::Capture::Direct3D11CaptureFramePool,
-    _session: windows::Graphics::Capture::GraphicsCaptureSession,
+    d3d_device: windows::Win32::Graphics::Direct3D11::ID3D11Device,
+    frame_pool: windows::Graphics::Capture::Direct3D11CaptureFramePool,
+    session: windows::Graphics::Capture::GraphicsCaptureSession,
 }
 
 #[cfg(windows)]
@@ -218,7 +224,7 @@ fn try_create_wgc_bootstrap(
         return Err("wgc_bootstrap_empty_size".to_string());
     }
 
-    let device = try_create_wgc_direct3d_device()?;
+    let (d3d_device, device) = try_create_wgc_direct3d_device()?;
     let size = SizeInt32 { Width: width, Height: height };
     let frame_pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
         &device,
@@ -235,12 +241,163 @@ fn try_create_wgc_bootstrap(
         .map_err(|error| format!("wgc_cursor_capture_config_failed:{error}"))?;
     session.StartCapture().map_err(|error| format!("wgc_start_capture_failed:{error}"))?;
 
-    Ok(WgcBootstrap { _device: device, _frame_pool: frame_pool, _session: session })
+    Ok(WgcBootstrap { d3d_device, frame_pool, session })
 }
 
 #[cfg(windows)]
-fn try_create_wgc_direct3d_device()
--> Result<windows::Graphics::DirectX::Direct3D11::IDirect3DDevice, String> {
+fn capture_window_preview_png_wgc(
+    item: &windows::Graphics::Capture::GraphicsCaptureItem,
+    width: i32,
+    height: i32,
+) -> Result<Vec<u8>, String> {
+    let bootstrap = try_create_wgc_bootstrap(item, width, height)?;
+    let frame = try_acquire_wgc_frame(&bootstrap.frame_pool)?;
+    let content_size =
+        frame.ContentSize().map_err(|error| format!("wgc_frame_content_size_failed:{error}"))?;
+    let capture_width = content_size.Width.max(1) as u32;
+    let capture_height = content_size.Height.max(1) as u32;
+    let surface = frame.Surface().map_err(|error| format!("wgc_frame_surface_failed:{error}"))?;
+    let rgba =
+        readback_wgc_surface_rgba(&bootstrap.d3d_device, &surface, capture_width, capture_height)?;
+
+    let mut out = Cursor::new(Vec::new());
+    let encoder = PngEncoder::new(&mut out);
+    encoder
+        .write_image(&rgba, capture_width, capture_height, ColorType::Rgba8.into())
+        .map_err(|error| format!("wgc_encode_png_failed:{error}"))?;
+
+    drop(frame);
+    drop(bootstrap.session);
+    drop(bootstrap.frame_pool);
+
+    Ok(out.into_inner())
+}
+
+#[cfg(windows)]
+fn try_acquire_wgc_frame(
+    frame_pool: &windows::Graphics::Capture::Direct3D11CaptureFramePool,
+) -> Result<windows::Graphics::Capture::Direct3D11CaptureFrame, String> {
+    for _ in 0..12 {
+        match frame_pool.TryGetNextFrame() {
+            Ok(frame) => return Ok(frame),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(16)),
+        }
+    }
+
+    frame_pool.TryGetNextFrame().map_err(|error| format!("wgc_try_get_next_frame_failed:{error}"))
+}
+
+#[cfg(windows)]
+fn readback_wgc_surface_rgba(
+    d3d_device: &windows::Win32::Graphics::Direct3D11::ID3D11Device,
+    surface: &windows::Graphics::DirectX::Direct3D11::IDirect3DSurface,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    use windows::Win32::Graphics::Direct3D11::{
+        D3D11_CPU_ACCESS_READ, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_TEXTURE2D_DESC,
+        D3D11_USAGE_STAGING, ID3D11Resource, ID3D11Texture2D,
+    };
+    use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
+    use windows::core::Interface;
+
+    let access: IDirect3DDxgiInterfaceAccess =
+        surface.cast().map_err(|error| format!("wgc_surface_access_cast_failed:{error}"))?;
+    let source_texture: ID3D11Texture2D = unsafe { access.GetInterface() }
+        .map_err(|error| format!("wgc_surface_texture_failed:{error}"))?;
+
+    let mut source_desc = D3D11_TEXTURE2D_DESC::default();
+    unsafe { source_texture.GetDesc(&mut source_desc) };
+    let copy_width = width.min(source_desc.Width).max(1);
+    let copy_height = height.min(source_desc.Height).max(1);
+
+    let staging_desc = D3D11_TEXTURE2D_DESC {
+        Width: source_desc.Width,
+        Height: source_desc.Height,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: source_desc.Format,
+        SampleDesc: source_desc.SampleDesc,
+        Usage: D3D11_USAGE_STAGING,
+        BindFlags: Default::default(),
+        CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+        MiscFlags: Default::default(),
+    };
+
+    let mut staging_texture: Option<ID3D11Texture2D> = None;
+    unsafe { d3d_device.CreateTexture2D(&staging_desc, None, Some(&mut staging_texture)) }
+        .map_err(|error| format!("wgc_staging_texture_creation_failed:{error}"))?;
+    let staging_texture = staging_texture
+        .ok_or_else(|| "wgc_staging_texture_creation_failed:null_texture".to_string())?;
+
+    let staging_resource: ID3D11Resource = staging_texture
+        .cast()
+        .map_err(|error| format!("wgc_staging_resource_cast_failed:{error}"))?;
+    let source_resource: ID3D11Resource = source_texture
+        .cast()
+        .map_err(|error| format!("wgc_source_resource_cast_failed:{error}"))?;
+    let context = unsafe { d3d_device.GetImmediateContext() }
+        .map_err(|error| format!("wgc_immediate_context_failed:{error}"))?;
+    unsafe {
+        context.CopyResource(&staging_resource, &source_resource);
+    }
+
+    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+    unsafe { context.Map(&staging_resource, 0, D3D11_MAP_READ, 0, Some(&mut mapped)) }
+        .map_err(|error| format!("wgc_map_staging_texture_failed:{error}"))?;
+    let rgba = readback_mapped_bgra_surface(mapped, copy_width, copy_height);
+    unsafe {
+        context.Unmap(&staging_resource, 0);
+    }
+    rgba
+}
+
+#[cfg(windows)]
+fn readback_mapped_bgra_surface(
+    mapped: windows::Win32::Graphics::Direct3D11::D3D11_MAPPED_SUBRESOURCE,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    if mapped.pData.is_null() || width == 0 || height == 0 {
+        return Err("wgc_mapped_surface_empty".to_string());
+    }
+
+    let width_usize = usize::try_from(width).map_err(|_| "wgc_frame_too_wide".to_string())?;
+    let height_usize = usize::try_from(height).map_err(|_| "wgc_frame_too_tall".to_string())?;
+    let row_len = width_usize.saturating_mul(4);
+    let row_pitch =
+        usize::try_from(mapped.RowPitch).map_err(|_| "wgc_invalid_row_pitch".to_string())?;
+    if row_pitch < row_len {
+        return Err("wgc_row_pitch_too_small".to_string());
+    }
+
+    let mut rgba = vec![0u8; width_usize.saturating_mul(height_usize).saturating_mul(4)];
+    for y in 0..height_usize {
+        let src_offset = y.saturating_mul(row_pitch);
+        let dst_offset = y.saturating_mul(row_len);
+        let src_row = unsafe {
+            std::slice::from_raw_parts((mapped.pData as *const u8).add(src_offset), row_len)
+        };
+        let dst_row = &mut rgba[dst_offset..dst_offset + row_len];
+        for (src_pixel, dst_pixel) in src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4)) {
+            dst_pixel[0] = src_pixel[2];
+            dst_pixel[1] = src_pixel[1];
+            dst_pixel[2] = src_pixel[0];
+            dst_pixel[3] = src_pixel[3];
+        }
+    }
+
+    Ok(rgba)
+}
+
+#[cfg(windows)]
+fn try_create_wgc_direct3d_device() -> Result<
+    (
+        windows::Win32::Graphics::Direct3D11::ID3D11Device,
+        windows::Graphics::DirectX::Direct3D11::IDirect3DDevice,
+    ),
+    String,
+> {
     use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
     use windows::Win32::Graphics::Direct3D::{
         D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0,
@@ -286,9 +443,10 @@ fn try_create_wgc_direct3d_device()
         d3d_device.cast().map_err(|error| format!("wgc_dxgi_device_cast_failed:{error}"))?;
     let inspectable = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi_device) }
         .map_err(|error| format!("wgc_winrt_device_creation_failed:{error}"))?;
-    inspectable
+    let direct3d_device = inspectable
         .cast::<IDirect3DDevice>()
-        .map_err(|error| format!("wgc_direct3d_device_cast_failed:{error}"))
+        .map_err(|error| format!("wgc_direct3d_device_cast_failed:{error}"))?;
+    Ok((d3d_device, direct3d_device))
 }
 
 fn preview_registry() -> &'static Mutex<HashMap<String, WindowStreamPreview>> {
