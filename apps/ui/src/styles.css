@@ -501,6 +501,64 @@ input[type="text"] {
   background: rgba(15, 23, 42, 0.35);
 }
 
+.stream-event-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.stream-event-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(15, 23, 42, 0.42);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.stream-event-chip.warning {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(120, 53, 15, 0.2);
+}
+
+.stream-event-chip.danger {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(127, 29, 29, 0.22);
+}
+
+.stream-event-chip.success {
+  border-color: rgba(74, 222, 128, 0.32);
+  background: rgba(20, 83, 45, 0.22);
+}
+
+.stream-event-time,
+.stream-event-name {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.stream-event-name {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.stream-event-message {
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stream-warning-text {
+  color: #fbbf24;
+}
+
 .stream-window-preview {
   grid-column: 1 / -1;
   width: 100%;
@@ -1684,7 +1742,15 @@ button:disabled {
   width: 18px;
   height: 22px;
   background: linear-gradient(180deg, #ffffff, #dbeafe);
-  clip-path: polygon(0 0, 0 100%, 42% 70%, 62% 100%, 78% 90%, 56% 60%, 100% 56%);
+  clip-path: polygon(
+    0 0,
+    0 100%,
+    42% 70%,
+    62% 100%,
+    78% 90%,
+    56% 60%,
+    100% 56%
+  );
   filter: drop-shadow(0 3px 10px rgba(2, 8, 23, 0.55));
 }
 

@@ -74,6 +74,19 @@ const deviceActionLabel = (
   };
 };
 
+const SLOW_FIRST_FRAME_MS = 400;
+
+const eventTone = (event: WindowStreamEvent) => {
+  if (event.event === "failed") return "danger";
+  if (event.event === "fallback") return "warning";
+  if (event.event === "recovered") return "success";
+  if (event.event === "first_frame" && /latency_ms=(\d+)/.test(event.message)) {
+    const latency = Number(event.message.match(/latency_ms=(\d+)/)?.[1] ?? 0);
+    return latency > SLOW_FIRST_FRAME_MS ? "warning" : "success";
+  }
+  return "neutral";
+};
+
 export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const {
     pendingPeers,
@@ -486,6 +499,12 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                           ? ` 路 start ${new Date(session.last_capture_started_at_ms).toLocaleTimeString()}`
                           : ""}
                       </div>
+                      {session.first_frame_latency_ms != null &&
+                      session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS ? (
+                        <div className="device-meta stream-warning-text">
+                          Slow first frame {session.first_frame_latency_ms} ms
+                        </div>
+                      ) : null}
                       <div className="device-meta">
                         Diagnostics fallback-streak{" "}
                         {session.consecutive_fallback_count}
@@ -511,15 +530,26 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         </div>
                       ) : null}
                       {streamEvents[session.session_id]?.length ? (
-                        <div className="device-meta">
-                          Events{" "}
+                        <div className="stream-event-list">
                           {streamEvents[session.session_id]
                             .slice(-4)
-                            .map(
-                              (event) =>
-                                `${new Date(event.ts_ms).toLocaleTimeString()} ${event.event} ${event.message}`
-                            )
-                            .join(" | ")}
+                            .map((event, index) => (
+                              <div
+                                className={`stream-event-chip ${eventTone(event)}`}
+                                key={`${event.ts_ms}-${event.event}-${index}`}
+                                title={event.message}
+                              >
+                                <span className="stream-event-time">
+                                  {new Date(event.ts_ms).toLocaleTimeString()}
+                                </span>
+                                <span className="stream-event-name">
+                                  {event.event}
+                                </span>
+                                <span className="stream-event-message">
+                                  {event.message}
+                                </span>
+                              </div>
+                            ))}
                         </div>
                       ) : null}
                     </div>
