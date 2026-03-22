@@ -178,6 +178,10 @@ pub(crate) fn windows_graphics_capture_supported() -> bool {
     }
 }
 
+pub(crate) fn windows_graphics_capture_ready() -> bool {
+    windows_graphics_capture_supported()
+}
+
 fn try_create_wgc_capture_item(
     hwnd: windows_sys::Win32::Foundation::HWND,
 ) -> Result<windows::Graphics::Capture::GraphicsCaptureItem, String> {

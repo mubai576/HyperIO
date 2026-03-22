@@ -111,7 +111,10 @@ pub(crate) fn set_capture_provider(
             if !crate::window_capture::windows_graphics_capture_supported() {
                 return Err("wgc_not_supported_on_this_system".to_string());
             }
-            return Err("wgc_backend_not_implemented".to_string());
+            if !crate::window_capture::windows_graphics_capture_ready() {
+                return Err("wgc_backend_not_ready".to_string());
+            }
+            hyperio::stream::CaptureProvider::WindowsGraphicsCapture
         }
         _ => return Err("invalid capture provider".to_string()),
     };
@@ -132,13 +135,16 @@ pub(crate) fn get_capture_provider(state: tauri::State<Arc<hyperio::AppState>>) 
 #[tauri::command]
 pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
     let supported = crate::window_capture::windows_graphics_capture_supported();
+    let ready = crate::window_capture::windows_graphics_capture_ready();
     CaptureCapabilities {
         windows_graphics_capture_supported: supported,
-        windows_graphics_capture_ready: false,
+        windows_graphics_capture_ready: ready,
         windows_graphics_capture_reason: if !supported {
             Some("wgc_not_supported_on_this_system".to_string())
+        } else if !ready {
+            Some("wgc_backend_not_ready".to_string())
         } else {
-            Some("wgc_backend_not_implemented".to_string())
+            None
         },
     }
 }

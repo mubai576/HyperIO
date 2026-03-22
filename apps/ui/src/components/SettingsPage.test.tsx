@@ -35,6 +35,40 @@ function SettingsPageHarness() {
   );
 }
 
+function SettingsPageReadyHarness() {
+  const [captureProvider, setCaptureProvider] = useState<
+    "metadata_only" | "windows_graphics_capture"
+  >("metadata_only");
+
+  return (
+    <SettingsPage
+      permission={{ platform: "windows", is_admin: false, clipboard_ok: true }}
+      code=""
+      setCode={() => {}}
+      submitCode={() => {}}
+      runAsAdmin={false}
+      toggleAdminMode={async () => {}}
+      launchOnBoot={false}
+      setLaunchOnBoot={async () => {}}
+      silentStart={false}
+      setSilentStart={async () => {}}
+      mouseRateHz={125}
+      setMouseRateHz={() => {}}
+      inputMode="remote_control"
+      setInputMode={() => {}}
+      captureProvider={captureProvider}
+      setCaptureProvider={setCaptureProvider}
+      captureCapabilities={{
+        windows_graphics_capture_supported: true,
+        windows_graphics_capture_ready: true,
+        windows_graphics_capture_reason: null,
+      }}
+      captureProviderError={null}
+      settingsBusy={false}
+    />
+  );
+}
+
 describe("SettingsPage", () => {
   it("filters pair code input to digits only", async () => {
     const user = userEvent.setup();
@@ -45,5 +79,17 @@ describe("SettingsPage", () => {
     await user.type(input, "12ab34");
 
     expect(input).toHaveValue("1234");
+  });
+
+  it("allows selecting WGC when capabilities report ready", async () => {
+    const user = userEvent.setup();
+
+    render(<SettingsPageReadyHarness />);
+
+    const select = screen.getByRole("combobox");
+    await user.selectOptions(select, "windows_graphics_capture");
+
+    expect(select).toHaveValue("windows_graphics_capture");
+    expect(screen.getByText("WGC ready")).toBeInTheDocument();
   });
 });
