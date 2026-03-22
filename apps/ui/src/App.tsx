@@ -10,6 +10,7 @@ import { TopBar } from "./components/TopBar";
 import { useToast } from "./components/ToastProvider";
 import { useAppShell } from "./hooks/useAppShell";
 import { usePeerState } from "./hooks/usePeerState";
+import { useRemoteWindowStreams } from "./hooks/useRemoteWindowStreams";
 import { useSettingsState } from "./hooks/useSettingsState";
 import { useWindowStreamingState } from "./hooks/useWindowStreamingState";
 import { statusLabel } from "./utils";
@@ -34,6 +35,7 @@ export default function App() {
     captureProviderError,
     virtualCursor,
   } = useWindowStreamingState();
+  const remoteWindowStreams = useRemoteWindowStreams();
   const {
     peers,
     collapsed,
@@ -202,6 +204,7 @@ export default function App() {
           pendingPeers={pendingPeers}
           connectedPeers={connectedPeers}
           controlledHistory={controlledHistory}
+          remoteWindowStreams={remoteWindowStreams}
           allowPeer={allowPeer}
           denyPeer={denyPeer}
           disconnectPeer={disconnectPeer}

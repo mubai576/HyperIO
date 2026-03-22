@@ -1638,6 +1638,82 @@ button:disabled {
   width: min(720px, 100%);
 }
 
+.remote-stream-layer {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  min-height: 220px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 18px;
+  background: rgba(11, 16, 23, 0.56);
+  overflow: hidden;
+}
+
+.remote-stream-stage {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)),
+    rgba(5, 10, 16, 0.9);
+  overflow: hidden;
+}
+
+.remote-stream-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0.35;
+}
+
+.remote-stream-surface {
+  display: block;
+}
+
+.remote-stream-window {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  background: rgba(15, 23, 42, 0.88);
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
+}
+
+.remote-stream-window-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.remote-stream-window-bar,
+.remote-stream-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.remote-stream-window-bar {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(8px);
+}
+
 .settings-shell {
   position: relative;
   padding: 0 24px 24px;

@@ -110,6 +110,30 @@ pub struct GoodbyePayload {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WindowStreamSurfacePayload {
+    pub session_id: String,
+    pub host_peer_id: String,
+    pub title: String,
+    pub app_name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub crop_x: u32,
+    pub crop_y: u32,
+    pub crop_width: u32,
+    pub crop_height: u32,
+    pub stream_state: String,
+    pub preview_data_url: Option<String>,
+    pub updated_at_ms: u64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WindowStreamClosePayload {
+    pub session_id: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Message {
     Discovery(DiscoveryPayload),
     Handshake(HandshakePayload),
@@ -119,6 +143,8 @@ pub enum Message {
     ClipboardText(ClipboardTextPayload),
     Heartbeat(HeartbeatPayload),
     Goodbye(GoodbyePayload),
+    WindowStreamSurface(WindowStreamSurfacePayload),
+    WindowStreamClose(WindowStreamClosePayload),
 }
 
 pub fn encode_message(codec: Codec, msg: &Message) -> Vec<u8> {
@@ -145,6 +171,8 @@ pub fn wrap_envelope(seq: u64, ts_ms: u64, msg: &Message, codec: Codec) -> Envel
         Message::ClipboardText(_) => ("clipboard_text", encode_message(codec, msg)),
         Message::Heartbeat(_) => ("heartbeat", encode_message(codec, msg)),
         Message::Goodbye(_) => ("goodbye", encode_message(codec, msg)),
+        Message::WindowStreamSurface(_) => ("window_stream_surface", encode_message(codec, msg)),
+        Message::WindowStreamClose(_) => ("window_stream_close", encode_message(codec, msg)),
     };
 
     Envelope {

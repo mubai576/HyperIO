@@ -22,8 +22,10 @@ pub(crate) fn open_window_stream(
     let source_window_id = window.window_id.clone();
     let session = state.open_window_stream(window, host_peer_id);
     crate::window_capture::spawn_window_capture_monitor(
+        state.inner().clone(),
         session.session_id.clone(),
         source_window_id,
+        session.host_peer_id.clone(),
     );
     session
 }
@@ -78,4 +80,10 @@ pub(crate) fn get_window_frame_resource(
     resource_id: String,
 ) -> Option<crate::window_capture::WindowFrameResource> {
     crate::window_capture::get_frame_resource(&resource_id)
+}
+
+#[tauri::command]
+pub(crate) fn list_remote_window_stream_surfaces() -> Vec<hyperio::stream::RemoteWindowStreamSurface>
+{
+    hyperio::stream::list_remote_window_stream_surfaces()
 }

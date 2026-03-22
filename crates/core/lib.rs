@@ -272,9 +272,18 @@ impl AppState {
     }
 
     pub fn close_window_stream(&self, session_id: &str) {
+        let peer_id = self.window_stream_sessions.read().ok().and_then(|sessions| {
+            sessions
+                .iter()
+                .find(|item| item.session_id == session_id)
+                .map(|item| item.host_peer_id.clone())
+        });
         stream::stop_window_stream(session_id);
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.session_id != session_id);
+        }
+        if let Some(peer_id) = peer_id {
+            self.sessions.send_window_stream_close(&peer_id, session_id.to_string());
         }
     }
 
@@ -284,7 +293,87 @@ impl AppState {
         {
             session.x = x;
             session.y = y;
+            let payload = self.build_remote_window_stream_payload(session, None);
+            if let Some(payload) = payload {
+                self.sessions.send_window_stream_surface(&session.host_peer_id, payload);
+            } else {
+                self.sessions
+                    .send_window_stream_close(&session.host_peer_id, session.session_id.clone());
+            }
         }
+    }
+
+    pub fn get_window_stream_session(&self, session_id: &str) -> Option<WindowStreamSession> {
+        self.window_stream_sessions.read().ok().and_then(|sessions| {
+            sessions.iter().find(|item| item.session_id == session_id).cloned()
+        })
+    }
+
+    pub fn send_window_stream_surface(
+        &self,
+        peer_id: &str,
+        payload: net::protocol::WindowStreamSurfacePayload,
+    ) {
+        self.sessions.send_window_stream_surface(peer_id, payload);
+    }
+
+    pub fn send_window_stream_close(&self, peer_id: &str, session_id: String) {
+        self.sessions.send_window_stream_close(peer_id, session_id);
+    }
+
+    pub fn build_remote_window_stream_payload(
+        &self,
+        session: &WindowStreamSession,
+        preview_data_url: Option<String>,
+    ) -> Option<net::protocol::WindowStreamSurfacePayload> {
+        let (display_x, display_y, display_w, display_h) =
+            self.virtual_peer_display_bounds(&session.host_peer_id)?;
+        let intersection_left = session.x.max(display_x);
+        let intersection_top = session.y.max(display_y);
+        let intersection_right =
+            (session.x + session.width as i32).min(display_x + display_w as i32);
+        let intersection_bottom =
+            (session.y + session.height as i32).min(display_y + display_h as i32);
+
+        if intersection_right <= intersection_left || intersection_bottom <= intersection_top {
+            return None;
+        }
+
+        let crop_x = (intersection_left - session.x).max(0) as u32;
+        let crop_y = (intersection_top - session.y).max(0) as u32;
+        let crop_width = (intersection_right - intersection_left).max(1) as u32;
+        let crop_height = (intersection_bottom - intersection_top).max(1) as u32;
+
+        Some(net::protocol::WindowStreamSurfacePayload {
+            session_id: session.session_id.clone(),
+            host_peer_id: session.host_peer_id.clone(),
+            title: session.title.clone(),
+            app_name: session.app_name.clone(),
+            x: intersection_left - display_x,
+            y: intersection_top - display_y,
+            width: session.width,
+            height: session.height,
+            crop_x,
+            crop_y,
+            crop_width,
+            crop_height,
+            stream_state: format!("{:?}", session.stream_state).to_lowercase(),
+            preview_data_url,
+            updated_at_ms: now_ms(),
+        })
+    }
+
+    fn virtual_peer_display_bounds(&self, peer_id: &str) -> Option<(i32, i32, u32, u32)> {
+        let layout = self.controller_layout.read().ok()?;
+        let position = layout.get(peer_id)?;
+        let peer = self.sessions.input_peers().into_iter().find(|peer| peer.peer_id == peer_id)?;
+        let (screen_w, screen_h) = match (peer.screen_w, peer.screen_h) {
+            (Some(screen_w), Some(screen_h)) if screen_w > 0 && screen_h > 0 => {
+                (screen_w, screen_h)
+            }
+            _ => return None,
+        };
+        Some((position.x, position.y, screen_w, screen_h))
     }
 
     pub fn window_stream_sessions(&self) -> Vec<WindowStreamSession> {

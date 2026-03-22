@@ -100,6 +100,10 @@ pub fn send_input(peer: &QuicPeer, bytes: &[u8]) {
     send_message(peer, bytes, "input");
 }
 
+pub fn send_window_stream(peer: &QuicPeer, bytes: &[u8]) {
+    send_message(peer, bytes, "window_stream");
+}
+
 pub fn disconnect_by_addr(addr: SocketAddr) {
     if let Some(rt) = RUNTIME.get() {
         if let Ok(map) = rt.connections.read()
@@ -279,6 +283,12 @@ fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::
         }
         Some(Message::ClipboardText(payload)) => {
             sessions.on_clipboard_received(payload);
+        }
+        Some(Message::WindowStreamSurface(payload)) => {
+            sessions.on_window_stream_surface_received(payload);
+        }
+        Some(Message::WindowStreamClose(payload)) => {
+            sessions.on_window_stream_close_received(payload);
         }
         _ => {}
     }

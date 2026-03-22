@@ -144,3 +144,21 @@ export type WindowStreamEvent = {
   capture_backend: CaptureBackend;
   message: string;
 };
+
+export type RemoteWindowStreamSurface = {
+  session_id: string;
+  host_peer_id: string;
+  title: string;
+  app_name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  crop_x: number;
+  crop_y: number;
+  crop_width: number;
+  crop_height: number;
+  stream_state: string;
+  preview_data_url?: string | null;
+  updated_at_ms: number;
+};

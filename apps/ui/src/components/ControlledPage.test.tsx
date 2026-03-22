@@ -47,6 +47,7 @@ describe("ControlledPage", () => {
         pendingPeers={[]}
         connectedPeers={[]}
         controlledHistory={[]}
+        remoteWindowStreams={[]}
         allowPeer={async () => {}}
         denyPeer={async () => {}}
         disconnectPeer={async () => {}}
@@ -69,6 +70,7 @@ describe("ControlledPage", () => {
         pendingPeers={[createPeer()]}
         connectedPeers={[]}
         controlledHistory={[]}
+        remoteWindowStreams={[]}
         allowPeer={allowPeer}
         denyPeer={async () => {}}
         disconnectPeer={async () => {}}
@@ -102,6 +104,7 @@ describe("ControlledPage", () => {
           }),
         ]}
         controlledHistory={[]}
+        remoteWindowStreams={[]}
         allowPeer={async () => {}}
         denyPeer={async () => {}}
         disconnectPeer={disconnectPeer}
@@ -133,6 +136,7 @@ describe("ControlledPage", () => {
         pendingPeers={[]}
         connectedPeers={[]}
         controlledHistory={records}
+        remoteWindowStreams={[]}
         allowPeer={async () => {}}
         denyPeer={async () => {}}
         disconnectPeer={async () => {}}

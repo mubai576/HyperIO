@@ -284,6 +284,32 @@ impl SessionManager {
         crate::clipboard::apply_clipboard(payload, &self.clipboard_state, &self.local_id);
     }
 
+    pub fn on_window_stream_surface_received(&self, payload: protocol::WindowStreamSurfacePayload) {
+        crate::stream::apply_remote_window_stream_surface(
+            crate::stream::RemoteWindowStreamSurface {
+                session_id: payload.session_id,
+                host_peer_id: payload.host_peer_id,
+                title: payload.title,
+                app_name: payload.app_name,
+                x: payload.x,
+                y: payload.y,
+                width: payload.width,
+                height: payload.height,
+                crop_x: payload.crop_x,
+                crop_y: payload.crop_y,
+                crop_width: payload.crop_width,
+                crop_height: payload.crop_height,
+                stream_state: payload.stream_state,
+                preview_data_url: payload.preview_data_url,
+                updated_at_ms: payload.updated_at_ms,
+            },
+        );
+    }
+
+    pub fn on_window_stream_close_received(&self, payload: protocol::WindowStreamClosePayload) {
+        crate::stream::remove_remote_window_stream_surface(&payload.session_id);
+    }
+
     pub fn send_clipboard_text(&self, text: String) {
         let bytes = build_clipboard_text(&self.local_id, text);
         let peers = self.list_peers();
@@ -355,6 +381,54 @@ impl SessionManager {
             return;
         }
         quic::send_input(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+    }
+
+    pub fn send_window_stream_surface(
+        &self,
+        peer_id: &str,
+        payload: protocol::WindowStreamSurfacePayload,
+    ) {
+        let bytes = build_window_stream_surface(payload);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_STREAM == 0 {
+            return;
+        }
+        quic::send_window_stream(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+    }
+
+    pub fn send_window_stream_close(&self, peer_id: &str, session_id: String) {
+        let bytes = build_window_stream_close(session_id);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_STREAM == 0 {
+            return;
+        }
+        quic::send_window_stream(
             &quic::QuicPeer {
                 peer_id: peer.peer_id.clone(),
                 peer_name: peer.peer_name.clone(),
@@ -1002,6 +1076,20 @@ pub fn build_clipboard_text(source_id: &str, text: String) -> Vec<u8> {
 pub fn build_input(payload: protocol::InputPayload) -> Vec<u8> {
     let codec = protocol::codec_from_env();
     let msg = Message::Input(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_window_stream_surface(payload: protocol::WindowStreamSurfacePayload) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::WindowStreamSurface(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_window_stream_close(session_id: String) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::WindowStreamClose(protocol::WindowStreamClosePayload { session_id });
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
 }

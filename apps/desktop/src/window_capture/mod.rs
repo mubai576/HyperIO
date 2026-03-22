@@ -10,7 +10,13 @@ pub(crate) use windows::{
 };
 
 #[cfg(not(windows))]
-pub(crate) fn spawn_window_capture_monitor(_session_id: String, _window_id: String) {}
+pub(crate) fn spawn_window_capture_monitor(
+    _state: std::sync::Arc<HyperIO::AppState>,
+    _session_id: String,
+    _window_id: String,
+    _host_peer_id: String,
+) {
+}
 
 #[cfg(not(windows))]
 #[derive(Clone, serde::Serialize)]

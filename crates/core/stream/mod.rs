@@ -107,10 +107,60 @@ fn event_registry() -> &'static Mutex<VecDeque<WindowStreamEvent>> {
     REGISTRY.get_or_init(|| Mutex::new(VecDeque::with_capacity(512)))
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct RemoteWindowStreamSurface {
+    pub session_id: String,
+    pub host_peer_id: String,
+    pub title: String,
+    pub app_name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub crop_x: u32,
+    pub crop_y: u32,
+    pub crop_width: u32,
+    pub crop_height: u32,
+    pub stream_state: String,
+    pub preview_data_url: Option<String>,
+    pub updated_at_ms: u64,
+}
+
+fn remote_surface_registry() -> &'static Mutex<HashMap<String, RemoteWindowStreamSurface>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, RemoteWindowStreamSurface>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 pub fn init() {
     let _ = runtime_registry();
     let _ = event_registry();
+    let _ = remote_surface_registry();
     crate::logln!("[stream] init");
+}
+
+pub fn apply_remote_window_stream_surface(surface: RemoteWindowStreamSurface) {
+    if let Ok(mut registry) = remote_surface_registry().lock() {
+        let preview_data_url = surface.preview_data_url.clone().or_else(|| {
+            registry.get(&surface.session_id).and_then(|current| current.preview_data_url.clone())
+        });
+        registry.insert(
+            surface.session_id.clone(),
+            RemoteWindowStreamSurface { preview_data_url, ..surface },
+        );
+    }
+}
+
+pub fn remove_remote_window_stream_surface(session_id: &str) {
+    if let Ok(mut registry) = remote_surface_registry().lock() {
+        registry.remove(session_id);
+    }
+}
+
+pub fn list_remote_window_stream_surfaces() -> Vec<RemoteWindowStreamSurface> {
+    remote_surface_registry()
+        .lock()
+        .map(|registry| registry.values().cloned().collect())
+        .unwrap_or_default()
 }
 
 fn push_event(event: WindowStreamEvent) {

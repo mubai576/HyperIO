@@ -215,6 +215,18 @@ struct WgcBootstrap {
 }
 
 #[cfg(windows)]
+fn try_close_winrt<T>(value: &T)
+where
+    T: windows::core::Interface,
+{
+    use windows::Foundation::IClosable;
+
+    if let Ok(closable) = value.cast::<IClosable>() {
+        let _ = closable.Close();
+    }
+}
+
+#[cfg(windows)]
 fn try_create_wgc_bootstrap(
     item: &windows::Graphics::Capture::GraphicsCaptureItem,
     width: i32,
@@ -256,25 +268,40 @@ fn capture_window_preview_png_wgc(
 ) -> Result<Vec<u8>, String> {
     let bootstrap = try_create_wgc_bootstrap(item, width, height)?;
     let frame = try_acquire_wgc_frame(&bootstrap.frame_pool)?;
-    let content_size =
-        frame.ContentSize().map_err(|error| format!("wgc_frame_content_size_failed:{error}"))?;
-    let capture_width = content_size.Width.max(1) as u32;
-    let capture_height = content_size.Height.max(1) as u32;
-    let surface = frame.Surface().map_err(|error| format!("wgc_frame_surface_failed:{error}"))?;
-    let rgba =
-        readback_wgc_surface_rgba(&bootstrap.d3d_device, &surface, capture_width, capture_height)?;
+    let capture_result = (|| {
+        let content_size = frame
+            .ContentSize()
+            .map_err(|error| format!("wgc_frame_content_size_failed:{error}"))?;
+        let capture_width = content_size.Width.max(1) as u32;
+        let capture_height = content_size.Height.max(1) as u32;
+        let surface =
+            frame.Surface().map_err(|error| format!("wgc_frame_surface_failed:{error}"))?;
+        let encode_result = (|| {
+            let rgba = readback_wgc_surface_rgba(
+                &bootstrap.d3d_device,
+                &surface,
+                capture_width,
+                capture_height,
+            )?;
 
-    let mut out = Cursor::new(Vec::new());
-    let encoder = PngEncoder::new(&mut out);
-    encoder
-        .write_image(&rgba, capture_width, capture_height, ColorType::Rgba8.into())
-        .map_err(|error| format!("wgc_encode_png_failed:{error}"))?;
+            let mut out = Cursor::new(Vec::new());
+            let encoder = PngEncoder::new(&mut out);
+            encoder
+                .write_image(&rgba, capture_width, capture_height, ColorType::Rgba8.into())
+                .map_err(|error| format!("wgc_encode_png_failed:{error}"))?;
 
-    drop(frame);
-    drop(bootstrap.session);
-    drop(bootstrap.frame_pool);
+            Ok(out.into_inner())
+        })();
 
-    Ok(out.into_inner())
+        try_close_winrt(&surface);
+        encode_result
+    })();
+
+    try_close_winrt(&frame);
+    try_close_winrt(&bootstrap.session);
+    try_close_winrt(&bootstrap.frame_pool);
+
+    capture_result
 }
 
 #[cfg(windows)]
@@ -805,7 +832,12 @@ fn capture_window_rgba(
     }
 }
 
-pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String) {
+pub(crate) fn spawn_window_capture_monitor(
+    state: std::sync::Arc<hyperio::AppState>,
+    session_id: String,
+    window_id: String,
+    host_peer_id: String,
+) {
     std::thread::spawn(move || {
         let _ = hyperio::stream::mark_window_streaming(&session_id);
 
@@ -834,10 +866,22 @@ pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String
                             capture.frame.bytes_len,
                         );
                     }
+                    let preview_data_url =
+                        get_window_stream_preview(&session_id).map(|preview| preview.data_url);
                     let _ = hyperio::stream::submit_captured_frame(&session_id, capture.frame);
+                    if let Some(session) = state.get_window_stream_session(&session_id) {
+                        if let Some(payload) =
+                            state.build_remote_window_stream_payload(&session, preview_data_url)
+                        {
+                            state.send_window_stream_surface(&host_peer_id, payload);
+                        } else {
+                            state.send_window_stream_close(&host_peer_id, session.session_id);
+                        }
+                    }
                 }
                 Err(error) => {
                     remove_window_stream_preview(&session_id);
+                    state.send_window_stream_close(&host_peer_id, session_id.clone());
                     let _ = hyperio::stream::fail_window_stream(&session_id, error);
                     return;
                 }

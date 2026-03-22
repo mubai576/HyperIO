@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import type { PeerInfo, RecentPeer } from "../types";
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  LocalDisplayInfo,
+  PeerInfo,
+  RecentPeer,
+  RemoteWindowStreamSurface,
+} from "../types";
 import { useToast } from "./ToastProvider";
 
 const CAP_INPUT = 1 << 0;
@@ -18,6 +24,7 @@ type ControlledPageProps = {
   pendingPeers: PeerInfo[];
   connectedPeers: PeerInfo[];
   controlledHistory: RecentPeer[];
+  remoteWindowStreams: RemoteWindowStreamSurface[];
   allowPeer: (peerId: string) => Promise<void>;
   denyPeer: (peerId: string) => Promise<void>;
   disconnectPeer: (peerId: string) => Promise<void>;
@@ -66,12 +73,18 @@ export function ControlledPage({
   pendingPeers,
   connectedPeers,
   controlledHistory,
+  remoteWindowStreams,
   allowPeer,
   denyPeer,
   disconnectPeer,
   removeRecent,
 }: ControlledPageProps) {
   const { showToast } = useToast();
+  const [localDisplay, setLocalDisplay] = useState<LocalDisplayInfo>({
+    name: "Local",
+    screen_w: 1920,
+    screen_h: 1080,
+  });
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
     null
   );
@@ -173,6 +186,25 @@ export function ControlledPage({
     ? connectedBusyId === activeConnectedPeer.id
     : connectedBusyId != null;
   const hasConnectedPeer = activeConnectedPeer != null;
+  const displayWidth = localDisplay.screen_w ?? 1920;
+  const displayHeight = localDisplay.screen_h ?? 1080;
+  const previewScale = 680 / Math.max(displayWidth, 1);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void invoke<LocalDisplayInfo>("get_local_display_info")
+      .then((next) => {
+        if (!cancelled) {
+          setLocalDisplay(next);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleAllow = async () => {
     if (!activeRequest) return;
@@ -251,6 +283,65 @@ export function ControlledPage({
   return (
     <main className="controlled-shell mode-panel active">
       <section className="controlled-preview">
+        {remoteWindowStreams.length > 0 ? (
+          <div className="remote-stream-layer">
+            <div
+              className="remote-stream-stage"
+              style={{
+                aspectRatio: `${displayWidth} / ${displayHeight}`,
+              }}
+            >
+              <div className="remote-stream-grid" />
+              {remoteWindowStreams.map((surface) => (
+                <div
+                  className="remote-stream-window"
+                  key={surface.session_id}
+                  style={{
+                    left: surface.x * previewScale,
+                    top: surface.y * previewScale,
+                    width: surface.crop_width * previewScale,
+                    height: surface.crop_height * previewScale,
+                  }}
+                >
+                  {surface.preview_data_url ? (
+                    <img
+                      className="remote-stream-window-image"
+                      src={surface.preview_data_url}
+                      alt={surface.title}
+                      draggable={false}
+                      style={{
+                        width: surface.width * previewScale,
+                        height: surface.height * previewScale,
+                        transform: `translate(${-surface.crop_x * previewScale}px, ${-surface.crop_y * previewScale}px)`,
+                      }}
+                    />
+                  ) : (
+                    <div className="remote-stream-empty">No preview</div>
+                  )}
+                  <div className="remote-stream-window-bar">
+                    <span>{surface.app_name}</span>
+                    <span>{surface.title}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {remoteWindowStreams.map((surface) => (
+              <div
+                className="remote-stream-surface"
+                key={`${surface.session_id}-meta`}
+              >
+                <div className="remote-stream-bar">
+                  <span>{surface.app_name}</span>
+                  <span>
+                    {surface.crop_width} x {surface.crop_height}
+                  </span>
+                  <span>{surface.stream_state}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
         <div className="controlled-header">
           <div>
             <div className="panel-title">被控端</div>
