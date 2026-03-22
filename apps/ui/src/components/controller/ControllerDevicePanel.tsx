@@ -102,6 +102,16 @@ const eventIsAnomalous = (event: WindowStreamEvent) => {
   return false;
 };
 
+const sessionHasAnomaly = (
+  session: WindowStreamSession,
+  events: WindowStreamEvent[]
+) =>
+  session.stream_state === "failed" ||
+  session.consecutive_fallback_count > 0 ||
+  (session.first_frame_latency_ms != null &&
+    session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS) ||
+  events.some(eventIsAnomalous);
+
 export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const {
     pendingPeers,
@@ -128,6 +138,9 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const [busyPeerId, setBusyPeerId] = useState<string | null>(null);
   const [previewNowMs, setPreviewNowMs] = useState(() => Date.now());
   const [onlyAnomalies, setOnlyAnomalies] = useState(true);
+  const [expandedSessions, setExpandedSessions] = useState<
+    Record<string, boolean>
+  >({});
 
   const onlineCount = filteredPeers.filter(
     (peer) => peer.connected_online
@@ -489,96 +502,145 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         {session.app_name} · {session.width} x {session.height}{" "}
                         · {session.stream_state}
                       </div>
-                      <div className="device-meta">
-                        帧数 {session.frame_count}
-                        {session.last_frame_ts_ms
-                          ? ` · 最近帧 ${new Date(session.last_frame_ts_ms).toLocaleTimeString()}`
-                          : ""}
+                      <div className="stream-session-toolbar">
+                        {sessionHasAnomaly(
+                          session,
+                          streamEvents[session.session_id] ?? []
+                        ) ? (
+                          <span className="stream-session-badge warning">
+                            异常
+                          </span>
+                        ) : (
+                          <span className="stream-session-badge">稳定</span>
+                        )}
+                        <button
+                          className="btn ghost tiny-btn"
+                          type="button"
+                          onClick={() =>
+                            setExpandedSessions((current) => ({
+                              ...current,
+                              [session.session_id]: !(
+                                current[session.session_id] ??
+                                sessionHasAnomaly(
+                                  session,
+                                  streamEvents[session.session_id] ?? []
+                                )
+                              ),
+                            }))
+                          }
+                        >
+                          {(expandedSessions[session.session_id] ??
+                          sessionHasAnomaly(
+                            session,
+                            streamEvents[session.session_id] ?? []
+                          ))
+                            ? "收起诊断"
+                            : "展开诊断"}
+                        </button>
                       </div>
-                      <div className="device-meta">
-                        源窗口 {session.source_x}, {session.source_y}
-                        {session.minimized ? " · 已最小化" : ""}
-                      </div>
-                      <div className="device-meta">
-                        帧格式 {session.pixel_format} · 数据 {session.bytes_len}{" "}
-                        B
-                      </div>
-                      <div className="device-meta">
-                        Provider {session.capture_provider} 路 Effective{" "}
-                        {session.effective_capture_provider}
-                      </div>
-                      <div className="device-meta">
-                        Backend {session.capture_backend}
-                      </div>
-                      <div className="device-meta">
-                        Capture
-                        {session.first_frame_latency_ms != null
-                          ? ` first ${session.first_frame_latency_ms} ms`
-                          : " first pending"}
-                        {session.last_capture_duration_ms != null
-                          ? ` 路 last ${session.last_capture_duration_ms} ms`
-                          : ""}
-                        {session.last_capture_started_at_ms
-                          ? ` 路 start ${new Date(session.last_capture_started_at_ms).toLocaleTimeString()}`
-                          : ""}
-                      </div>
-                      {session.first_frame_latency_ms != null &&
-                      session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS ? (
-                        <div className="device-meta stream-warning-text">
-                          Slow first frame {session.first_frame_latency_ms} ms
-                        </div>
-                      ) : null}
-                      <div className="device-meta">
-                        Diagnostics fallback-streak{" "}
-                        {session.consecutive_fallback_count}
-                        {session.last_capture_error
-                          ? ` 路 last ${session.last_capture_error}`
-                          : ""}
-                      </div>
-                      <div className="device-meta">
-                        Preview{" "}
-                        {session.preview_available
-                          ? session.preview_updated_at_ms &&
-                            previewNowMs - session.preview_updated_at_ms <= 2000
-                            ? "live"
-                            : "stale"
-                          : "empty"}
-                        {session.preview_updated_at_ms
-                          ? ` 路 ${new Date(session.preview_updated_at_ms).toLocaleTimeString()}`
-                          : ""}
-                      </div>
-                      {session.fallback_reason ? (
-                        <div className="device-meta">
-                          Fallback {session.fallback_reason}
-                        </div>
-                      ) : null}
-                      {streamEvents[session.session_id]?.length ? (
-                        <div className="stream-event-list">
-                          {(onlyAnomalies
-                            ? streamEvents[session.session_id].filter(
-                                eventIsAnomalous
+                      {(expandedSessions[session.session_id] ??
+                      sessionHasAnomaly(
+                        session,
+                        streamEvents[session.session_id] ?? []
+                      )) ? (
+                        <>
+                          <div className="device-meta">
+                            帧数 {session.frame_count}
+                            {session.last_frame_ts_ms
+                              ? ` · 最近帧 ${new Date(session.last_frame_ts_ms).toLocaleTimeString()}`
+                              : ""}
+                          </div>
+                          <div className="device-meta">
+                            源窗口 {session.source_x}, {session.source_y}
+                            {session.minimized ? " · 已最小化" : ""}
+                          </div>
+                          <div className="device-meta">
+                            帧格式 {session.pixel_format} · 数据{" "}
+                            {session.bytes_len} B
+                          </div>
+                          <div className="device-meta">
+                            Provider {session.capture_provider} 路 Effective{" "}
+                            {session.effective_capture_provider}
+                          </div>
+                          <div className="device-meta">
+                            Backend {session.capture_backend}
+                          </div>
+                          <div className="device-meta">
+                            Capture
+                            {session.first_frame_latency_ms != null
+                              ? ` first ${session.first_frame_latency_ms} ms`
+                              : " first pending"}
+                            {session.last_capture_duration_ms != null
+                              ? ` 路 last ${session.last_capture_duration_ms} ms`
+                              : ""}
+                            {session.last_capture_started_at_ms
+                              ? ` 路 start ${new Date(session.last_capture_started_at_ms).toLocaleTimeString()}`
+                              : ""}
+                          </div>
+                          {session.first_frame_latency_ms != null &&
+                          session.first_frame_latency_ms >
+                            SLOW_FIRST_FRAME_MS ? (
+                            <div className="device-meta stream-warning-text">
+                              Slow first frame {session.first_frame_latency_ms}{" "}
+                              ms
+                            </div>
+                          ) : null}
+                          <div className="device-meta">
+                            Diagnostics fallback-streak{" "}
+                            {session.consecutive_fallback_count}
+                            {session.last_capture_error
+                              ? ` 路 last ${session.last_capture_error}`
+                              : ""}
+                          </div>
+                          <div className="device-meta">
+                            Preview{" "}
+                            {session.preview_available
+                              ? session.preview_updated_at_ms &&
+                                previewNowMs - session.preview_updated_at_ms <=
+                                  2000
+                                ? "live"
+                                : "stale"
+                              : "empty"}
+                            {session.preview_updated_at_ms
+                              ? ` 路 ${new Date(session.preview_updated_at_ms).toLocaleTimeString()}`
+                              : ""}
+                          </div>
+                          {session.fallback_reason ? (
+                            <div className="device-meta">
+                              Fallback {session.fallback_reason}
+                            </div>
+                          ) : null}
+                          {streamEvents[session.session_id]?.length ? (
+                            <div className="stream-event-list">
+                              {(onlyAnomalies
+                                ? streamEvents[session.session_id].filter(
+                                    eventIsAnomalous
+                                  )
+                                : streamEvents[session.session_id]
                               )
-                            : streamEvents[session.session_id]
-                          )
-                            .slice(-4)
-                            .map((event, index) => (
-                              <div
-                                className={`stream-event-chip ${eventTone(event)}`}
-                                key={`${event.ts_ms}-${event.event}-${index}`}
-                                title={event.message}
-                              >
-                                <span className="stream-event-time">
-                                  {new Date(event.ts_ms).toLocaleTimeString()}
-                                </span>
-                                <span className="stream-event-name">
-                                  {event.event}
-                                </span>
-                                <span className="stream-event-message">
-                                  {event.message}
-                                </span>
-                              </div>
-                            ))}
-                        </div>
+                                .slice(-4)
+                                .map((event, index) => (
+                                  <div
+                                    className={`stream-event-chip ${eventTone(event)}`}
+                                    key={`${event.ts_ms}-${event.event}-${index}`}
+                                    title={event.message}
+                                  >
+                                    <span className="stream-event-time">
+                                      {new Date(
+                                        event.ts_ms
+                                      ).toLocaleTimeString()}
+                                    </span>
+                                    <span className="stream-event-name">
+                                      {event.event}
+                                    </span>
+                                    <span className="stream-event-message">
+                                      {event.message}
+                                    </span>
+                                  </div>
+                                ))}
+                            </div>
+                          ) : null}
+                        </>
                       ) : null}
                     </div>
                     <button
