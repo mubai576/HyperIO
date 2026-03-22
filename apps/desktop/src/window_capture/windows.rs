@@ -32,9 +32,11 @@ enum CaptureProviderKind {
 }
 
 struct ProviderCapture {
+    effective_capture_provider: hyperio::stream::CaptureProvider,
     pixel_format: String,
     bytes_len: usize,
     preview_png: Option<Vec<u8>>,
+    fallback_reason: Option<String>,
 }
 
 struct CaptureOutput {
@@ -67,9 +69,11 @@ impl PixelCaptureProvider for MetadataOnlyProvider {
             return Err("empty_frame".to_string());
         }
         Ok(ProviderCapture {
+            effective_capture_provider: hyperio::stream::CaptureProvider::MetadataOnly,
             pixel_format: "metadata_only".to_string(),
             bytes_len: 0,
             preview_png: None,
+            fallback_reason: None,
         })
     }
 }
@@ -92,9 +96,11 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
 
         let png = capture_window_preview_png(hwnd, meta.width, meta.height)?;
         Ok(ProviderCapture {
+            effective_capture_provider: hyperio::stream::CaptureProvider::WindowsGraphicsCapture,
             pixel_format: "png_rgba8_gdi_compat".to_string(),
             bytes_len: png.len(),
             preview_png: Some(png),
+            fallback_reason: None,
         })
     }
 }
@@ -137,6 +143,10 @@ fn remove_window_stream_preview(session_id: &str) {
     if let Ok(mut registry) = preview_registry().lock() {
         registry.remove(session_id);
     }
+}
+
+pub(crate) fn clear_window_stream_preview(session_id: &str) {
+    remove_window_stream_preview(session_id);
 }
 
 fn parse_window_handle(window_id: &str) -> Option<windows_sys::Win32::Foundation::HWND> {
@@ -205,7 +215,9 @@ fn capture_frame(
             hyperio::core::log::append_console_log_line(&format!(
                 "[window_capture] provider=wgc fallback=metadata_only reason={error}"
             ));
-            MetadataOnlyProvider.capture(hwnd, meta)
+            let mut fallback = MetadataOnlyProvider.capture(hwnd, meta)?;
+            fallback.fallback_reason = Some(error);
+            Ok(fallback)
         }
         Err(error) => Err(error),
     }
@@ -232,8 +244,12 @@ fn capture_once(
                 source_y: meta.source_y,
                 minimized: meta.minimized,
             },
+            effective_capture_provider: capture.effective_capture_provider,
             pixel_format: capture.pixel_format,
             bytes_len: capture.bytes_len,
+            preview_available: capture.preview_png.is_some(),
+            preview_updated_at_ms: capture.preview_png.as_ref().map(|_| meta.ts_ms),
+            fallback_reason: capture.fallback_reason,
         },
         preview_png: capture.preview_png,
     })
@@ -356,9 +372,7 @@ pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String
     std::thread::spawn(move || {
         let _ = hyperio::stream::mark_window_streaming(&session_id);
 
-        for _ in 0..120 {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-
+        loop {
             let Some(runtime) = hyperio::stream::get_window_stream_runtime(&session_id) else {
                 remove_window_stream_preview(&session_id);
                 return;
@@ -389,8 +403,8 @@ pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String
                     return;
                 }
             }
-        }
 
-        remove_window_stream_preview(&session_id);
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
     });
 }

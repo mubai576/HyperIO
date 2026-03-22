@@ -457,11 +457,20 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         B
                       </div>
                       <div className="device-meta">
-                        Provider{" "}
-                        {session.pixel_format === "metadata_only"
-                          ? "metadata"
-                          : session.pixel_format}
+                        Provider {session.capture_provider} 路 Effective{" "}
+                        {session.effective_capture_provider}
                       </div>
+                      <div className="device-meta">
+                        Preview {session.preview_available ? "ready" : "empty"}
+                        {session.preview_updated_at_ms
+                          ? ` 路 ${new Date(session.preview_updated_at_ms).toLocaleTimeString()}`
+                          : ""}
+                      </div>
+                      {session.fallback_reason ? (
+                        <div className="device-meta">
+                          Fallback {session.fallback_reason}
+                        </div>
+                      ) : null}
                     </div>
                     <button
                       className="btn tiny-btn ghost"

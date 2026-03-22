@@ -88,8 +88,12 @@ pub struct WindowStreamSession {
     pub source_y: i32,
     pub minimized: bool,
     pub capture_provider: stream::CaptureProvider,
+    pub effective_capture_provider: stream::CaptureProvider,
     pub pixel_format: String,
     pub bytes_len: usize,
+    pub preview_available: bool,
+    pub preview_updated_at_ms: Option<u64>,
+    pub fallback_reason: Option<String>,
 }
 
 pub struct AppState {
@@ -241,8 +245,12 @@ impl AppState {
             source_y: runtime.source_y,
             minimized: runtime.minimized,
             capture_provider: runtime.capture_provider,
+            effective_capture_provider: runtime.effective_capture_provider,
             pixel_format: runtime.pixel_format,
             bytes_len: runtime.bytes_len,
+            preview_available: runtime.preview_available,
+            preview_updated_at_ms: runtime.preview_updated_at_ms,
+            fallback_reason: runtime.fallback_reason,
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -293,8 +301,12 @@ impl AppState {
                             session.source_y = runtime.source_y;
                             session.minimized = runtime.minimized;
                             session.capture_provider = runtime.capture_provider;
+                            session.effective_capture_provider = runtime.effective_capture_provider;
                             session.pixel_format = runtime.pixel_format;
                             session.bytes_len = runtime.bytes_len;
+                            session.preview_available = runtime.preview_available;
+                            session.preview_updated_at_ms = runtime.preview_updated_at_ms;
+                            session.fallback_reason = runtime.fallback_reason;
                         }
                         session
                     })

@@ -85,8 +85,12 @@ export type WindowStreamSession = {
   source_y: number;
   minimized: boolean;
   capture_provider: CaptureProvider;
+  effective_capture_provider: CaptureProvider;
   pixel_format: string;
   bytes_len: number;
+  preview_available: boolean;
+  preview_updated_at_ms?: number | null;
+  fallback_reason?: string | null;
 };
 
 export type WindowStreamPreview = {

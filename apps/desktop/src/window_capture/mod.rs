@@ -3,7 +3,8 @@ mod windows;
 
 #[cfg(windows)]
 pub(crate) use windows::{
-    WindowStreamPreview, get_window_stream_preview, spawn_window_capture_monitor,
+    WindowStreamPreview, clear_window_stream_preview, get_window_stream_preview,
+    spawn_window_capture_monitor,
 };
 
 #[cfg(not(windows))]
@@ -23,3 +24,6 @@ pub(crate) struct WindowStreamPreview {
 pub(crate) fn get_window_stream_preview(_session_id: &str) -> Option<WindowStreamPreview> {
     None
 }
+
+#[cfg(not(windows))]
+pub(crate) fn clear_window_stream_preview(_session_id: &str) {}

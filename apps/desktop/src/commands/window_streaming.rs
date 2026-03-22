@@ -31,6 +31,7 @@ pub(crate) fn open_window_stream(
 #[tauri::command]
 pub(crate) fn close_window_stream(state: tauri::State<Arc<hyperio::AppState>>, session_id: String) {
     state.close_window_stream(&session_id);
+    crate::window_capture::clear_window_stream_preview(&session_id);
 }
 
 #[tauri::command]

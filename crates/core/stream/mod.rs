@@ -32,8 +32,12 @@ pub struct WindowStreamRuntime {
     pub source_height: u32,
     pub minimized: bool,
     pub capture_provider: CaptureProvider,
+    pub effective_capture_provider: CaptureProvider,
     pub pixel_format: String,
     pub bytes_len: usize,
+    pub preview_available: bool,
+    pub preview_updated_at_ms: Option<u64>,
+    pub fallback_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -49,8 +53,12 @@ pub struct CapturedFrameMeta {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct CapturedFrame {
     pub meta: CapturedFrameMeta,
+    pub effective_capture_provider: CaptureProvider,
     pub pixel_format: String,
     pub bytes_len: usize,
+    pub preview_available: bool,
+    pub preview_updated_at_ms: Option<u64>,
+    pub fallback_reason: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -85,8 +93,12 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         source_height: 0,
         minimized: false,
         capture_provider: request.capture_provider,
+        effective_capture_provider: request.capture_provider,
         pixel_format: "unknown".to_string(),
         bytes_len: 0,
+        preview_available: false,
+        preview_updated_at_ms: None,
+        fallback_reason: None,
     };
 
     if let Ok(mut registry) = runtime_registry().lock() {
@@ -133,6 +145,10 @@ pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
             },
             pixel_format: runtime.pixel_format,
             bytes_len: runtime.bytes_len,
+            effective_capture_provider: runtime.effective_capture_provider,
+            preview_available: runtime.preview_available,
+            preview_updated_at_ms: runtime.preview_updated_at_ms,
+            fallback_reason: runtime.fallback_reason,
         },
     )
 }
@@ -153,8 +169,12 @@ pub fn submit_captured_frame(
         runtime.source_width = frame.meta.width;
         runtime.source_height = frame.meta.height;
         runtime.minimized = frame.meta.minimized;
+        runtime.effective_capture_provider = frame.effective_capture_provider;
         runtime.pixel_format = frame.pixel_format;
         runtime.bytes_len = frame.bytes_len;
+        runtime.preview_available = frame.preview_available;
+        runtime.preview_updated_at_ms = frame.preview_updated_at_ms;
+        runtime.fallback_reason = frame.fallback_reason;
         updated = Some(runtime.clone());
     }
     updated
