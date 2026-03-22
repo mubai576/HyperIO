@@ -129,7 +129,12 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         registry.insert(request.session_id.clone(), runtime.clone());
     }
 
-    crate::logln!("[stream] start session={} window={}", request.session_id, runtime.window_id);
+    crate::logln!(
+        "[stream] event=start session={} window={} provider={:?}",
+        request.session_id,
+        runtime.window_id,
+        runtime.capture_provider
+    );
 
     runtime
 }
@@ -148,7 +153,15 @@ pub fn mark_window_streaming(session_id: &str) -> Option<WindowStreamRuntime> {
     if let Ok(mut registry) = runtime_registry().lock()
         && let Some(runtime) = registry.get_mut(session_id)
     {
+        let was_starting = runtime.state == WindowStreamState::Starting;
         runtime.state = WindowStreamState::Streaming;
+        if was_starting {
+            crate::logln!(
+                "[stream] event=streaming session={} provider={:?}",
+                session_id,
+                runtime.capture_provider
+            );
+        }
         updated = Some(runtime.clone());
     }
     updated
@@ -208,6 +221,7 @@ pub fn submit_captured_frame(
         runtime.last_capture_started_at_ms = frame.capture_started_at_ms;
         runtime.last_capture_duration_ms = frame.capture_duration_ms;
         runtime.last_capture_error = frame.capture_error.clone();
+        let previous_fallback_count = runtime.consecutive_fallback_count;
         if had_fallback {
             runtime.consecutive_fallback_count =
                 runtime.consecutive_fallback_count.saturating_add(1);
@@ -217,6 +231,34 @@ pub fn submit_captured_frame(
         if runtime.first_frame_latency_ms.is_none() {
             runtime.first_frame_latency_ms =
                 Some(frame.meta.ts_ms.saturating_sub(runtime.started_at_ms));
+            crate::logln!(
+                "[stream] event=first_frame session={} effective_provider={:?} backend={:?} latency_ms={} capture_ms={} bytes={} preview={}",
+                session_id,
+                runtime.effective_capture_provider,
+                runtime.capture_backend,
+                runtime.first_frame_latency_ms.unwrap_or_default(),
+                runtime.last_capture_duration_ms.unwrap_or_default(),
+                runtime.bytes_len,
+                runtime.preview_available
+            );
+        }
+        if had_fallback {
+            crate::logln!(
+                "[stream] event=fallback session={} effective_provider={:?} backend={:?} streak={} reason={}",
+                session_id,
+                runtime.effective_capture_provider,
+                runtime.capture_backend,
+                runtime.consecutive_fallback_count,
+                runtime.last_capture_error.as_deref().unwrap_or("unknown")
+            );
+        } else if previous_fallback_count > 0 {
+            crate::logln!(
+                "[stream] event=recovered session={} backend={:?} previous_fallback_streak={} capture_ms={}",
+                session_id,
+                runtime.capture_backend,
+                previous_fallback_count,
+                runtime.last_capture_duration_ms.unwrap_or_default()
+            );
         }
         updated = Some(runtime.clone());
     }
@@ -253,6 +295,15 @@ pub fn fail_window_stream(session_id: &str, error: String) -> Option<WindowStrea
         runtime.state = WindowStreamState::Failed;
         runtime.error = Some(error.clone());
         runtime.last_capture_error = Some(error);
+        crate::logln!(
+            "[stream] event=failed session={} provider={:?} backend={:?} frames={} fallback_streak={} error={}",
+            session_id,
+            runtime.capture_provider,
+            runtime.capture_backend,
+            runtime.frame_count,
+            runtime.consecutive_fallback_count,
+            runtime.last_capture_error.as_deref().unwrap_or("unknown")
+        );
         updated = Some(runtime.clone());
     }
     updated
