@@ -22,6 +22,11 @@ export type PermissionStatus = {
   clipboard_error?: string | null;
 };
 
+export type CaptureCapabilities = {
+  windows_graphics_capture_supported: boolean;
+  windows_graphics_capture_reason?: string | null;
+};
+
 export type LocalDisplayInfo = {
   name: string;
   screen_w?: number | null;

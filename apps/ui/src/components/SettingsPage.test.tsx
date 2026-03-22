@@ -24,6 +24,10 @@ function SettingsPageHarness() {
       setInputMode={() => {}}
       captureProvider="metadata_only"
       setCaptureProvider={() => {}}
+      captureCapabilities={{
+        windows_graphics_capture_supported: false,
+        windows_graphics_capture_reason: "test",
+      }}
       settingsBusy={false}
     />
   );

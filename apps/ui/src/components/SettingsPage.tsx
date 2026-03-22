@@ -1,4 +1,9 @@
-import type { CaptureProvider, InputMode, PermissionStatus } from "../types";
+import type {
+  CaptureCapabilities,
+  CaptureProvider,
+  InputMode,
+  PermissionStatus,
+} from "../types";
 
 type SettingsPageProps = {
   permission: PermissionStatus | null;
@@ -17,6 +22,7 @@ type SettingsPageProps = {
   setInputMode: (next: InputMode) => void;
   captureProvider: CaptureProvider;
   setCaptureProvider: (next: CaptureProvider) => void;
+  captureCapabilities: CaptureCapabilities;
   settingsBusy: boolean;
 };
 
@@ -38,6 +44,7 @@ export function SettingsPage(props: SettingsPageProps) {
     setInputMode,
     captureProvider,
     setCaptureProvider,
+    captureCapabilities,
     settingsBusy,
   } = props;
 
@@ -198,10 +205,25 @@ export function SettingsPage(props: SettingsPageProps) {
               }
             >
               <option value="metadata_only">Metadata Only</option>
-              <option value="windows_graphics_capture">
+              <option
+                value="windows_graphics_capture"
+                disabled={
+                  !captureCapabilities.windows_graphics_capture_supported
+                }
+              >
                 Windows Graphics Capture
               </option>
             </select>
+          </div>
+          <div className="setting-note">
+            WGC{" "}
+            {captureCapabilities.windows_graphics_capture_supported
+              ? "supported"
+              : `unavailable${
+                  captureCapabilities.windows_graphics_capture_reason
+                    ? ` (${captureCapabilities.windows_graphics_capture_reason})`
+                    : ""
+                }`}
           </div>
         </div>
 

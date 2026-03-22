@@ -30,6 +30,7 @@ export default function App() {
     setInputMode,
     captureProvider,
     setCaptureProvider,
+    captureCapabilities,
     virtualCursor,
   } = useWindowStreamingState();
   const {
@@ -225,6 +226,7 @@ export default function App() {
           setInputMode={setInputMode}
           captureProvider={captureProvider}
           setCaptureProvider={setCaptureProvider}
+          captureCapabilities={captureCapabilities}
           settingsBusy={settingsBusy}
         />
       ) : null}

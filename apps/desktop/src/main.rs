@@ -11,14 +11,14 @@ mod window_capture;
 
 use commands::{
     allow_peer, check_permissions, clear_console_logs, clear_trust, close_window_stream,
-    connect_peer, deny_peer, disconnect_peer, get_capture_provider, get_console_logs,
-    get_input_mode, get_local_display_info, get_startup_settings, get_virtual_cursor_state,
-    get_window_frame_resource, get_window_stream_preview, list_peers, list_streamable_windows,
-    list_window_stream_frame_snapshots, list_window_stream_previews, list_window_stream_sessions,
-    move_window_stream_surface, open_logs, open_window_stream, relaunch_as_admin, remove_peer,
-    set_capture_provider, set_controller_layout, set_input_mode, set_launch_on_boot,
-    set_mouse_report_rate, set_pair_code, set_role, set_run_as_admin, set_silent_start,
-    storage_get, storage_get_many, storage_remove, storage_set,
+    connect_peer, deny_peer, disconnect_peer, get_capture_capabilities, get_capture_provider,
+    get_console_logs, get_input_mode, get_local_display_info, get_startup_settings,
+    get_virtual_cursor_state, get_window_frame_resource, get_window_stream_preview, list_peers,
+    list_streamable_windows, list_window_stream_frame_snapshots, list_window_stream_previews,
+    list_window_stream_sessions, move_window_stream_surface, open_logs, open_window_stream,
+    relaunch_as_admin, remove_peer, set_capture_provider, set_controller_layout, set_input_mode,
+    set_launch_on_boot, set_mouse_report_rate, set_pair_code, set_role, set_run_as_admin,
+    set_silent_start, storage_get, storage_get_many, storage_remove, storage_set,
 };
 use platform::{is_elevated, relaunch_as_admin_impl};
 use raw_input::{init_raw_input, restore_system_cursors};
@@ -114,6 +114,7 @@ fn main() {
             get_virtual_cursor_state,
             set_capture_provider,
             get_capture_provider,
+            get_capture_capabilities,
             list_streamable_windows,
             list_window_stream_sessions,
             open_window_stream,

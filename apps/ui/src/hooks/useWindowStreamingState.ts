@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { storageGetMany, storageSet } from "../storage";
-import type { CaptureProvider, InputMode, VirtualCursorState } from "../types";
+import type {
+  CaptureCapabilities,
+  CaptureProvider,
+  InputMode,
+  VirtualCursorState,
+} from "../types";
 import { STORAGE } from "../utils";
 
 const DEFAULT_CURSOR: VirtualCursorState = {
@@ -17,6 +22,11 @@ export function useWindowStreamingState() {
   const [inputMode, setInputModeState] = useState<InputMode>("remote_control");
   const [captureProvider, setCaptureProviderState] =
     useState<CaptureProvider>("metadata_only");
+  const [captureCapabilities, setCaptureCapabilities] =
+    useState<CaptureCapabilities>({
+      windows_graphics_capture_supported: false,
+      windows_graphics_capture_reason: null,
+    });
   const [cursor, setCursor] = useState<VirtualCursorState>(DEFAULT_CURSOR);
   const [hydrated, setHydrated] = useState(false);
 
@@ -58,13 +68,54 @@ export function useWindowStreamingState() {
   }, [hydrated, inputMode]);
 
   useEffect(() => {
+    let cancelled = false;
+
+    void invoke<CaptureCapabilities>("get_capture_capabilities")
+      .then((capabilities) => {
+        if (!cancelled) {
+          setCaptureCapabilities(capabilities);
+          if (
+            !capabilities.windows_graphics_capture_supported &&
+            captureProvider === "windows_graphics_capture"
+          ) {
+            setCaptureProviderState("metadata_only");
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCaptureCapabilities({
+            windows_graphics_capture_supported: false,
+            windows_graphics_capture_reason: "capability_probe_failed",
+          });
+          setCaptureProviderState("metadata_only");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [captureProvider]);
+
+  useEffect(() => {
     if (!hydrated) {
+      return;
+    }
+
+    if (
+      captureProvider === "windows_graphics_capture" &&
+      !captureCapabilities.windows_graphics_capture_supported
+    ) {
       return;
     }
 
     void invoke("set_capture_provider", { provider: captureProvider });
     void storageSet(STORAGE.captureProvider, captureProvider);
-  }, [captureProvider, hydrated]);
+  }, [
+    captureCapabilities.windows_graphics_capture_supported,
+    captureProvider,
+    hydrated,
+  ]);
 
   useEffect(() => {
     if (!hydrated || inputMode !== "window_streaming") {
@@ -107,6 +158,7 @@ export function useWindowStreamingState() {
     setInputMode: setInputModeState,
     captureProvider,
     setCaptureProvider: setCaptureProviderState,
+    captureCapabilities,
     virtualCursor: cursor,
   };
 }

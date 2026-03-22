@@ -25,6 +25,12 @@ pub(crate) struct VirtualDisplayPosition {
     y: i32,
 }
 
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct CaptureCapabilities {
+    windows_graphics_capture_supported: bool,
+    windows_graphics_capture_reason: Option<String>,
+}
+
 #[tauri::command]
 pub(crate) fn set_pair_code(
     state: tauri::State<Arc<hyperio::AppState>>,
@@ -115,6 +121,37 @@ pub(crate) fn get_capture_provider(state: tauri::State<Arc<hyperio::AppState>>) 
         hyperio::stream::CaptureProvider::MetadataOnly => "metadata_only".to_string(),
         hyperio::stream::CaptureProvider::WindowsGraphicsCapture => {
             "windows_graphics_capture".to_string()
+        }
+    }
+}
+
+#[tauri::command]
+pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
+    #[cfg(windows)]
+    {
+        match windows::Graphics::Capture::GraphicsCaptureSession::IsSupported() {
+            Ok(true) => CaptureCapabilities {
+                windows_graphics_capture_supported: true,
+                windows_graphics_capture_reason: None,
+            },
+            Ok(false) => CaptureCapabilities {
+                windows_graphics_capture_supported: false,
+                windows_graphics_capture_reason: Some(
+                    "wgc_not_supported_on_this_system".to_string(),
+                ),
+            },
+            Err(error) => CaptureCapabilities {
+                windows_graphics_capture_supported: false,
+                windows_graphics_capture_reason: Some(format!("wgc_probe_failed:{error}")),
+            },
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        CaptureCapabilities {
+            windows_graphics_capture_supported: false,
+            windows_graphics_capture_reason: Some("non_windows_platform".to_string()),
         }
     }
 }

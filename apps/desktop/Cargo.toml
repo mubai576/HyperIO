@@ -11,6 +11,10 @@ HyperIO = { path = "../../crates/core", package = "hyperio" }
 arboard = "3"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Graphics_Capture"
+] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
