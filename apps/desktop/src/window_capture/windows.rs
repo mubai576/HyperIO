@@ -53,15 +53,23 @@ pub(crate) fn spawn_window_capture_monitor(session_id: String, window_id: String
 
             let width = rect.right.saturating_sub(rect.left).max(0) as u32;
             let height = rect.bottom.saturating_sub(rect.top).max(0) as u32;
-            let _ = hyperio::stream::update_window_source(
+            let minimized = unsafe { IsIconic(hwnd) } != 0;
+            let ts_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+
+            let _ = hyperio::stream::submit_captured_frame(
                 &session_id,
-                rect.left,
-                rect.top,
-                width,
-                height,
-                unsafe { IsIconic(hwnd) } != 0,
+                hyperio::stream::CapturedFrameMeta {
+                    ts_ms,
+                    width,
+                    height,
+                    source_x: rect.left,
+                    source_y: rect.top,
+                    minimized,
+                },
             );
-            let _ = hyperio::stream::record_stub_frame(&session_id);
         }
     });
 }

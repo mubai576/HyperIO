@@ -26,6 +26,16 @@ pub struct WindowStreamRuntime {
     pub minimized: bool,
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct CapturedFrameMeta {
+    pub ts_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub source_x: i32,
+    pub source_y: i32,
+    pub minimized: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct StartWindowStreamRequest {
     pub session_id: String,
@@ -88,13 +98,36 @@ pub fn mark_window_streaming(session_id: &str) -> Option<WindowStreamRuntime> {
 }
 
 pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
+    let runtime = get_window_stream_runtime(session_id)?;
+    submit_captured_frame(
+        session_id,
+        CapturedFrameMeta {
+            ts_ms: now_ms(),
+            width: runtime.source_width.max(1),
+            height: runtime.source_height.max(1),
+            source_x: runtime.source_x,
+            source_y: runtime.source_y,
+            minimized: runtime.minimized,
+        },
+    )
+}
+
+pub fn submit_captured_frame(
+    session_id: &str,
+    frame: CapturedFrameMeta,
+) -> Option<WindowStreamRuntime> {
     let mut updated = None;
     if let Ok(mut registry) = runtime_registry().lock()
         && let Some(runtime) = registry.get_mut(session_id)
     {
         runtime.state = WindowStreamState::Streaming;
         runtime.frame_count = runtime.frame_count.saturating_add(1);
-        runtime.last_frame_ts_ms = Some(now_ms());
+        runtime.last_frame_ts_ms = Some(frame.ts_ms);
+        runtime.source_x = frame.source_x;
+        runtime.source_y = frame.source_y;
+        runtime.source_width = frame.width;
+        runtime.source_height = frame.height;
+        runtime.minimized = frame.minimized;
         updated = Some(runtime.clone());
     }
     updated

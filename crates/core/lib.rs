@@ -84,6 +84,9 @@ pub struct WindowStreamSession {
     pub last_frame_ts_ms: Option<u64>,
     pub frame_count: u64,
     pub error: Option<String>,
+    pub source_x: i32,
+    pub source_y: i32,
+    pub minimized: bool,
 }
 
 pub struct AppState {
@@ -214,6 +217,9 @@ impl AppState {
             last_frame_ts_ms: runtime.last_frame_ts_ms,
             frame_count: runtime.frame_count,
             error: runtime.error,
+            source_x: runtime.source_x,
+            source_y: runtime.source_y,
+            minimized: runtime.minimized,
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -260,6 +266,9 @@ impl AppState {
                             if runtime.source_height > 0 {
                                 session.height = runtime.source_height;
                             }
+                            session.source_x = runtime.source_x;
+                            session.source_y = runtime.source_y;
+                            session.minimized = runtime.minimized;
                         }
                         session
                     })

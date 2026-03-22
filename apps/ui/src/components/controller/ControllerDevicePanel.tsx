@@ -437,6 +437,10 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                           ? ` · 最近帧 ${new Date(session.last_frame_ts_ms).toLocaleTimeString()}`
                           : ""}
                       </div>
+                      <div className="device-meta">
+                        源窗口 {session.source_x}, {session.source_y}
+                        {session.minimized ? " · 已最小化" : ""}
+                      </div>
                     </div>
                     <button
                       className="btn tiny-btn ghost"

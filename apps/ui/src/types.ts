@@ -80,4 +80,7 @@ export type WindowStreamSession = {
   last_frame_ts_ms?: number | null;
   frame_count: number;
   error?: string | null;
+  source_x: number;
+  source_y: number;
+  minimized: boolean;
 };
