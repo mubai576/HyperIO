@@ -112,6 +112,22 @@ const sessionHasAnomaly = (
     session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS) ||
   events.some(eventIsAnomalous);
 
+const sessionSeverity = (
+  session: WindowStreamSession,
+  events: WindowStreamEvent[]
+) => {
+  if (session.stream_state === "failed") return 3;
+  if (session.consecutive_fallback_count > 0) return 2;
+  if (
+    (session.first_frame_latency_ms != null &&
+      session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS) ||
+    events.some(eventIsAnomalous)
+  ) {
+    return 1;
+  }
+  return 0;
+};
+
 export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const {
     pendingPeers,
@@ -141,6 +157,21 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   const [expandedSessions, setExpandedSessions] = useState<
     Record<string, boolean>
   >({});
+  const sortedStreamSessions = [...streamSessions].sort((left, right) => {
+    const leftEvents = streamEvents[left.session_id] ?? [];
+    const rightEvents = streamEvents[right.session_id] ?? [];
+    const severityDiff =
+      sessionSeverity(right, rightEvents) - sessionSeverity(left, leftEvents);
+    if (severityDiff !== 0) {
+      return severityDiff;
+    }
+    const fallbackDiff =
+      right.consecutive_fallback_count - left.consecutive_fallback_count;
+    if (fallbackDiff !== 0) {
+      return fallbackDiff;
+    }
+    return (right.last_frame_ts_ms ?? 0) - (left.last_frame_ts_ms ?? 0);
+  });
 
   const onlineCount = filteredPeers.filter(
     (peer) => peer.connected_online
@@ -486,7 +517,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
               <div className="empty-box">还没有打开任何窗口流会话。</div>
             ) : (
               <div className="stream-window-list">
-                {streamSessions.map((session) => (
+                {sortedStreamSessions.map((session) => (
                   <div className="stream-window-card" key={session.session_id}>
                     {streamPreviews[session.session_id] ? (
                       <img
