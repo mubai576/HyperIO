@@ -127,32 +127,14 @@ pub(crate) fn get_capture_provider(state: tauri::State<Arc<hyperio::AppState>>) 
 
 #[tauri::command]
 pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
-    #[cfg(windows)]
-    {
-        match windows::Graphics::Capture::GraphicsCaptureSession::IsSupported() {
-            Ok(true) => CaptureCapabilities {
-                windows_graphics_capture_supported: true,
-                windows_graphics_capture_reason: None,
-            },
-            Ok(false) => CaptureCapabilities {
-                windows_graphics_capture_supported: false,
-                windows_graphics_capture_reason: Some(
-                    "wgc_not_supported_on_this_system".to_string(),
-                ),
-            },
-            Err(error) => CaptureCapabilities {
-                windows_graphics_capture_supported: false,
-                windows_graphics_capture_reason: Some(format!("wgc_probe_failed:{error}")),
-            },
-        }
-    }
-
-    #[cfg(not(windows))]
-    {
-        CaptureCapabilities {
-            windows_graphics_capture_supported: false,
-            windows_graphics_capture_reason: Some("non_windows_platform".to_string()),
-        }
+    let supported = crate::window_capture::windows_graphics_capture_supported();
+    CaptureCapabilities {
+        windows_graphics_capture_supported: supported,
+        windows_graphics_capture_reason: if supported {
+            None
+        } else {
+            Some("wgc_not_supported_on_this_system".to_string())
+        },
     }
 }
 

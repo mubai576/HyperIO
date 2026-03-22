@@ -48,6 +48,7 @@ struct WindowFrameMeta {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CaptureProviderKind {
     MetadataOnly,
+    GdiCompat,
     WindowsGraphicsCapture,
 }
 
@@ -75,6 +76,7 @@ trait PixelCaptureProvider {
 }
 
 struct MetadataOnlyProvider;
+struct GdiCompatProvider;
 
 impl PixelCaptureProvider for MetadataOnlyProvider {
     fn kind(&self) -> CaptureProviderKind {
@@ -100,11 +102,9 @@ impl PixelCaptureProvider for MetadataOnlyProvider {
     }
 }
 
-struct WindowsGraphicsCaptureProvider;
-
-impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
+impl PixelCaptureProvider for GdiCompatProvider {
     fn kind(&self) -> CaptureProviderKind {
-        CaptureProviderKind::WindowsGraphicsCapture
+        CaptureProviderKind::GdiCompat
     }
 
     fn capture(
@@ -125,6 +125,42 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
             preview_png: Some(png),
             fallback_reason: None,
         })
+    }
+}
+
+struct WindowsGraphicsCaptureProvider;
+
+impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
+    fn kind(&self) -> CaptureProviderKind {
+        CaptureProviderKind::WindowsGraphicsCapture
+    }
+
+    fn capture(
+        &self,
+        _hwnd: windows_sys::Win32::Foundation::HWND,
+        meta: &WindowFrameMeta,
+    ) -> Result<ProviderCapture, String> {
+        if meta.width == 0 || meta.height == 0 {
+            return Err("empty_frame".to_string());
+        }
+
+        if !windows_graphics_capture_supported() {
+            return Err("wgc_not_supported_on_this_system".to_string());
+        }
+
+        Err("windows_graphics_capture_not_implemented".to_string())
+    }
+}
+
+pub(crate) fn windows_graphics_capture_supported() -> bool {
+    #[cfg(windows)]
+    {
+        matches!(windows::Graphics::Capture::GraphicsCaptureSession::IsSupported(), Ok(true))
+    }
+
+    #[cfg(not(windows))]
+    {
+        false
     }
 }
 
@@ -306,11 +342,23 @@ fn capture_frame(
         Ok(result) => Ok(result),
         Err(error) if capture_provider.kind() == CaptureProviderKind::WindowsGraphicsCapture => {
             hyperio::core::log::append_console_log_line(&format!(
-                "[window_capture] provider=wgc fallback=metadata_only reason={error}"
+                "[window_capture] provider=wgc fallback=gdi_compat reason={error}"
             ));
-            let mut fallback = MetadataOnlyProvider.capture(hwnd, meta)?;
-            fallback.fallback_reason = Some(error);
-            Ok(fallback)
+            match GdiCompatProvider.capture(hwnd, meta) {
+                Ok(mut fallback) => {
+                    fallback.fallback_reason = Some(error);
+                    Ok(fallback)
+                }
+                Err(gdi_error) => {
+                    let combined_error = format!("{error}; gdi_compat_failed:{gdi_error}");
+                    hyperio::core::log::append_console_log_line(&format!(
+                        "[window_capture] provider=wgc fallback=metadata_only reason={combined_error}"
+                    ));
+                    let mut fallback = MetadataOnlyProvider.capture(hwnd, meta)?;
+                    fallback.fallback_reason = Some(combined_error);
+                    Ok(fallback)
+                }
+            }
         }
         Err(error) => Err(error),
     }

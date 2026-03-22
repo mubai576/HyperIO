@@ -6,6 +6,7 @@ pub(crate) use windows::{
     WindowFrameResource, WindowStreamFrameSnapshot, WindowStreamPreview,
     clear_window_stream_preview, get_frame_resource, get_window_stream_preview,
     list_window_stream_frame_snapshots, list_window_stream_previews, spawn_window_capture_monitor,
+    windows_graphics_capture_supported,
 };
 
 #[cfg(not(windows))]
@@ -66,4 +67,9 @@ pub(crate) fn list_window_stream_frame_snapshots(
 #[cfg(not(windows))]
 pub(crate) fn get_frame_resource(_resource_id: &str) -> Option<WindowFrameResource> {
     None
+}
+
+#[cfg(not(windows))]
+pub(crate) fn windows_graphics_capture_supported() -> bool {
+    false
 }
