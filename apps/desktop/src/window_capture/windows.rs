@@ -53,6 +53,7 @@ enum CaptureProviderKind {
 
 struct ProviderCapture {
     effective_capture_provider: hyperio::stream::CaptureProvider,
+    capture_backend: hyperio::stream::CaptureBackend,
     pixel_format: String,
     bytes_len: usize,
     preview_png: Option<Vec<u8>>,
@@ -90,6 +91,7 @@ impl PixelCaptureProvider for MetadataOnlyProvider {
         }
         Ok(ProviderCapture {
             effective_capture_provider: hyperio::stream::CaptureProvider::MetadataOnly,
+            capture_backend: hyperio::stream::CaptureBackend::MetadataOnly,
             pixel_format: "metadata_only".to_string(),
             bytes_len: 0,
             preview_png: None,
@@ -117,6 +119,7 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
         let png = capture_window_preview_png(hwnd, meta.width, meta.height)?;
         Ok(ProviderCapture {
             effective_capture_provider: hyperio::stream::CaptureProvider::WindowsGraphicsCapture,
+            capture_backend: hyperio::stream::CaptureBackend::GdiCompat,
             pixel_format: "png_rgba8_gdi_compat".to_string(),
             bytes_len: png.len(),
             preview_png: Some(png),
@@ -333,6 +336,7 @@ fn capture_once(
                 minimized: meta.minimized,
             },
             effective_capture_provider: capture.effective_capture_provider,
+            capture_backend: capture.capture_backend,
             pixel_format: capture.pixel_format,
             bytes_len: capture.bytes_len,
             preview_available: capture.preview_png.is_some(),

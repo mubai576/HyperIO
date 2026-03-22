@@ -17,6 +17,14 @@ pub enum CaptureProvider {
     WindowsGraphicsCapture,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureBackend {
+    MetadataOnly,
+    GdiCompat,
+    WindowsGraphicsCapture,
+}
+
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct WindowStreamRuntime {
     pub session_id: String,
@@ -33,6 +41,7 @@ pub struct WindowStreamRuntime {
     pub minimized: bool,
     pub capture_provider: CaptureProvider,
     pub effective_capture_provider: CaptureProvider,
+    pub capture_backend: CaptureBackend,
     pub pixel_format: String,
     pub bytes_len: usize,
     pub preview_available: bool,
@@ -54,6 +63,7 @@ pub struct CapturedFrameMeta {
 pub struct CapturedFrame {
     pub meta: CapturedFrameMeta,
     pub effective_capture_provider: CaptureProvider,
+    pub capture_backend: CaptureBackend,
     pub pixel_format: String,
     pub bytes_len: usize,
     pub preview_available: bool,
@@ -94,6 +104,7 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         minimized: false,
         capture_provider: request.capture_provider,
         effective_capture_provider: request.capture_provider,
+        capture_backend: CaptureBackend::MetadataOnly,
         pixel_format: "unknown".to_string(),
         bytes_len: 0,
         preview_available: false,
@@ -146,6 +157,7 @@ pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
             pixel_format: runtime.pixel_format,
             bytes_len: runtime.bytes_len,
             effective_capture_provider: runtime.effective_capture_provider,
+            capture_backend: runtime.capture_backend,
             preview_available: runtime.preview_available,
             preview_updated_at_ms: runtime.preview_updated_at_ms,
             fallback_reason: runtime.fallback_reason,
@@ -170,6 +182,7 @@ pub fn submit_captured_frame(
         runtime.source_height = frame.meta.height;
         runtime.minimized = frame.meta.minimized;
         runtime.effective_capture_provider = frame.effective_capture_provider;
+        runtime.capture_backend = frame.capture_backend;
         runtime.pixel_format = frame.pixel_format;
         runtime.bytes_len = frame.bytes_len;
         runtime.preview_available = frame.preview_available;

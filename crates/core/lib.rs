@@ -89,6 +89,7 @@ pub struct WindowStreamSession {
     pub minimized: bool,
     pub capture_provider: stream::CaptureProvider,
     pub effective_capture_provider: stream::CaptureProvider,
+    pub capture_backend: stream::CaptureBackend,
     pub pixel_format: String,
     pub bytes_len: usize,
     pub preview_available: bool,
@@ -246,6 +247,7 @@ impl AppState {
             minimized: runtime.minimized,
             capture_provider: runtime.capture_provider,
             effective_capture_provider: runtime.effective_capture_provider,
+            capture_backend: runtime.capture_backend,
             pixel_format: runtime.pixel_format,
             bytes_len: runtime.bytes_len,
             preview_available: runtime.preview_available,
@@ -302,6 +304,7 @@ impl AppState {
                             session.minimized = runtime.minimized;
                             session.capture_provider = runtime.capture_provider;
                             session.effective_capture_provider = runtime.effective_capture_provider;
+                            session.capture_backend = runtime.capture_backend;
                             session.pixel_format = runtime.pixel_format;
                             session.bytes_len = runtime.bytes_len;
                             session.preview_available = runtime.preview_available;

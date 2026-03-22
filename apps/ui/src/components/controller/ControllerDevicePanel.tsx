@@ -469,6 +469,9 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         {session.effective_capture_provider}
                       </div>
                       <div className="device-meta">
+                        Backend {session.capture_backend}
+                      </div>
+                      <div className="device-meta">
                         Preview{" "}
                         {session.preview_available
                           ? session.preview_updated_at_ms &&
