@@ -26,6 +26,14 @@ export function useWindowStreams(peers: PeerInfo[]) {
   >({});
   const frameResourcesRef = useRef<Record<string, WindowFrameResource>>({});
   const [loading, setLoading] = useState(false);
+  const previewResourcesBySession = Object.fromEntries(
+    Object.entries(frameSnapshots)
+      .map(
+        ([sessionId, snapshot]) =>
+          [sessionId, frameResources[snapshot.resource_id]] as const
+      )
+      .filter((entry): entry is [string, WindowFrameResource] => !!entry[1])
+  );
 
   const defaultHostPeerId =
     peers.find((peer) => peer.connected_online)?.id ??
@@ -239,7 +247,7 @@ export function useWindowStreams(peers: PeerInfo[]) {
     windows,
     sessions,
     frameSnapshots,
-    frameResources,
+    frameResources: previewResourcesBySession,
     eventsBySession,
     loading,
     openWindowStream,
