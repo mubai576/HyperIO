@@ -75,4 +75,9 @@ export type WindowStreamSession = {
   width: number;
   height: number;
   active: boolean;
+  stream_state: "starting" | "streaming" | "stopped" | "failed";
+  started_at_ms: number;
+  last_frame_ts_ms?: number | null;
+  frame_count: number;
+  error?: string | null;
 };

@@ -1,4 +1,151 @@
-// Stream capture/encode stubs
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowStreamState {
+    Starting,
+    Streaming,
+    Stopped,
+    Failed,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct WindowStreamRuntime {
+    pub session_id: String,
+    pub window_id: String,
+    pub state: WindowStreamState,
+    pub started_at_ms: u64,
+    pub last_frame_ts_ms: Option<u64>,
+    pub frame_count: u64,
+    pub error: Option<String>,
+    pub source_x: i32,
+    pub source_y: i32,
+    pub source_width: u32,
+    pub source_height: u32,
+    pub minimized: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct StartWindowStreamRequest {
+    pub session_id: String,
+    pub window_id: String,
+}
+
+fn runtime_registry() -> &'static Mutex<HashMap<String, WindowStreamRuntime>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, WindowStreamRuntime>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
 pub fn init() {
-    crate::logln!("[stream] init (stub)");
+    let _ = runtime_registry();
+    crate::logln!("[stream] init");
+}
+
+pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRuntime {
+    let runtime = WindowStreamRuntime {
+        session_id: request.session_id.clone(),
+        window_id: request.window_id,
+        state: WindowStreamState::Starting,
+        started_at_ms: now_ms(),
+        last_frame_ts_ms: None,
+        frame_count: 0,
+        error: None,
+        source_x: 0,
+        source_y: 0,
+        source_width: 0,
+        source_height: 0,
+        minimized: false,
+    };
+
+    if let Ok(mut registry) = runtime_registry().lock() {
+        registry.insert(request.session_id.clone(), runtime.clone());
+    }
+
+    crate::logln!("[stream] start session={} window={}", request.session_id, runtime.window_id);
+
+    runtime
+}
+
+pub fn stop_window_stream(session_id: &str) {
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.state = WindowStreamState::Stopped;
+    }
+    crate::logln!("[stream] stop session={session_id}");
+}
+
+pub fn mark_window_streaming(session_id: &str) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.state = WindowStreamState::Streaming;
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
+pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.state = WindowStreamState::Streaming;
+        runtime.frame_count = runtime.frame_count.saturating_add(1);
+        runtime.last_frame_ts_ms = Some(now_ms());
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
+pub fn update_window_source(
+    session_id: &str,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    minimized: bool,
+) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.source_x = x;
+        runtime.source_y = y;
+        runtime.source_width = width;
+        runtime.source_height = height;
+        runtime.minimized = minimized;
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
+pub fn fail_window_stream(session_id: &str, error: String) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.state = WindowStreamState::Failed;
+        runtime.error = Some(error);
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
+pub fn get_window_stream_runtime(session_id: &str) -> Option<WindowStreamRuntime> {
+    runtime_registry().lock().ok()?.get(session_id).cloned()
+}
+
+pub fn list_window_stream_runtimes() -> Vec<WindowStreamRuntime> {
+    runtime_registry()
+        .lock()
+        .map(|registry| registry.values().cloned().collect())
+        .unwrap_or_default()
+}
+
+fn now_ms() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }

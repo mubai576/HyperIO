@@ -79,6 +79,11 @@ pub struct WindowStreamSession {
     pub width: u32,
     pub height: u32,
     pub active: bool,
+    pub stream_state: stream::WindowStreamState,
+    pub started_at_ms: u64,
+    pub last_frame_ts_ms: Option<u64>,
+    pub frame_count: u64,
+    pub error: Option<String>,
 }
 
 pub struct AppState {
@@ -188,8 +193,13 @@ impl AppState {
         info: StreamableWindowInfo,
         host_peer_id: String,
     ) -> WindowStreamSession {
+        let session_id = format!("ws-{}-{}", info.window_id, now_ms());
+        let runtime = stream::start_window_stream(stream::StartWindowStreamRequest {
+            session_id: session_id.clone(),
+            window_id: info.window_id.clone(),
+        });
         let session = WindowStreamSession {
-            session_id: format!("ws-{}-{}", info.window_id, now_ms()),
+            session_id,
             window_id: info.window_id,
             title: info.title,
             app_name: info.app_name,
@@ -199,6 +209,11 @@ impl AppState {
             width: info.width,
             height: info.height,
             active: true,
+            stream_state: runtime.state,
+            started_at_ms: runtime.started_at_ms,
+            last_frame_ts_ms: runtime.last_frame_ts_ms,
+            frame_count: runtime.frame_count,
+            error: runtime.error,
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -208,6 +223,7 @@ impl AppState {
     }
 
     pub fn close_window_stream(&self, session_id: &str) {
+        stream::stop_window_stream(session_id);
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.session_id != session_id);
         }
@@ -223,7 +239,33 @@ impl AppState {
     }
 
     pub fn window_stream_sessions(&self) -> Vec<WindowStreamSession> {
-        self.window_stream_sessions.read().map(|sessions| sessions.clone()).unwrap_or_default()
+        self.window_stream_sessions
+            .read()
+            .map(|sessions| {
+                sessions
+                    .iter()
+                    .cloned()
+                    .map(|mut session| {
+                        if let Some(runtime) =
+                            stream::get_window_stream_runtime(&session.session_id)
+                        {
+                            session.stream_state = runtime.state;
+                            session.started_at_ms = runtime.started_at_ms;
+                            session.last_frame_ts_ms = runtime.last_frame_ts_ms;
+                            session.frame_count = runtime.frame_count;
+                            session.error = runtime.error;
+                            if runtime.source_width > 0 {
+                                session.width = runtime.source_width;
+                            }
+                            if runtime.source_height > 0 {
+                                session.height = runtime.source_height;
+                            }
+                        }
+                        session
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn local_display_info(&self) -> LocalDisplayInfo {
@@ -327,6 +369,7 @@ pub fn start_backend() -> AppState {
     crate::logln!("[daemon] starting on port {}", config.listen_port);
 
     let pair_code_hash = core::crypto::shared_string(config.pair_code_hash.clone());
+    stream::init();
     let sessions = std::sync::Arc::new(net::session::SessionManager::new(
         config.device_id.clone(),
         config.device_name.clone(),

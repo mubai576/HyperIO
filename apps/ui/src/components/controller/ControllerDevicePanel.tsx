@@ -428,7 +428,14 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                     <div className="stream-window-main">
                       <div className="device-name">{session.title}</div>
                       <div className="device-meta">
-                        {session.app_name} · {session.width} x {session.height}
+                        {session.app_name} · {session.width} x {session.height}{" "}
+                        · {session.stream_state}
+                      </div>
+                      <div className="device-meta">
+                        帧数 {session.frame_count}
+                        {session.last_frame_ts_ms
+                          ? ` · 最近帧 ${new Date(session.last_frame_ts_ms).toLocaleTimeString()}`
+                          : ""}
                       </div>
                     </div>
                     <button

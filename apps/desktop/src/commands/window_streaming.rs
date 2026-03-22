@@ -19,7 +19,10 @@ pub(crate) fn open_window_stream(
     window: hyperio::StreamableWindowInfo,
     host_peer_id: String,
 ) -> hyperio::WindowStreamSession {
-    state.open_window_stream(window, host_peer_id)
+    let source_window_id = window.window_id.clone();
+    let session = state.open_window_stream(window, host_peer_id);
+    crate::platform::spawn_window_stream_stub(session.session_id.clone(), source_window_id);
+    session
 }
 
 #[tauri::command]
