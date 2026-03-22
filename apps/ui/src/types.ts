@@ -24,6 +24,7 @@ export type PermissionStatus = {
 
 export type CaptureCapabilities = {
   windows_graphics_capture_supported: boolean;
+  windows_graphics_capture_ready: boolean;
   windows_graphics_capture_reason?: string | null;
 };
 

@@ -210,7 +210,8 @@ export function SettingsPage(props: SettingsPageProps) {
               <option
                 value="windows_graphics_capture"
                 disabled={
-                  !captureCapabilities.windows_graphics_capture_supported
+                  !captureCapabilities.windows_graphics_capture_supported ||
+                  !captureCapabilities.windows_graphics_capture_ready
                 }
               >
                 Windows Graphics Capture
@@ -219,13 +220,16 @@ export function SettingsPage(props: SettingsPageProps) {
           </div>
           <div className="setting-note">
             WGC{" "}
-            {captureCapabilities.windows_graphics_capture_supported
-              ? "supported"
-              : `unavailable${
-                  captureCapabilities.windows_graphics_capture_reason
-                    ? ` (${captureCapabilities.windows_graphics_capture_reason})`
-                    : ""
-                }`}
+            {captureCapabilities.windows_graphics_capture_supported &&
+            captureCapabilities.windows_graphics_capture_ready
+              ? "ready"
+              : captureCapabilities.windows_graphics_capture_supported
+                ? "supported_but_not_ready"
+                : `unavailable${
+                    captureCapabilities.windows_graphics_capture_reason
+                      ? ` (${captureCapabilities.windows_graphics_capture_reason})`
+                      : ""
+                  }`}
           </div>
           {captureProviderError ? (
             <div className="inline-error">{captureProviderError}</div>

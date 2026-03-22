@@ -25,6 +25,7 @@ export function useWindowStreamingState() {
   const [captureCapabilities, setCaptureCapabilities] =
     useState<CaptureCapabilities>({
       windows_graphics_capture_supported: false,
+      windows_graphics_capture_ready: false,
       windows_graphics_capture_reason: null,
     });
   const [captureProviderError, setCaptureProviderError] = useState<
@@ -78,7 +79,8 @@ export function useWindowStreamingState() {
         if (!cancelled) {
           setCaptureCapabilities(capabilities);
           if (
-            !capabilities.windows_graphics_capture_supported &&
+            (!capabilities.windows_graphics_capture_supported ||
+              !capabilities.windows_graphics_capture_ready) &&
             captureProvider === "windows_graphics_capture"
           ) {
             setCaptureProviderState("metadata_only");
@@ -89,6 +91,7 @@ export function useWindowStreamingState() {
         if (!cancelled) {
           setCaptureCapabilities({
             windows_graphics_capture_supported: false,
+            windows_graphics_capture_ready: false,
             windows_graphics_capture_reason: "capability_probe_failed",
           });
           setCaptureProviderState("metadata_only");
@@ -107,7 +110,8 @@ export function useWindowStreamingState() {
 
     if (
       captureProvider === "windows_graphics_capture" &&
-      !captureCapabilities.windows_graphics_capture_supported
+      (!captureCapabilities.windows_graphics_capture_supported ||
+        !captureCapabilities.windows_graphics_capture_ready)
     ) {
       return;
     }
@@ -140,6 +144,7 @@ export function useWindowStreamingState() {
     };
   }, [
     captureCapabilities.windows_graphics_capture_supported,
+    captureCapabilities.windows_graphics_capture_ready,
     captureProvider,
     hydrated,
   ]);

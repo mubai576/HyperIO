@@ -26,6 +26,7 @@ function SettingsPageHarness() {
       setCaptureProvider={() => {}}
       captureCapabilities={{
         windows_graphics_capture_supported: false,
+        windows_graphics_capture_ready: false,
         windows_graphics_capture_reason: "test",
       }}
       captureProviderError={null}

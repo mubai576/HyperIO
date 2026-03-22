@@ -28,6 +28,7 @@ pub(crate) struct VirtualDisplayPosition {
 #[derive(Clone, serde::Serialize)]
 pub(crate) struct CaptureCapabilities {
     windows_graphics_capture_supported: bool,
+    windows_graphics_capture_ready: bool,
     windows_graphics_capture_reason: Option<String>,
 }
 
@@ -110,7 +111,7 @@ pub(crate) fn set_capture_provider(
             if !crate::window_capture::windows_graphics_capture_supported() {
                 return Err("wgc_not_supported_on_this_system".to_string());
             }
-            hyperio::stream::CaptureProvider::WindowsGraphicsCapture
+            return Err("wgc_backend_not_implemented".to_string());
         }
         _ => return Err("invalid capture provider".to_string()),
     };
@@ -133,10 +134,11 @@ pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
     let supported = crate::window_capture::windows_graphics_capture_supported();
     CaptureCapabilities {
         windows_graphics_capture_supported: supported,
-        windows_graphics_capture_reason: if supported {
-            None
-        } else {
+        windows_graphics_capture_ready: false,
+        windows_graphics_capture_reason: if !supported {
             Some("wgc_not_supported_on_this_system".to_string())
+        } else {
+            Some("wgc_backend_not_implemented".to_string())
         },
     }
 }
