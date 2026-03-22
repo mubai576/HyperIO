@@ -210,6 +210,8 @@ fn update_window_stream_preview(
         );
     }
     if let Ok(mut registry) = frame_resource_registry().lock() {
+        let prefix = format!("{session_id}:");
+        registry.retain(|existing_resource_id, _| !existing_resource_id.starts_with(&prefix));
         registry.insert(
             resource_id.clone(),
             WindowFrameResource {
