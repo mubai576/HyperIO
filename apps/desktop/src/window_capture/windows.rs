@@ -137,7 +137,7 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
 
     fn capture(
         &self,
-        _hwnd: windows_sys::Win32::Foundation::HWND,
+        hwnd: windows_sys::Win32::Foundation::HWND,
         meta: &WindowFrameMeta,
     ) -> Result<ProviderCapture, String> {
         if meta.width == 0 || meta.height == 0 {
@@ -148,7 +148,15 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
             return Err("wgc_not_supported_on_this_system".to_string());
         }
 
-        Err("windows_graphics_capture_not_implemented".to_string())
+        let capture_item = try_create_wgc_capture_item(hwnd)?;
+        let size =
+            capture_item.Size().map_err(|error| format!("wgc_item_size_query_failed:{error}"))?;
+        if size.Width <= 0 || size.Height <= 0 {
+            return Err("wgc_item_has_empty_size".to_string());
+        }
+        let _bootstrap = try_create_wgc_bootstrap(&capture_item, size.Width, size.Height)?;
+
+        Err("wgc_frame_readback_not_implemented".to_string())
     }
 }
 
@@ -162,6 +170,125 @@ pub(crate) fn windows_graphics_capture_supported() -> bool {
     {
         false
     }
+}
+
+fn try_create_wgc_capture_item(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+) -> Result<windows::Graphics::Capture::GraphicsCaptureItem, String> {
+    #[cfg(windows)]
+    {
+        use windows::Graphics::Capture::GraphicsCaptureItem;
+        use windows::UI::WindowId;
+
+        if hwnd.is_null() {
+            return Err("invalid_window_handle".to_string());
+        }
+
+        let window_id = WindowId { Value: hwnd as u64 };
+        let item = GraphicsCaptureItem::TryCreateFromWindowId(window_id)
+            .map_err(|error| format!("wgc_item_creation_failed:{error}"))?;
+        Ok(item)
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        Err("wgc_not_supported_on_this_platform".to_string())
+    }
+}
+
+#[cfg(windows)]
+struct WgcBootstrap {
+    _device: windows::Graphics::DirectX::Direct3D11::IDirect3DDevice,
+    _frame_pool: windows::Graphics::Capture::Direct3D11CaptureFramePool,
+    _session: windows::Graphics::Capture::GraphicsCaptureSession,
+}
+
+#[cfg(windows)]
+fn try_create_wgc_bootstrap(
+    item: &windows::Graphics::Capture::GraphicsCaptureItem,
+    width: i32,
+    height: i32,
+) -> Result<WgcBootstrap, String> {
+    use windows::Graphics::Capture::Direct3D11CaptureFramePool;
+    use windows::Graphics::DirectX::DirectXPixelFormat;
+    use windows::Graphics::SizeInt32;
+
+    if width <= 0 || height <= 0 {
+        return Err("wgc_bootstrap_empty_size".to_string());
+    }
+
+    let device = try_create_wgc_direct3d_device()?;
+    let size = SizeInt32 { Width: width, Height: height };
+    let frame_pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+        &device,
+        DirectXPixelFormat::B8G8R8A8UIntNormalized,
+        2,
+        size,
+    )
+    .map_err(|error| format!("wgc_frame_pool_creation_failed:{error}"))?;
+    let session = frame_pool
+        .CreateCaptureSession(item)
+        .map_err(|error| format!("wgc_capture_session_creation_failed:{error}"))?;
+    session
+        .SetIsCursorCaptureEnabled(false)
+        .map_err(|error| format!("wgc_cursor_capture_config_failed:{error}"))?;
+    session.StartCapture().map_err(|error| format!("wgc_start_capture_failed:{error}"))?;
+
+    Ok(WgcBootstrap { _device: device, _frame_pool: frame_pool, _session: session })
+}
+
+#[cfg(windows)]
+fn try_create_wgc_direct3d_device()
+-> Result<windows::Graphics::DirectX::Direct3D11::IDirect3DDevice, String> {
+    use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+    use windows::Win32::Graphics::Direct3D::{
+        D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0,
+        D3D_FEATURE_LEVEL_11_1,
+    };
+    use windows::Win32::Graphics::Direct3D11::{
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+    };
+    use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+    use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
+    use windows::core::Interface;
+
+    fn create_d3d11_device_with_driver(
+        driver_type: windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE,
+        feature_levels: &[windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL],
+    ) -> Result<ID3D11Device, String> {
+        use windows::Win32::Foundation::HMODULE;
+
+        let mut d3d_device = None;
+        let mut feature_level = windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL(0);
+        unsafe {
+            D3D11CreateDevice(
+                None::<&windows::Win32::Graphics::Dxgi::IDXGIAdapter>,
+                driver_type,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                Some(feature_levels),
+                D3D11_SDK_VERSION,
+                Some(&mut d3d_device),
+                Some(&mut feature_level),
+                None,
+            )
+        }
+        .map_err(|error| format!("wgc_d3d11_device_creation_failed:{driver_type:?}:{error}"))?;
+        d3d_device.ok_or_else(|| "wgc_d3d11_device_creation_failed:null_device".to_string())
+    }
+
+    let feature_levels: [D3D_FEATURE_LEVEL; 2] = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
+
+    let d3d_device = create_d3d11_device_with_driver(D3D_DRIVER_TYPE_HARDWARE, &feature_levels)
+        .or_else(|_| create_d3d11_device_with_driver(D3D_DRIVER_TYPE_WARP, &feature_levels))?;
+    let dxgi_device: IDXGIDevice =
+        d3d_device.cast().map_err(|error| format!("wgc_dxgi_device_cast_failed:{error}"))?;
+    let inspectable = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi_device) }
+        .map_err(|error| format!("wgc_winrt_device_creation_failed:{error}"))?;
+    inspectable
+        .cast::<IDirect3DDevice>()
+        .map_err(|error| format!("wgc_direct3d_device_cast_failed:{error}"))
 }
 
 fn preview_registry() -> &'static Mutex<HashMap<String, WindowStreamPreview>> {
