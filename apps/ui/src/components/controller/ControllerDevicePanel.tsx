@@ -472,6 +472,18 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                         Backend {session.capture_backend}
                       </div>
                       <div className="device-meta">
+                        Capture
+                        {session.first_frame_latency_ms != null
+                          ? ` first ${session.first_frame_latency_ms} ms`
+                          : " first pending"}
+                        {session.last_capture_duration_ms != null
+                          ? ` 路 last ${session.last_capture_duration_ms} ms`
+                          : ""}
+                        {session.last_capture_started_at_ms
+                          ? ` 路 start ${new Date(session.last_capture_started_at_ms).toLocaleTimeString()}`
+                          : ""}
+                      </div>
+                      <div className="device-meta">
                         Preview{" "}
                         {session.preview_available
                           ? session.preview_updated_at_ms &&

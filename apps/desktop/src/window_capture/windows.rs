@@ -657,12 +657,14 @@ fn capture_once(
     window_id: &str,
     provider: hyperio::stream::CaptureProvider,
 ) -> Result<CaptureOutput, String> {
+    let capture_started_at_ms = now_ms();
     let Some(hwnd) = parse_window_handle(window_id) else {
         return Err("invalid_window_handle".to_string());
     };
 
     let meta = query_window_frame_meta(hwnd)?;
     let capture = capture_frame(hwnd, &meta, provider)?;
+    let capture_duration_ms = now_ms().saturating_sub(capture_started_at_ms);
 
     Ok(CaptureOutput {
         frame: hyperio::stream::CapturedFrame {
@@ -681,6 +683,8 @@ fn capture_once(
             preview_available: capture.preview_png.is_some(),
             preview_updated_at_ms: capture.preview_png.as_ref().map(|_| meta.ts_ms),
             fallback_reason: capture.fallback_reason,
+            capture_started_at_ms: Some(capture_started_at_ms),
+            capture_duration_ms: Some(capture_duration_ms),
         },
         preview_png: capture.preview_png,
     })

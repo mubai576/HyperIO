@@ -102,6 +102,9 @@ export type WindowStreamSession = {
   preview_available: boolean;
   preview_updated_at_ms?: number | null;
   fallback_reason?: string | null;
+  first_frame_latency_ms?: number | null;
+  last_capture_started_at_ms?: number | null;
+  last_capture_duration_ms?: number | null;
 };
 
 export type WindowStreamPreview = {

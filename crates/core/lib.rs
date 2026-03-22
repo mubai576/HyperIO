@@ -95,6 +95,9 @@ pub struct WindowStreamSession {
     pub preview_available: bool,
     pub preview_updated_at_ms: Option<u64>,
     pub fallback_reason: Option<String>,
+    pub first_frame_latency_ms: Option<u64>,
+    pub last_capture_started_at_ms: Option<u64>,
+    pub last_capture_duration_ms: Option<u64>,
 }
 
 pub struct AppState {
@@ -253,6 +256,9 @@ impl AppState {
             preview_available: runtime.preview_available,
             preview_updated_at_ms: runtime.preview_updated_at_ms,
             fallback_reason: runtime.fallback_reason,
+            first_frame_latency_ms: runtime.first_frame_latency_ms,
+            last_capture_started_at_ms: runtime.last_capture_started_at_ms,
+            last_capture_duration_ms: runtime.last_capture_duration_ms,
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -310,6 +316,9 @@ impl AppState {
                             session.preview_available = runtime.preview_available;
                             session.preview_updated_at_ms = runtime.preview_updated_at_ms;
                             session.fallback_reason = runtime.fallback_reason;
+                            session.first_frame_latency_ms = runtime.first_frame_latency_ms;
+                            session.last_capture_started_at_ms = runtime.last_capture_started_at_ms;
+                            session.last_capture_duration_ms = runtime.last_capture_duration_ms;
                         }
                         session
                     })

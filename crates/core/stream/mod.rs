@@ -47,6 +47,9 @@ pub struct WindowStreamRuntime {
     pub preview_available: bool,
     pub preview_updated_at_ms: Option<u64>,
     pub fallback_reason: Option<String>,
+    pub first_frame_latency_ms: Option<u64>,
+    pub last_capture_started_at_ms: Option<u64>,
+    pub last_capture_duration_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -69,6 +72,8 @@ pub struct CapturedFrame {
     pub preview_available: bool,
     pub preview_updated_at_ms: Option<u64>,
     pub fallback_reason: Option<String>,
+    pub capture_started_at_ms: Option<u64>,
+    pub capture_duration_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -110,6 +115,9 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         preview_available: false,
         preview_updated_at_ms: None,
         fallback_reason: None,
+        first_frame_latency_ms: None,
+        last_capture_started_at_ms: None,
+        last_capture_duration_ms: None,
     };
 
     if let Ok(mut registry) = runtime_registry().lock() {
@@ -161,6 +169,8 @@ pub fn record_stub_frame(session_id: &str) -> Option<WindowStreamRuntime> {
             preview_available: runtime.preview_available,
             preview_updated_at_ms: runtime.preview_updated_at_ms,
             fallback_reason: runtime.fallback_reason,
+            capture_started_at_ms: runtime.last_capture_started_at_ms,
+            capture_duration_ms: runtime.last_capture_duration_ms,
         },
     )
 }
@@ -188,6 +198,12 @@ pub fn submit_captured_frame(
         runtime.preview_available = frame.preview_available;
         runtime.preview_updated_at_ms = frame.preview_updated_at_ms;
         runtime.fallback_reason = frame.fallback_reason;
+        runtime.last_capture_started_at_ms = frame.capture_started_at_ms;
+        runtime.last_capture_duration_ms = frame.capture_duration_ms;
+        if runtime.first_frame_latency_ms.is_none() {
+            runtime.first_frame_latency_ms =
+                Some(frame.meta.ts_ms.saturating_sub(runtime.started_at_ms));
+        }
         updated = Some(runtime.clone());
     }
     updated
