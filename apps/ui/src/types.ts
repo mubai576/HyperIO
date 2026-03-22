@@ -36,10 +36,18 @@ export type StartupSettings = {
 
 export type AppRole = "controller" | "controlled";
 export type AppMode = "controlled" | "controller" | "settings";
+export type InputMode = "remote_control" | "window_streaming";
 
 export type RecentPeer = {
   id: string;
   name: string;
   addr: string;
   lastSeen: number;
+};
+
+export type VirtualCursorState = {
+  x: number;
+  y: number;
+  visible: boolean;
+  remote_active: boolean;
 };

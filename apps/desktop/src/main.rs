@@ -10,10 +10,11 @@ mod tray;
 
 use commands::{
     allow_peer, check_permissions, clear_console_logs, clear_trust, connect_peer, deny_peer,
-    disconnect_peer, get_console_logs, get_local_display_info, get_startup_settings, list_peers,
-    open_logs, relaunch_as_admin, remove_peer, set_controller_layout, set_launch_on_boot,
-    set_mouse_report_rate, set_pair_code, set_role, set_run_as_admin, set_silent_start,
-    storage_get, storage_get_many, storage_remove, storage_set,
+    disconnect_peer, get_console_logs, get_input_mode, get_local_display_info,
+    get_startup_settings, get_virtual_cursor_state, list_peers, open_logs, relaunch_as_admin,
+    remove_peer, set_controller_layout, set_input_mode, set_launch_on_boot, set_mouse_report_rate,
+    set_pair_code, set_role, set_run_as_admin, set_silent_start, storage_get, storage_get_many,
+    storage_remove, storage_set,
 };
 use platform::{is_elevated, relaunch_as_admin_impl};
 use raw_input::{init_raw_input, restore_system_cursors};
@@ -104,6 +105,9 @@ fn main() {
             get_console_logs,
             clear_console_logs,
             get_local_display_info,
+            set_input_mode,
+            get_input_mode,
+            get_virtual_cursor_state,
             set_controller_layout,
             storage_get,
             storage_get_many,

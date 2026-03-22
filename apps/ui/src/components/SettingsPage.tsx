@@ -1,4 +1,4 @@
-import type { PermissionStatus } from "../types";
+import type { InputMode, PermissionStatus } from "../types";
 
 type SettingsPageProps = {
   permission: PermissionStatus | null;
@@ -13,6 +13,8 @@ type SettingsPageProps = {
   setSilentStart: (next: boolean) => Promise<void>;
   mouseRateHz: number;
   setMouseRateHz: (next: number) => void;
+  inputMode: InputMode;
+  setInputMode: (next: InputMode) => void;
   settingsBusy: boolean;
 };
 
@@ -30,6 +32,8 @@ export function SettingsPage(props: SettingsPageProps) {
     setSilentStart,
     mouseRateHz,
     setMouseRateHz,
+    inputMode,
+    setInputMode,
     settingsBusy,
   } = props;
 
@@ -142,6 +146,32 @@ export function SettingsPage(props: SettingsPageProps) {
           {permission?.clipboard_error ? (
             <div className="inline-error">{permission.clipboard_error}</div>
           ) : null}
+        </div>
+
+        <div className="settings-group">
+          <div className="settings-group-title">输入模式</div>
+
+          <div className="setting-row">
+            <div className="setting-copy">
+              <div className="setting-name">窗口流化输入模式</div>
+              <div className="setting-desc">
+                启用后使用虚拟光标和窗口流化输入路径，不再依赖旧的固定点锁定策略。
+              </div>
+            </div>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={inputMode === "window_streaming"}
+                disabled={settingsBusy}
+                onChange={(e) => {
+                  setInputMode(
+                    e.target.checked ? "window_streaming" : "remote_control"
+                  );
+                }}
+              />
+              <span className="slider" />
+            </label>
+          </div>
         </div>
 
         <div className="settings-group">

@@ -10,7 +10,8 @@ use super::{
     RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP, RI_MOUSE_HWHEEL, RI_MOUSE_LEFT_BUTTON_DOWN,
     RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP,
     RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP, RI_MOUSE_WHEEL, STATE, WHEEL_DELTA,
-    lock_cursor_to_corner, log_line, now_ms, release_local_buttons, unlock_cursor,
+    lock_cursor_to_corner, log_line, now_ms, release_local_buttons, set_system_cursor_visible,
+    unlock_cursor,
 };
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::UI::Input::*;
@@ -281,18 +282,33 @@ fn forward_mouse_input(state: &std::sync::Mutex<RawState>, raw: &RAWINPUT) {
     let was_remote = guard.remote_active;
     update_active_peer(&mut guard, next_target.clone(), now);
     let remote_mode = guard.remote_active;
+    let input_mode = guard.app_state.input_mode();
 
     if remote_mode {
         if !was_remote {
             release_local_buttons();
         }
         REMOTE_ACTIVE.store(true, Ordering::Relaxed);
-        lock_cursor_to_corner(&mut guard);
+        if input_mode == hyperio::InputMode::RemoteControl {
+            set_system_cursor_visible(true);
+            lock_cursor_to_corner(&mut guard);
+        } else {
+            unlock_cursor();
+            set_system_cursor_visible(false);
+        }
     } else {
         REMOTE_ACTIVE.store(false, Ordering::Relaxed);
         unlock_cursor();
+        set_system_cursor_visible(true);
         unsafe { SetCursorPos(guard.cursor.gx().round() as i32, guard.cursor.gy().round() as i32) };
     }
+
+    guard.app_state.update_virtual_cursor(
+        guard.cursor.gx(),
+        guard.cursor.gy(),
+        remote_mode && input_mode == hyperio::InputMode::WindowStreaming,
+        remote_mode,
+    );
 
     let interval_ms = guard.app_state.mouse_report_interval_ms() as u128;
     if guard.last_move.elapsed().as_millis() >= interval_ms {
@@ -433,6 +449,13 @@ pub(super) fn spawn_target_monitor(state: Arc<hyperio::AppState>) {
             guard.active_peer_h = 0;
             guard.remote_entered_at = None;
             unlock_cursor();
+            set_system_cursor_visible(true);
+            guard.app_state.update_virtual_cursor(
+                guard.cursor.gx(),
+                guard.cursor.gy(),
+                false,
+                false,
+            );
             let x = guard.cursor.gx().round().clamp(0.0, (guard.local_w.max(1) - 1) as f64);
             let y = guard.cursor.gy().round().clamp(0.0, (guard.local_h.max(1) - 1) as f64);
             unsafe { SetCursorPos(x as i32, y as i32) };

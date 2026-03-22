@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ControlledPage } from "./components/ControlledPage";
 import { ControllerPage } from "./components/ControllerPage";
+import { CursorOverlay } from "./components/CursorOverlay";
 import { LogViewerModal } from "./components/LogViewerModal";
 import { PermissionGuide } from "./components/PermissionGuide";
 import { SettingsPage } from "./components/SettingsPage";
@@ -10,6 +11,7 @@ import { useToast } from "./components/ToastProvider";
 import { useAppShell } from "./hooks/useAppShell";
 import { usePeerState } from "./hooks/usePeerState";
 import { useSettingsState } from "./hooks/useSettingsState";
+import { useWindowStreamingState } from "./hooks/useWindowStreamingState";
 import { statusLabel } from "./utils";
 
 const LOG_LIMIT = 300;
@@ -23,6 +25,7 @@ const reverseLogLines = (content: string) => {
 export default function App() {
   const { showToast } = useToast();
   const { mode, setMode, role } = useAppShell();
+  const { inputMode, setInputMode, virtualCursor } = useWindowStreamingState();
   const {
     peers,
     collapsed,
@@ -212,6 +215,8 @@ export default function App() {
           setSilentStart={setSilentStart}
           mouseRateHz={mouseRateHz}
           setMouseRateHz={setMouseRateHz}
+          inputMode={inputMode}
+          setInputMode={setInputMode}
           settingsBusy={settingsBusy}
         />
       ) : null}
@@ -241,6 +246,11 @@ export default function App() {
           onClose={() => setShowLogViewer(false)}
         />
       ) : null}
+
+      <CursorOverlay
+        cursor={virtualCursor}
+        enabled={inputMode === "window_streaming"}
+      />
     </div>
   );
 }

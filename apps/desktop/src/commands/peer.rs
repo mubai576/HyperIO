@@ -65,6 +65,35 @@ pub(crate) fn get_local_display_info(
 }
 
 #[tauri::command]
+pub(crate) fn set_input_mode(
+    state: tauri::State<Arc<hyperio::AppState>>,
+    mode: String,
+) -> Result<(), String> {
+    let mode = match mode.to_lowercase().as_str() {
+        "remote_control" => hyperio::InputMode::RemoteControl,
+        "window_streaming" => hyperio::InputMode::WindowStreaming,
+        _ => return Err("invalid input mode".to_string()),
+    };
+    state.set_input_mode(mode);
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn get_input_mode(state: tauri::State<Arc<hyperio::AppState>>) -> String {
+    match state.input_mode() {
+        hyperio::InputMode::RemoteControl => "remote_control".to_string(),
+        hyperio::InputMode::WindowStreaming => "window_streaming".to_string(),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn get_virtual_cursor_state(
+    state: tauri::State<Arc<hyperio::AppState>>,
+) -> hyperio::VirtualCursorState {
+    state.virtual_cursor_state()
+}
+
+#[tauri::command]
 pub(crate) fn set_controller_layout(
     state: tauri::State<Arc<hyperio::AppState>>,
     layout: std::collections::HashMap<String, VirtualDisplayPosition>,

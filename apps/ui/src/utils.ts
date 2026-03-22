@@ -3,6 +3,7 @@ import type { AppMode, PeerInfo } from "./types";
 export const STORAGE = {
   role: "hyperio.role",
   mode: "hyperio.mode",
+  inputMode: "hyperio.input_mode",
   pairCode: "hyperio.pair_code",
   peersCache: "hyperio.peers_cache",
   recents: "hyperio.recents",

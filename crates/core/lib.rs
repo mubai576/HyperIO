@@ -32,6 +32,21 @@ pub struct VirtualDisplayPosition {
     pub y: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputMode {
+    RemoteControl,
+    WindowStreaming,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct VirtualCursorState {
+    pub x: f64,
+    pub y: f64,
+    pub visible: bool,
+    pub remote_active: bool,
+}
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct LocalDisplayInfo {
     pub name: String,
@@ -43,6 +58,8 @@ pub struct AppState {
     sessions: std::sync::Arc<net::session::SessionManager>,
     pair_code_hash: core::crypto::SharedString,
     mouse_report_interval_ms: std::sync::atomic::AtomicU64,
+    input_mode: std::sync::RwLock<InputMode>,
+    virtual_cursor_state: std::sync::RwLock<VirtualCursorState>,
     controller_layout: std::sync::Arc<
         std::sync::RwLock<std::collections::HashMap<String, VirtualDisplayPosition>>,
     >,
@@ -56,6 +73,8 @@ impl Clone for AppState {
             mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(
                 self.mouse_report_interval_ms.load(std::sync::atomic::Ordering::Relaxed),
             ),
+            input_mode: std::sync::RwLock::new(self.input_mode()),
+            virtual_cursor_state: std::sync::RwLock::new(self.virtual_cursor_state()),
             controller_layout: self.controller_layout.clone(),
         }
     }
@@ -104,6 +123,35 @@ impl AppState {
 
     pub fn set_local_screen_size(&self, w: u32, h: u32) {
         self.sessions.set_local_screen_size(w, h);
+    }
+
+    pub fn set_input_mode(&self, mode: InputMode) {
+        if let Ok(mut current) = self.input_mode.write() {
+            *current = mode;
+        }
+        crate::logln!("[input] mode -> {:?}", mode);
+    }
+
+    pub fn input_mode(&self) -> InputMode {
+        self.input_mode.read().map(|mode| *mode).unwrap_or(InputMode::RemoteControl)
+    }
+
+    pub fn update_virtual_cursor(&self, x: f64, y: f64, visible: bool, remote_active: bool) {
+        if let Ok(mut cursor) = self.virtual_cursor_state.write() {
+            cursor.x = x;
+            cursor.y = y;
+            cursor.visible = visible;
+            cursor.remote_active = remote_active;
+        }
+    }
+
+    pub fn virtual_cursor_state(&self) -> VirtualCursorState {
+        self.virtual_cursor_state.read().map(|state| state.clone()).unwrap_or(VirtualCursorState {
+            x: 0.0,
+            y: 0.0,
+            visible: false,
+            remote_active: false,
+        })
     }
 
     pub fn local_display_info(&self) -> LocalDisplayInfo {
@@ -232,6 +280,13 @@ pub fn start_backend() -> AppState {
         sessions,
         pair_code_hash,
         mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(8),
+        input_mode: std::sync::RwLock::new(InputMode::RemoteControl),
+        virtual_cursor_state: std::sync::RwLock::new(VirtualCursorState {
+            x: 0.0,
+            y: 0.0,
+            visible: false,
+            remote_active: false,
+        }),
         controller_layout: std::sync::Arc::new(std::sync::RwLock::new(
             std::collections::HashMap::new(),
         )),

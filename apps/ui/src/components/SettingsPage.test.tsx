@@ -20,6 +20,8 @@ function SettingsPageHarness() {
       setSilentStart={async () => {}}
       mouseRateHz={125}
       setMouseRateHz={() => {}}
+      inputMode="remote_control"
+      setInputMode={() => {}}
       settingsBusy={false}
     />
   );

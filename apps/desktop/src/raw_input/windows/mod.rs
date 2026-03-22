@@ -128,6 +128,30 @@ fn unlock_cursor() {
     unsafe { ClipCursor(std::ptr::null()) };
 }
 
+pub(super) fn set_system_cursor_visible(visible: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::UI::WindowsAndMessaging::ShowCursor;
+
+    static CURSOR_VISIBLE: AtomicBool = AtomicBool::new(true);
+
+    if CURSOR_VISIBLE.load(Ordering::Relaxed) == visible {
+        return;
+    }
+
+    let mut tries = 0;
+    if visible {
+        while unsafe { ShowCursor(1) } < 0 && tries < 16 {
+            tries += 1;
+        }
+    } else {
+        while unsafe { ShowCursor(0) } >= 0 && tries < 16 {
+            tries += 1;
+        }
+    }
+
+    CURSOR_VISIBLE.store(visible, Ordering::Relaxed);
+}
+
 pub(crate) fn restore_system_cursors() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_SETCURSORS, SystemParametersInfoW};
 
@@ -155,6 +179,7 @@ pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::A
         remote_entered_at: None,
         app_state: state.clone(),
     }));
+    state.update_virtual_cursor(0.0, 0.0, false, false);
 
     let hwnd = match window.hwnd() {
         Ok(h) => h.0 as windows_sys::Win32::Foundation::HWND,
