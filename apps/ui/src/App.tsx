@@ -31,6 +31,7 @@ export default function App() {
     captureProvider,
     setCaptureProvider,
     captureCapabilities,
+    captureProviderError,
     virtualCursor,
   } = useWindowStreamingState();
   const {
@@ -227,6 +228,7 @@ export default function App() {
           captureProvider={captureProvider}
           setCaptureProvider={setCaptureProvider}
           captureCapabilities={captureCapabilities}
+          captureProviderError={captureProviderError}
           settingsBusy={settingsBusy}
         />
       ) : null}

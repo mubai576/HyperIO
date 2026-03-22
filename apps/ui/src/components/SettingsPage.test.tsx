@@ -28,6 +28,7 @@ function SettingsPageHarness() {
         windows_graphics_capture_supported: false,
         windows_graphics_capture_reason: "test",
       }}
+      captureProviderError={null}
       settingsBusy={false}
     />
   );

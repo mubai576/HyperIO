@@ -107,6 +107,9 @@ pub(crate) fn set_capture_provider(
     let provider = match provider.to_lowercase().as_str() {
         "metadata_only" => hyperio::stream::CaptureProvider::MetadataOnly,
         "windows_graphics_capture" | "wgc" => {
+            if !crate::window_capture::windows_graphics_capture_supported() {
+                return Err("wgc_not_supported_on_this_system".to_string());
+            }
             hyperio::stream::CaptureProvider::WindowsGraphicsCapture
         }
         _ => return Err("invalid capture provider".to_string()),

@@ -23,6 +23,7 @@ type SettingsPageProps = {
   captureProvider: CaptureProvider;
   setCaptureProvider: (next: CaptureProvider) => void;
   captureCapabilities: CaptureCapabilities;
+  captureProviderError?: string | null;
   settingsBusy: boolean;
 };
 
@@ -45,6 +46,7 @@ export function SettingsPage(props: SettingsPageProps) {
     captureProvider,
     setCaptureProvider,
     captureCapabilities,
+    captureProviderError,
     settingsBusy,
   } = props;
 
@@ -225,6 +227,9 @@ export function SettingsPage(props: SettingsPageProps) {
                     : ""
                 }`}
           </div>
+          {captureProviderError ? (
+            <div className="inline-error">{captureProviderError}</div>
+          ) : null}
         </div>
 
         <div className="settings-group">

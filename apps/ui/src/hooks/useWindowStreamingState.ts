@@ -27,6 +27,9 @@ export function useWindowStreamingState() {
       windows_graphics_capture_supported: false,
       windows_graphics_capture_reason: null,
     });
+  const [captureProviderError, setCaptureProviderError] = useState<
+    string | null
+  >(null);
   const [cursor, setCursor] = useState<VirtualCursorState>(DEFAULT_CURSOR);
   const [hydrated, setHydrated] = useState(false);
 
@@ -95,7 +98,7 @@ export function useWindowStreamingState() {
     return () => {
       cancelled = true;
     };
-  }, [captureProvider]);
+  }, []);
 
   useEffect(() => {
     if (!hydrated) {
@@ -109,8 +112,32 @@ export function useWindowStreamingState() {
       return;
     }
 
-    void invoke("set_capture_provider", { provider: captureProvider });
-    void storageSet(STORAGE.captureProvider, captureProvider);
+    let cancelled = false;
+
+    void invoke("set_capture_provider", { provider: captureProvider })
+      .then(() => {
+        if (cancelled) {
+          return;
+        }
+        setCaptureProviderError(null);
+        void storageSet(STORAGE.captureProvider, captureProvider);
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+        const reason =
+          error instanceof Error ? error.message : String(error ?? "unknown");
+        setCaptureProviderError(reason);
+        if (captureProvider !== "metadata_only") {
+          setCaptureProviderState("metadata_only");
+          void storageSet(STORAGE.captureProvider, "metadata_only");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     captureCapabilities.windows_graphics_capture_supported,
     captureProvider,
@@ -159,6 +186,7 @@ export function useWindowStreamingState() {
     captureProvider,
     setCaptureProvider: setCaptureProviderState,
     captureCapabilities,
+    captureProviderError,
     virtualCursor: cursor,
   };
 }
