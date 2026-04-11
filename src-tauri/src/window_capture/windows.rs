@@ -231,20 +231,153 @@ fn dll_available(name: &str) -> bool {
     available
 }
 
+#[cfg(windows)]
+#[derive(Clone, Debug, Default)]
+struct HevcEncoderProbe {
+    hardware_encoder_count: u32,
+    software_encoder_count: u32,
+    activation_ready: bool,
+    reason: Option<String>,
+}
+
+#[cfg(windows)]
+fn hevc_encoder_probe() -> HevcEncoderProbe {
+    static PROBE: OnceLock<HevcEncoderProbe> = OnceLock::new();
+    PROBE.get_or_init(run_hevc_encoder_probe).clone()
+}
+
+#[cfg(windows)]
+fn run_hevc_encoder_probe() -> HevcEncoderProbe {
+    use windows::Win32::Media::MediaFoundation::{
+        IMFTransform, MF_VERSION, MFMediaType_Video, MFShutdown, MFSTARTUP_LITE, MFStartup,
+        MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_SYNCMFT, MFT_REGISTER_TYPE_INFO, MFVideoFormat_HEVC,
+    };
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+
+    let mut should_uninitialize = false;
+    if let Err(error) = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok() } {
+        let code = format!("{:?}", error.code());
+        if !code.contains("RPC_E_CHANGED_MODE") {
+            return HevcEncoderProbe {
+                reason: Some(format!("co_initialize_failed:{error}")),
+                ..HevcEncoderProbe::default()
+            };
+        }
+    } else {
+        should_uninitialize = true;
+    }
+
+    if let Err(error) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_LITE) } {
+        if should_uninitialize {
+            unsafe { CoUninitialize() };
+        }
+        return HevcEncoderProbe {
+            reason: Some(format!("mf_startup_failed:{error}")),
+            ..HevcEncoderProbe::default()
+        };
+    }
+
+    let result = (|| {
+        let output_type = MFT_REGISTER_TYPE_INFO {
+            guidMajorType: MFMediaType_Video,
+            guidSubtype: MFVideoFormat_HEVC,
+        };
+
+        let hardware = enum_hevc_encoder_activations(MFT_ENUM_FLAG_HARDWARE, &output_type)?;
+        let software = enum_hevc_encoder_activations(MFT_ENUM_FLAG_SYNCMFT, &output_type)?;
+
+        let activation_ready = if let Some(activate) = hardware.first().or_else(|| software.first()) {
+            unsafe { activate.ActivateObject::<IMFTransform>() }
+                .map(|_| true)
+                .map_err(|error| format!("activate_encoder_failed:{error}"))?
+        } else {
+            false
+        };
+
+        Ok::<HevcEncoderProbe, String>(HevcEncoderProbe {
+            hardware_encoder_count: hardware.len() as u32,
+            software_encoder_count: software.len() as u32,
+            activation_ready,
+            reason: if hardware.is_empty() && software.is_empty() {
+                Some("hevc_encoder_not_enumerated_via_media_foundation".to_string())
+            } else if !activation_ready {
+                Some("hevc_encoder_activation_failed".to_string())
+            } else {
+                None
+            },
+        })
+    })();
+
+    let _ = unsafe { MFShutdown() };
+    if should_uninitialize {
+        unsafe { CoUninitialize() };
+    }
+
+    result.unwrap_or_else(|reason| HevcEncoderProbe {
+        reason: Some(reason),
+        ..HevcEncoderProbe::default()
+    })
+}
+
+#[cfg(windows)]
+fn enum_hevc_encoder_activations(
+    flags: windows::Win32::Media::MediaFoundation::MFT_ENUM_FLAG,
+    output_type: &windows::Win32::Media::MediaFoundation::MFT_REGISTER_TYPE_INFO,
+) -> Result<Vec<windows::Win32::Media::MediaFoundation::IMFActivate>, String> {
+    use windows::Win32::Media::MediaFoundation::{IMFActivate, MFTEnum2, MFT_CATEGORY_VIDEO_ENCODER};
+    use windows::Win32::System::Com::CoTaskMemFree;
+
+    let mut activates_ptr: *mut Option<IMFActivate> = std::ptr::null_mut();
+    let mut activate_count = 0u32;
+    unsafe {
+        MFTEnum2(
+            MFT_CATEGORY_VIDEO_ENCODER,
+            flags,
+            None,
+            Some(output_type as *const _),
+            None::<&windows::Win32::Media::MediaFoundation::IMFAttributes>,
+            &mut activates_ptr,
+            &mut activate_count,
+        )
+    }
+    .map_err(|error| format!("mft_enum2_failed:{error}"))?;
+
+    if activates_ptr.is_null() || activate_count == 0 {
+        return Ok(Vec::new());
+    }
+
+    let activations = unsafe {
+        std::slice::from_raw_parts(activates_ptr, activate_count as usize)
+            .iter()
+            .filter_map(|activate| activate.clone())
+            .collect::<Vec<_>>()
+    };
+    unsafe { CoTaskMemFree(Some(activates_ptr.cast())) };
+    Ok(activations)
+}
+
 pub(crate) fn native_stream_capabilities() -> NativeStreamCapabilities {
     let wgc_supported = windows_graphics_capture_supported();
     let wgc_ready = windows_graphics_capture_ready();
     let mf_platform_available = dll_available("mfplat.dll");
-    let hevc_encoder_available = dll_available("mfh265enc.dll");
-
-    let h265_encoder_supported = mf_platform_available && hevc_encoder_available;
-    let h265_encoder_ready = h265_encoder_supported;
-    let h265_encoder_reason = if !mf_platform_available {
-        Some("media_foundation_platform_missing".to_string())
-    } else if !hevc_encoder_available {
-        Some("hevc_encoder_dll_missing".to_string())
+    let probe = if mf_platform_available {
+        Some(hevc_encoder_probe())
     } else {
         None
+    };
+
+    let h265_encoder_supported = probe
+        .as_ref()
+        .map(|probe| probe.hardware_encoder_count > 0 || probe.software_encoder_count > 0)
+        .unwrap_or(false);
+    let h265_encoder_ready = probe
+        .as_ref()
+        .map(|probe| probe.hardware_encoder_count > 0 && probe.activation_ready)
+        .unwrap_or(false);
+    let h265_encoder_reason = if !mf_platform_available {
+        Some("media_foundation_platform_missing".to_string())
+    } else {
+        probe.and_then(|probe| probe.reason)
     };
 
     let native_streaming_supported = wgc_supported && h265_encoder_supported;
