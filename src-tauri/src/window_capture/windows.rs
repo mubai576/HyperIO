@@ -7,6 +7,10 @@ use base64::Engine;
 use image::codecs::png::PngEncoder;
 use image::{ColorType, ImageEncoder};
 
+use crate::window_capture::native_stream::{
+    spawn_native_stream_worker, NativeStreamWorkerConfig, NativeStreamWorkerHandle, PendingFrame,
+};
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct NativeStreamCapabilities {
     pub h265_encoder_supported: bool,
@@ -971,18 +975,45 @@ pub(crate) fn spawn_window_capture_monitor(
         let mut last_preview_surface_at_ms = 0u64;
         let mut last_stats_sent_at_ms = 0u64;
         let mut last_stream_signature = String::new();
+        let mut native_worker: Option<NativeStreamWorkerHandle> = None;
+        let mut native_worker_signature = String::new();
         loop {
             let loop_started_at_ms = now_ms();
             let native_caps = native_stream_capabilities();
             let Some(runtime) = hyperio::stream::get_window_stream_runtime(&session_id) else {
+                if let Some(worker) = native_worker.take() {
+                    worker.close();
+                }
                 remove_window_stream_preview(&session_id);
                 return;
             };
             if runtime.state == hyperio::stream::WindowStreamState::Stopped
                 || runtime.state == hyperio::stream::WindowStreamState::Failed
             {
+                if let Some(worker) = native_worker.take() {
+                    worker.close();
+                }
                 remove_window_stream_preview(&session_id);
                 return;
+            }
+
+            let worker_signature = format!(
+                "{:?}:{}:{}",
+                runtime.preferred_codec,
+                native_caps.native_streaming_ready,
+                native_caps.native_streaming_reason.clone().unwrap_or_default()
+            );
+            if native_worker.is_none() || native_worker_signature != worker_signature {
+                if let Some(worker) = native_worker.take() {
+                    worker.close();
+                }
+                native_worker = Some(spawn_native_stream_worker(NativeStreamWorkerConfig {
+                    session_id: session_id.clone(),
+                    preferred_codec: runtime.preferred_codec,
+                    native_streaming_ready: native_caps.native_streaming_ready,
+                    native_streaming_reason: native_caps.native_streaming_reason.clone(),
+                }));
+                native_worker_signature = worker_signature;
             }
 
             match capture_once(&window_id, runtime.capture_provider) {
@@ -1004,15 +1035,36 @@ pub(crate) fn spawn_window_capture_monitor(
                         Some(runtime) => runtime,
                         None => continue,
                     };
+                    if let (Some(worker), Some(preview_png)) =
+                        (native_worker.as_ref(), capture.preview_png.as_ref())
+                    {
+                        worker.submit_png_frame(PendingFrame {
+                            source_ts_ms: frame.meta.ts_ms,
+                            width: frame.meta.width,
+                            height: frame.meta.height,
+                            pixel_format: frame.pixel_format.clone(),
+                            png_bytes: preview_png.clone(),
+                        });
+                    }
+                    let worker_snapshot = native_worker.as_ref().map(|worker| worker.snapshot());
                     let mut playback_state = runtime.playback_state.clone();
                     playback_state.supports_native_streaming = native_caps.native_streaming_ready;
-                    if playback_state.active_path != hyperio::stream::WindowStreamActivePath::NativeStreaming
+                    if let Some(snapshot) = worker_snapshot.as_ref() {
+                        playback_state.native_encoder_state = snapshot.encoder_state.clone();
+                        playback_state.native_encoder_reason = snapshot.encoder_reason.clone();
+                    } else {
+                        playback_state.native_encoder_state = "worker_unavailable".to_string();
+                        playback_state.native_encoder_reason =
+                            Some("worker_unavailable".to_string());
+                    }
+                    if playback_state.active_path
+                        != hyperio::stream::WindowStreamActivePath::NativeStreaming
                     {
-                        playback_state.fallback_reason = if native_caps.native_streaming_ready {
-                            Some("native_encoder_probe_ready_preview_fallback_active".to_string())
-                        } else {
-                            native_caps.native_streaming_reason.clone()
-                        };
+                        playback_state.fallback_reason = playback_state
+                            .native_encoder_reason
+                            .clone()
+                            .or_else(|| native_caps.native_streaming_reason.clone())
+                            .or_else(|| Some("native_encoder_probe_ready_preview_fallback_active".to_string()));
                     }
                     runtime = hyperio::stream::update_window_stream_playback_state(
                         &session_id,
@@ -1034,13 +1086,15 @@ pub(crate) fn spawn_window_capture_monitor(
 
                         let playback = runtime.playback_state.clone();
                         let stream_signature = format!(
-                            "{:?}:{:?}:{}:{}x{}:{}:{}",
+                            "{:?}:{:?}:{}:{}x{}:{}:{}:{}:{}",
                             playback.active_path,
                             playback.negotiated_codec,
                             playback.target_fps,
                             playback.frame_width,
                             playback.frame_height,
                             playback.pixel_format,
+                            playback.native_encoder_state,
+                            playback.native_encoder_reason.clone().unwrap_or_default(),
                             playback
                                 .fallback_reason
                                 .clone()
@@ -1058,6 +1112,8 @@ pub(crate) fn spawn_window_capture_monitor(
                             latency_mode: playback.latency_mode.clone(),
                             active_path: playback.active_path,
                             supports_native_streaming: playback.supports_native_streaming,
+                            native_encoder_state: playback.native_encoder_state.clone(),
+                            native_encoder_reason: playback.native_encoder_reason.clone(),
                             fallback_reason: playback.fallback_reason.clone(),
                         };
                         if last_stream_signature.is_empty() {
@@ -1077,26 +1133,32 @@ pub(crate) fn spawn_window_capture_monitor(
                                     latency_mode: playback.latency_mode.clone(),
                                     active_path: playback.active_path,
                                     supports_native_streaming: playback.supports_native_streaming,
+                                    native_encoder_state: playback.native_encoder_state.clone(),
+                                    native_encoder_reason: playback.native_encoder_reason.clone(),
                                     fallback_reason: playback.fallback_reason.clone(),
                                 },
                             );
                             last_stream_signature = stream_signature;
                         }
 
-                        if let Some(preview_png) = capture.preview_png.as_ref() {
+                        if let Some(worker) = native_worker.as_ref()
+                            && let Some(packet) = worker.take_latest_packet()
+                        {
                             let frame_payload =
                                 hyperio::net::protocol::WindowStreamFramePayloadV2 {
                                     session_id: session.session_id.clone(),
-                                    frame_id: format!("{}:{}", session.session_id, frame.meta.ts_ms),
-                                    codec: hyperio::stream::StreamCodec::PngPreview,
-                                    ts_ms: now_ms(),
-                                    source_ts_ms: frame.meta.ts_ms,
-                                    width: frame.meta.width,
-                                    height: frame.meta.height,
-                                    pixel_format: frame.pixel_format.clone(),
-                                    key_frame: true,
-                                    dropped_old_frames: runtime.transport_stats.dropped_frames,
-                                    bytes: preview_png.clone(),
+                                    frame_id: packet.meta.frame_id.clone(),
+                                    codec: packet.meta.codec,
+                                    ts_ms: packet.meta.ts_ms,
+                                    source_ts_ms: packet.meta.source_ts_ms,
+                                    width: packet.meta.width,
+                                    height: packet.meta.height,
+                                    pixel_format: packet.pixel_format.clone(),
+                                    key_frame: packet.meta.key_frame,
+                                    dropped_old_frames: worker
+                                        .snapshot()
+                                        .dropped_old_frames,
+                                    bytes: packet.bytes.clone(),
                                 };
                             state.send_window_stream_frame_v2(
                                 &session.host_peer_id,
@@ -1121,11 +1183,20 @@ pub(crate) fn spawn_window_capture_monitor(
                         }
 
                         if frame.meta.ts_ms.saturating_sub(last_stats_sent_at_ms) >= 1000 {
+                            let mut stats = runtime.transport_stats.clone();
+                            if let Some(snapshot) = worker_snapshot.as_ref() {
+                                stats.dropped_frames =
+                                    stats.dropped_frames.max(snapshot.dropped_old_frames);
+                            }
+                            let _ = hyperio::stream::update_window_stream_transport_stats(
+                                &session.session_id,
+                                stats.clone(),
+                            );
                             state.send_window_stream_stats_v2(
                                 &session.host_peer_id,
                                 hyperio::net::protocol::WindowStreamStatsPayloadV2 {
                                     session_id: session.session_id.clone(),
-                                    stats: runtime.transport_stats.clone(),
+                                    stats,
                                 },
                             );
                             last_stats_sent_at_ms = frame.meta.ts_ms;
@@ -1164,6 +1235,9 @@ pub(crate) fn spawn_window_capture_monitor(
                     }
                 }
                 Err(error) => {
+                    if let Some(worker) = native_worker.take() {
+                        worker.close();
+                    }
                     remove_window_stream_preview(&session_id);
                     if let Some(session) = state.get_window_stream_session(&session_id)
                         && !session.host_peer_id.is_empty()

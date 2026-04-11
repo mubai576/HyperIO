@@ -419,6 +419,7 @@ export function ControlledPage({
                   </span>
                   <span>{surface.playback_state.active_path}</span>
                   <span>{surface.playback_state.negotiated_codec}</span>
+                  <span>{surface.playback_state.native_encoder_state}</span>
                   <span>
                     {surface.transport_stats.render_fps.toFixed(1)} fps
                   </span>

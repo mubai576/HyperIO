@@ -329,6 +329,8 @@ impl SessionManager {
                 pixel_format: payload.pixel_format,
                 latency_mode: payload.latency_mode,
                 supports_native_streaming: payload.supports_native_streaming,
+                native_encoder_state: payload.native_encoder_state,
+                native_encoder_reason: payload.native_encoder_reason,
                 fallback_reason: payload.fallback_reason,
             },
         );
@@ -369,6 +371,8 @@ impl SessionManager {
                 pixel_format: payload.pixel_format,
                 latency_mode: payload.latency_mode,
                 supports_native_streaming: payload.supports_native_streaming,
+                native_encoder_state: payload.native_encoder_state,
+                native_encoder_reason: payload.native_encoder_reason,
                 fallback_reason: payload.fallback_reason,
             },
         );

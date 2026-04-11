@@ -173,6 +173,8 @@ export type WindowStreamPlaybackState = {
   pixel_format: string;
   latency_mode: string;
   supports_native_streaming: boolean;
+  native_encoder_state: string;
+  native_encoder_reason?: string | null;
   fallback_reason?: string | null;
 };
 

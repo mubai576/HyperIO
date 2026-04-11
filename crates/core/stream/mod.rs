@@ -127,6 +127,8 @@ pub struct WindowStreamPlaybackState {
     pub pixel_format: String,
     pub latency_mode: String,
     pub supports_native_streaming: bool,
+    pub native_encoder_state: String,
+    pub native_encoder_reason: Option<String>,
     pub fallback_reason: Option<String>,
 }
 
@@ -143,6 +145,8 @@ impl Default for WindowStreamPlaybackState {
             pixel_format: "unknown".to_string(),
             latency_mode: "low_latency".to_string(),
             supports_native_streaming: false,
+            native_encoder_state: "disabled".to_string(),
+            native_encoder_reason: Some("native_streaming_not_available".to_string()),
             fallback_reason: Some("native_streaming_not_available".to_string()),
         }
     }
@@ -1102,6 +1106,8 @@ mod tests {
                 pixel_format: "png".to_string(),
                 latency_mode: "low_latency".to_string(),
                 supports_native_streaming: false,
+                native_encoder_state: "disabled".to_string(),
+                native_encoder_reason: None,
                 fallback_reason: None,
             },
         );

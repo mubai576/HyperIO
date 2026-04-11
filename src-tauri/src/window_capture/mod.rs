@@ -1,4 +1,7 @@
 #[cfg(windows)]
+mod native_stream;
+
+#[cfg(windows)]
 mod windows;
 
 #[cfg(windows)]
