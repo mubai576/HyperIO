@@ -304,12 +304,78 @@ impl SessionManager {
                 stream_state: payload.stream_state,
                 preview_data_url: payload.preview_data_url,
                 updated_at_ms: payload.updated_at_ms,
+                playback_state: crate::stream::WindowStreamPlaybackState::default(),
+                transport_stats: crate::stream::WindowStreamTransportStats::default(),
+                latest_frame_resource_id: None,
             },
         );
     }
 
     pub fn on_window_stream_close_received(&self, payload: protocol::WindowStreamClosePayload) {
         crate::stream::remove_remote_window_stream_surface(&payload.session_id);
+    }
+
+    pub fn on_window_stream_start_v2_received(&self, payload: protocol::WindowStreamStartPayloadV2) {
+        crate::stream::apply_remote_window_stream_start(
+            &payload.session_id,
+            crate::stream::WindowStreamPlaybackState {
+                active_path: payload.active_path,
+                negotiated_codec: payload.codec,
+                target_fps: payload.target_fps,
+                negotiated_fps: payload.target_fps,
+                quality_profile: payload.quality_profile,
+                frame_width: payload.frame_width,
+                frame_height: payload.frame_height,
+                pixel_format: payload.pixel_format,
+                latency_mode: payload.latency_mode,
+                supports_native_streaming: payload.supports_native_streaming,
+                fallback_reason: payload.fallback_reason,
+            },
+        );
+    }
+
+    pub fn on_window_stream_frame_v2_received(&self, payload: protocol::WindowStreamFramePayloadV2) {
+        crate::stream::apply_remote_window_stream_frame(
+            crate::stream::EncodedFrameMeta {
+                session_id: payload.session_id,
+                frame_id: payload.frame_id,
+                codec: payload.codec,
+                ts_ms: payload.ts_ms,
+                source_ts_ms: payload.source_ts_ms,
+                width: payload.width,
+                height: payload.height,
+                bytes_len: payload.bytes.len(),
+                key_frame: payload.key_frame,
+                dropped_old_frames: payload.dropped_old_frames,
+            },
+            &payload.bytes,
+        );
+    }
+
+    pub fn on_window_stream_reconfigure_v2_received(
+        &self,
+        payload: protocol::WindowStreamReconfigurePayloadV2,
+    ) {
+        crate::stream::apply_remote_window_stream_reconfigure(
+            &payload.session_id,
+            crate::stream::WindowStreamPlaybackState {
+                active_path: payload.active_path,
+                negotiated_codec: payload.codec,
+                target_fps: payload.target_fps,
+                negotiated_fps: payload.target_fps,
+                quality_profile: payload.quality_profile,
+                frame_width: payload.frame_width,
+                frame_height: payload.frame_height,
+                pixel_format: payload.pixel_format,
+                latency_mode: payload.latency_mode,
+                supports_native_streaming: payload.supports_native_streaming,
+                fallback_reason: payload.fallback_reason,
+            },
+        );
+    }
+
+    pub fn on_window_stream_stats_v2_received(&self, payload: protocol::WindowStreamStatsPayloadV2) {
+        crate::stream::apply_remote_window_stream_stats(&payload.session_id, payload.stats);
     }
 
     pub fn send_clipboard_text(&self, text: String) {
@@ -420,6 +486,110 @@ impl SessionManager {
 
     pub fn send_window_stream_close(&self, peer_id: &str, session_id: String) {
         let bytes = build_window_stream_close(session_id);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_STREAM == 0 {
+            return;
+        }
+        quic::send_window_stream(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+    }
+
+    pub fn send_window_stream_start_v2(
+        &self,
+        peer_id: &str,
+        payload: protocol::WindowStreamStartPayloadV2,
+    ) {
+        let bytes = build_window_stream_start_v2(payload);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_STREAM == 0 {
+            return;
+        }
+        quic::send_window_stream(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+    }
+
+    pub fn send_window_stream_frame_v2(
+        &self,
+        peer_id: &str,
+        payload: protocol::WindowStreamFramePayloadV2,
+    ) {
+        let bytes = build_window_stream_frame_v2(payload);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_STREAM == 0 {
+            return;
+        }
+        quic::send_window_stream(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+    }
+
+    pub fn send_window_stream_reconfigure_v2(
+        &self,
+        peer_id: &str,
+        payload: protocol::WindowStreamReconfigurePayloadV2,
+    ) {
+        let bytes = build_window_stream_reconfigure_v2(payload);
+        let peer = match self.get_peer(peer_id) {
+            Some(p) => p,
+            None => return,
+        };
+        if peer.state != SessionState::Approved || !peer.connected_online {
+            return;
+        }
+        if peer.caps & crate::net::CAP_STREAM == 0 {
+            return;
+        }
+        quic::send_window_stream(
+            &quic::QuicPeer {
+                peer_id: peer.peer_id.clone(),
+                peer_name: peer.peer_name.clone(),
+                addr: peer.peer_addr,
+            },
+            &bytes,
+        );
+    }
+
+    pub fn send_window_stream_stats_v2(
+        &self,
+        peer_id: &str,
+        payload: protocol::WindowStreamStatsPayloadV2,
+    ) {
+        let bytes = build_window_stream_stats_v2(payload);
         let peer = match self.get_peer(peer_id) {
             Some(p) => p,
             None => return,
@@ -1092,6 +1262,36 @@ pub fn build_window_stream_surface(payload: protocol::WindowStreamSurfacePayload
 pub fn build_window_stream_close(session_id: String) -> Vec<u8> {
     let codec = protocol::codec_from_env();
     let msg = Message::WindowStreamClose(protocol::WindowStreamClosePayload { session_id });
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_window_stream_start_v2(payload: protocol::WindowStreamStartPayloadV2) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::WindowStreamStartV2(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_window_stream_frame_v2(payload: protocol::WindowStreamFramePayloadV2) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::WindowStreamFrameV2(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_window_stream_reconfigure_v2(
+    payload: protocol::WindowStreamReconfigurePayloadV2,
+) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::WindowStreamReconfigureV2(payload);
+    let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
+    protocol::encode_envelope(codec, &env)
+}
+
+pub fn build_window_stream_stats_v2(payload: protocol::WindowStreamStatsPayloadV2) -> Vec<u8> {
+    let codec = protocol::codec_from_env();
+    let msg = Message::WindowStreamStatsV2(payload);
     let env = protocol::wrap_envelope(1, now_ms(), &msg, codec);
     protocol::encode_envelope(codec, &env)
 }

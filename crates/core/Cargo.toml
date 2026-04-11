@@ -11,6 +11,7 @@ path = "lib.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 bincode = "1"
+base64 = "0.22"
 sha2 = "0.10"
 hex = "0.4"
 chrono = { version = "0.4", features = ["clock"] }

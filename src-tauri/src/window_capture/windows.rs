@@ -888,7 +888,12 @@ pub(crate) fn spawn_window_capture_monitor(
     window_id: String,
 ) {
     std::thread::spawn(move || {
+        let mut last_surface_sent_at_ms = 0u64;
+        let mut last_preview_surface_at_ms = 0u64;
+        let mut last_stats_sent_at_ms = 0u64;
+        let mut last_stream_signature = String::new();
         loop {
+            let loop_started_at_ms = now_ms();
             let Some(runtime) = hyperio::stream::get_window_stream_runtime(&session_id) else {
                 remove_window_stream_preview(&session_id);
                 return;
@@ -902,38 +907,164 @@ pub(crate) fn spawn_window_capture_monitor(
 
             match capture_once(&window_id, runtime.capture_provider) {
                 Ok(capture) => {
+                    let frame = capture.frame.clone();
                     if let Some(preview_png) = capture.preview_png.as_ref() {
                         update_window_stream_preview(
                             &session_id,
                             preview_png,
-                            capture.frame.meta.ts_ms,
-                            capture.frame.meta.width,
-                            capture.frame.meta.height,
-                            &capture.frame.pixel_format,
-                            capture.frame.bytes_len,
+                            frame.meta.ts_ms,
+                            frame.meta.width,
+                            frame.meta.height,
+                            &frame.pixel_format,
+                            frame.bytes_len,
                         );
                     }
-                    let preview_data_url = get_window_stream_preview(&session_id).map(|preview| {
-                        hyperio::stream::RemotePreviewFrame {
-                            data_url: Some(preview.data_url),
-                            width: preview.width,
-                            height: preview.height,
-                        }
-                    });
-                    let _ = hyperio::stream::submit_captured_frame(&session_id, capture.frame);
+                    let runtime = match hyperio::stream::submit_captured_frame(&session_id, frame.clone())
+                    {
+                        Some(runtime) => runtime,
+                        None => continue,
+                    };
                     if let Some(session) = state.get_window_stream_session(&session_id) {
                         if session.host_peer_id.is_empty() {
+                            let elapsed_ms = now_ms().saturating_sub(loop_started_at_ms);
+                            let interval_ms =
+                                hyperio::stream::target_frame_interval_ms(runtime.preferred_target_fps);
+                            if elapsed_ms < interval_ms {
+                                std::thread::sleep(std::time::Duration::from_millis(
+                                    interval_ms - elapsed_ms,
+                                ));
+                            }
                             continue;
                         }
-                        if let Some(payload) =
-                            state.build_remote_window_stream_payload(&session, preview_data_url)
-                        {
-                            state.send_window_stream_surface(&session.host_peer_id, payload);
-                        } else {
-                            state.send_window_stream_close(
+
+                        let playback = runtime.playback_state.clone();
+                        let stream_signature = format!(
+                            "{:?}:{:?}:{}:{}x{}:{}:{}",
+                            playback.active_path,
+                            playback.negotiated_codec,
+                            playback.target_fps,
+                            playback.frame_width,
+                            playback.frame_height,
+                            playback.pixel_format,
+                            playback
+                                .fallback_reason
+                                .clone()
+                                .unwrap_or_default()
+                        );
+
+                        let start_payload = hyperio::net::protocol::WindowStreamStartPayloadV2 {
+                            session_id: session.session_id.clone(),
+                            codec: playback.negotiated_codec,
+                            target_fps: playback.target_fps,
+                            quality_profile: playback.quality_profile,
+                            frame_width: playback.frame_width,
+                            frame_height: playback.frame_height,
+                            pixel_format: playback.pixel_format.clone(),
+                            latency_mode: playback.latency_mode.clone(),
+                            active_path: playback.active_path,
+                            supports_native_streaming: playback.supports_native_streaming,
+                            fallback_reason: playback.fallback_reason.clone(),
+                        };
+                        if last_stream_signature.is_empty() {
+                            state.send_window_stream_start_v2(&session.host_peer_id, start_payload);
+                            last_stream_signature = stream_signature.clone();
+                        } else if last_stream_signature != stream_signature {
+                            state.send_window_stream_reconfigure_v2(
                                 &session.host_peer_id,
-                                session.session_id,
+                                hyperio::net::protocol::WindowStreamReconfigurePayloadV2 {
+                                    session_id: session.session_id.clone(),
+                                    codec: playback.negotiated_codec,
+                                    target_fps: playback.target_fps,
+                                    quality_profile: playback.quality_profile,
+                                    frame_width: playback.frame_width,
+                                    frame_height: playback.frame_height,
+                                    pixel_format: playback.pixel_format.clone(),
+                                    latency_mode: playback.latency_mode.clone(),
+                                    active_path: playback.active_path,
+                                    supports_native_streaming: playback.supports_native_streaming,
+                                    fallback_reason: playback.fallback_reason.clone(),
+                                },
                             );
+                            last_stream_signature = stream_signature;
+                        }
+
+                        if let Some(preview_png) = capture.preview_png.as_ref() {
+                            let frame_payload =
+                                hyperio::net::protocol::WindowStreamFramePayloadV2 {
+                                    session_id: session.session_id.clone(),
+                                    frame_id: format!("{}:{}", session.session_id, frame.meta.ts_ms),
+                                    codec: hyperio::stream::StreamCodec::PngPreview,
+                                    ts_ms: now_ms(),
+                                    source_ts_ms: frame.meta.ts_ms,
+                                    width: frame.meta.width,
+                                    height: frame.meta.height,
+                                    pixel_format: frame.pixel_format.clone(),
+                                    key_frame: true,
+                                    dropped_old_frames: runtime.transport_stats.dropped_frames,
+                                    bytes: preview_png.clone(),
+                                };
+                            state.send_window_stream_frame_v2(
+                                &session.host_peer_id,
+                                frame_payload.clone(),
+                            );
+                            let _ = hyperio::stream::register_encoded_frame(
+                                &session.session_id,
+                                hyperio::stream::EncodedFrameMeta {
+                                    session_id: frame_payload.session_id,
+                                    frame_id: frame_payload.frame_id,
+                                    codec: frame_payload.codec,
+                                    ts_ms: frame_payload.ts_ms,
+                                    source_ts_ms: frame_payload.source_ts_ms,
+                                    width: frame_payload.width,
+                                    height: frame_payload.height,
+                                    bytes_len: frame_payload.bytes.len(),
+                                    key_frame: frame_payload.key_frame,
+                                    dropped_old_frames: frame_payload.dropped_old_frames,
+                                },
+                                Some(now_ms().saturating_sub(frame.meta.ts_ms) as f32),
+                            );
+                        }
+
+                        if frame.meta.ts_ms.saturating_sub(last_stats_sent_at_ms) >= 1000 {
+                            state.send_window_stream_stats_v2(
+                                &session.host_peer_id,
+                                hyperio::net::protocol::WindowStreamStatsPayloadV2 {
+                                    session_id: session.session_id.clone(),
+                                    stats: runtime.transport_stats.clone(),
+                                },
+                            );
+                            last_stats_sent_at_ms = frame.meta.ts_ms;
+                        }
+
+                        if frame.meta.ts_ms.saturating_sub(last_surface_sent_at_ms) >= 125 {
+                            let preview_data_url = if frame
+                                .meta
+                                .ts_ms
+                                .saturating_sub(last_preview_surface_at_ms)
+                                >= 500
+                            {
+                                last_preview_surface_at_ms = frame.meta.ts_ms;
+                                get_window_stream_preview(&session_id).map(|preview| {
+                                    hyperio::stream::RemotePreviewFrame {
+                                        data_url: Some(preview.data_url),
+                                        width: preview.width,
+                                        height: preview.height,
+                                    }
+                                })
+                            } else {
+                                None
+                            };
+                            if let Some(payload) =
+                                state.build_remote_window_stream_payload(&session, preview_data_url)
+                            {
+                                state.send_window_stream_surface(&session.host_peer_id, payload);
+                            } else {
+                                state.send_window_stream_close(
+                                    &session.host_peer_id,
+                                    session.session_id,
+                                );
+                            }
+                            last_surface_sent_at_ms = frame.meta.ts_ms;
                         }
                     }
                 }
@@ -949,7 +1080,14 @@ pub(crate) fn spawn_window_capture_monitor(
                 }
             }
 
-            std::thread::sleep(std::time::Duration::from_millis(250));
+            let target_fps = hyperio::stream::get_window_stream_runtime(&session_id)
+                .map(|runtime| runtime.preferred_target_fps)
+                .unwrap_or(60);
+            let interval_ms = hyperio::stream::target_frame_interval_ms(target_fps);
+            let elapsed_ms = now_ms().saturating_sub(loop_started_at_ms);
+            if elapsed_ms < interval_ms {
+                std::thread::sleep(std::time::Duration::from_millis(interval_ms - elapsed_ms));
+            }
         }
     });
 }

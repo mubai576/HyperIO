@@ -417,6 +417,11 @@ export function ControlledPage({
                   <span>
                     crop {surface.crop_x},{surface.crop_y}
                   </span>
+                  <span>{surface.playback_state.active_path}</span>
+                  <span>{surface.playback_state.negotiated_codec}</span>
+                  <span>
+                    {surface.transport_stats.render_fps.toFixed(1)} fps
+                  </span>
                   <span>{surface.stream_state}</span>
                 </div>
               </div>

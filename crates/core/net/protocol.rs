@@ -136,6 +136,57 @@ pub struct WindowStreamClosePayload {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WindowStreamStartPayloadV2 {
+    pub session_id: String,
+    pub codec: crate::stream::StreamCodec,
+    pub target_fps: u32,
+    pub quality_profile: crate::stream::StreamQualityProfile,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub pixel_format: String,
+    pub latency_mode: String,
+    pub active_path: crate::stream::WindowStreamActivePath,
+    pub supports_native_streaming: bool,
+    pub fallback_reason: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WindowStreamFramePayloadV2 {
+    pub session_id: String,
+    pub frame_id: String,
+    pub codec: crate::stream::StreamCodec,
+    pub ts_ms: u64,
+    pub source_ts_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixel_format: String,
+    pub key_frame: bool,
+    pub dropped_old_frames: u64,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WindowStreamReconfigurePayloadV2 {
+    pub session_id: String,
+    pub codec: crate::stream::StreamCodec,
+    pub target_fps: u32,
+    pub quality_profile: crate::stream::StreamQualityProfile,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub pixel_format: String,
+    pub latency_mode: String,
+    pub active_path: crate::stream::WindowStreamActivePath,
+    pub supports_native_streaming: bool,
+    pub fallback_reason: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WindowStreamStatsPayloadV2 {
+    pub session_id: String,
+    pub stats: crate::stream::WindowStreamTransportStats,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum Message {
     Discovery(DiscoveryPayload),
     Handshake(HandshakePayload),
@@ -147,6 +198,10 @@ pub enum Message {
     Goodbye(GoodbyePayload),
     WindowStreamSurface(WindowStreamSurfacePayload),
     WindowStreamClose(WindowStreamClosePayload),
+    WindowStreamStartV2(WindowStreamStartPayloadV2),
+    WindowStreamFrameV2(WindowStreamFramePayloadV2),
+    WindowStreamReconfigureV2(WindowStreamReconfigurePayloadV2),
+    WindowStreamStatsV2(WindowStreamStatsPayloadV2),
 }
 
 pub fn encode_message(codec: Codec, msg: &Message) -> Vec<u8> {
@@ -175,6 +230,12 @@ pub fn wrap_envelope(seq: u64, ts_ms: u64, msg: &Message, codec: Codec) -> Envel
         Message::Goodbye(_) => ("goodbye", encode_message(codec, msg)),
         Message::WindowStreamSurface(_) => ("window_stream_surface", encode_message(codec, msg)),
         Message::WindowStreamClose(_) => ("window_stream_close", encode_message(codec, msg)),
+        Message::WindowStreamStartV2(_) => ("window_stream_start_v2", encode_message(codec, msg)),
+        Message::WindowStreamFrameV2(_) => ("window_stream_frame_v2", encode_message(codec, msg)),
+        Message::WindowStreamReconfigureV2(_) => {
+            ("window_stream_reconfigure_v2", encode_message(codec, msg))
+        }
+        Message::WindowStreamStatsV2(_) => ("window_stream_stats_v2", encode_message(codec, msg)),
     };
 
     Envelope {

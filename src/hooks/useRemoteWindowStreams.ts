@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { RemoteWindowStreamSurface } from "../types";
 
-const POLL_MS = 250;
+const POLL_MS = 66;
 
 export function useRemoteWindowStreams() {
   const [surfaces, setSurfaces] = useState<RemoteWindowStreamSurface[]>([]);

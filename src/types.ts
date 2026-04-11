@@ -52,6 +52,12 @@ export type CaptureBackend =
   | "metadata_only"
   | "gdi_compat"
   | "windows_graphics_capture";
+export type StreamCodec = "unknown" | "png_preview" | "h265";
+export type StreamQualityProfile = "low" | "balanced" | "high";
+export type WindowStreamActivePath =
+  | "native_streaming"
+  | "webview_preview"
+  | "fallback";
 
 export type RecentPeer = {
   id: string;
@@ -111,6 +117,57 @@ export type WindowStreamSession = {
   last_capture_duration_ms?: number | null;
   consecutive_fallback_count: number;
   last_capture_error?: string | null;
+  preferred_codec: StreamCodec;
+  preferred_quality_profile: StreamQualityProfile;
+  preferred_target_fps: number;
+  playback_state: WindowStreamPlaybackState;
+  transport_stats: WindowStreamTransportStats;
+  last_encoded_frame?: EncodedFrameMeta | null;
+};
+
+export type EncodedFrameMeta = {
+  session_id: string;
+  frame_id: string;
+  codec: StreamCodec;
+  ts_ms: number;
+  source_ts_ms: number;
+  width: number;
+  height: number;
+  bytes_len: number;
+  key_frame: boolean;
+  dropped_old_frames: number;
+};
+
+export type WindowStreamTransportStats = {
+  target_fps: number;
+  capture_fps: number;
+  encode_fps: number;
+  send_fps: number;
+  decode_fps: number;
+  render_fps: number;
+  encode_latency_ms: number;
+  transport_latency_ms: number;
+  dropped_frames: number;
+  current_bitrate_kbps: number;
+  sent_frames: number;
+  decoded_frames: number;
+  rendered_frames: number;
+  last_frame_bytes: number;
+  updated_at_ms: number;
+};
+
+export type WindowStreamPlaybackState = {
+  active_path: WindowStreamActivePath;
+  negotiated_codec: StreamCodec;
+  target_fps: number;
+  negotiated_fps: number;
+  quality_profile: StreamQualityProfile;
+  frame_width: number;
+  frame_height: number;
+  pixel_format: string;
+  latency_mode: string;
+  supports_native_streaming: boolean;
+  fallback_reason?: string | null;
 };
 
 export type WindowStreamPreview = {
@@ -169,4 +226,7 @@ export type RemoteWindowStreamSurface = {
   stream_state: string;
   preview_data_url?: string | null;
   updated_at_ms: number;
+  playback_state: WindowStreamPlaybackState;
+  transport_stats: WindowStreamTransportStats;
+  latest_frame_resource_id?: string | null;
 };

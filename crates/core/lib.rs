@@ -108,6 +108,12 @@ pub struct WindowStreamSession {
     pub last_capture_duration_ms: Option<u64>,
     pub consecutive_fallback_count: u64,
     pub last_capture_error: Option<String>,
+    pub preferred_codec: stream::StreamCodec,
+    pub preferred_quality_profile: stream::StreamQualityProfile,
+    pub preferred_target_fps: u32,
+    pub playback_state: stream::WindowStreamPlaybackState,
+    pub transport_stats: stream::WindowStreamTransportStats,
+    pub last_encoded_frame: Option<stream::EncodedFrameMeta>,
 }
 
 pub struct AppState {
@@ -175,6 +181,12 @@ impl AppState {
             session.last_capture_duration_ms = runtime.last_capture_duration_ms;
             session.consecutive_fallback_count = runtime.consecutive_fallback_count;
             session.last_capture_error = runtime.last_capture_error;
+            session.preferred_codec = runtime.preferred_codec;
+            session.preferred_quality_profile = runtime.preferred_quality_profile;
+            session.preferred_target_fps = runtime.preferred_target_fps;
+            session.playback_state = runtime.playback_state;
+            session.transport_stats = runtime.transport_stats;
+            session.last_encoded_frame = runtime.last_encoded_frame;
         }
         session
     }
@@ -286,6 +298,9 @@ impl AppState {
             session_id: session_id.clone(),
             window_id: info.window_id.clone(),
             capture_provider: self.capture_provider(),
+            preferred_codec: stream::StreamCodec::H265,
+            preferred_quality_profile: stream::StreamQualityProfile::Balanced,
+            preferred_target_fps: 60,
         });
         let session = WindowStreamSession {
             session_id,
@@ -319,6 +334,12 @@ impl AppState {
             last_capture_duration_ms: runtime.last_capture_duration_ms,
             consecutive_fallback_count: runtime.consecutive_fallback_count,
             last_capture_error: runtime.last_capture_error,
+            preferred_codec: runtime.preferred_codec,
+            preferred_quality_profile: runtime.preferred_quality_profile,
+            preferred_target_fps: runtime.preferred_target_fps,
+            playback_state: runtime.playback_state.clone(),
+            transport_stats: runtime.transport_stats.clone(),
+            last_encoded_frame: runtime.last_encoded_frame.clone(),
         };
         if let Ok(mut sessions) = self.window_stream_sessions.write() {
             sessions.retain(|item| item.window_id != session.window_id);
@@ -389,6 +410,38 @@ impl AppState {
 
     pub fn send_window_stream_close(&self, peer_id: &str, session_id: String) {
         self.sessions.send_window_stream_close(peer_id, session_id);
+    }
+
+    pub fn send_window_stream_start_v2(
+        &self,
+        peer_id: &str,
+        payload: net::protocol::WindowStreamStartPayloadV2,
+    ) {
+        self.sessions.send_window_stream_start_v2(peer_id, payload);
+    }
+
+    pub fn send_window_stream_frame_v2(
+        &self,
+        peer_id: &str,
+        payload: net::protocol::WindowStreamFramePayloadV2,
+    ) {
+        self.sessions.send_window_stream_frame_v2(peer_id, payload);
+    }
+
+    pub fn send_window_stream_reconfigure_v2(
+        &self,
+        peer_id: &str,
+        payload: net::protocol::WindowStreamReconfigurePayloadV2,
+    ) {
+        self.sessions.send_window_stream_reconfigure_v2(peer_id, payload);
+    }
+
+    pub fn send_window_stream_stats_v2(
+        &self,
+        peer_id: &str,
+        payload: net::protocol::WindowStreamStatsPayloadV2,
+    ) {
+        self.sessions.send_window_stream_stats_v2(peer_id, payload);
     }
 
     pub fn build_remote_window_stream_payload(

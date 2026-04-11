@@ -1,6 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 
+use base64::Engine;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WindowStreamState {
@@ -23,6 +25,127 @@ pub enum CaptureBackend {
     MetadataOnly,
     GdiCompat,
     WindowsGraphicsCapture,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamCodec {
+    #[default]
+    Unknown,
+    PngPreview,
+    H265,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamQualityProfile {
+    Low,
+    #[default]
+    Balanced,
+    High,
+}
+
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowStreamActivePath {
+    NativeStreaming,
+    #[default]
+    WebviewPreview,
+    Fallback,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct EncodedFrameMeta {
+    pub session_id: String,
+    pub frame_id: String,
+    pub codec: StreamCodec,
+    pub ts_ms: u64,
+    pub source_ts_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub bytes_len: usize,
+    pub key_frame: bool,
+    pub dropped_old_frames: u64,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct WindowStreamTransportStats {
+    pub target_fps: u32,
+    pub capture_fps: f32,
+    pub encode_fps: f32,
+    pub send_fps: f32,
+    pub decode_fps: f32,
+    pub render_fps: f32,
+    pub encode_latency_ms: f32,
+    pub transport_latency_ms: f32,
+    pub dropped_frames: u64,
+    pub current_bitrate_kbps: u32,
+    pub sent_frames: u64,
+    pub decoded_frames: u64,
+    pub rendered_frames: u64,
+    pub last_frame_bytes: usize,
+    pub updated_at_ms: u64,
+}
+
+impl Default for WindowStreamTransportStats {
+    fn default() -> Self {
+        Self {
+            target_fps: 60,
+            capture_fps: 0.0,
+            encode_fps: 0.0,
+            send_fps: 0.0,
+            decode_fps: 0.0,
+            render_fps: 0.0,
+            encode_latency_ms: 0.0,
+            transport_latency_ms: 0.0,
+            dropped_frames: 0,
+            current_bitrate_kbps: 0,
+            sent_frames: 0,
+            decoded_frames: 0,
+            rendered_frames: 0,
+            last_frame_bytes: 0,
+            updated_at_ms: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct WindowStreamPlaybackState {
+    pub active_path: WindowStreamActivePath,
+    pub negotiated_codec: StreamCodec,
+    pub target_fps: u32,
+    pub negotiated_fps: u32,
+    pub quality_profile: StreamQualityProfile,
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub pixel_format: String,
+    pub latency_mode: String,
+    pub supports_native_streaming: bool,
+    pub fallback_reason: Option<String>,
+}
+
+impl Default for WindowStreamPlaybackState {
+    fn default() -> Self {
+        Self {
+            active_path: WindowStreamActivePath::WebviewPreview,
+            negotiated_codec: StreamCodec::Unknown,
+            target_fps: 60,
+            negotiated_fps: 0,
+            quality_profile: StreamQualityProfile::Balanced,
+            frame_width: 0,
+            frame_height: 0,
+            pixel_format: "unknown".to_string(),
+            latency_mode: "low_latency".to_string(),
+            supports_native_streaming: false,
+            fallback_reason: Some("native_streaming_not_available".to_string()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -52,6 +175,12 @@ pub struct WindowStreamRuntime {
     pub last_capture_duration_ms: Option<u64>,
     pub consecutive_fallback_count: u64,
     pub last_capture_error: Option<String>,
+    pub preferred_codec: StreamCodec,
+    pub preferred_quality_profile: StreamQualityProfile,
+    pub preferred_target_fps: u32,
+    pub playback_state: WindowStreamPlaybackState,
+    pub transport_stats: WindowStreamTransportStats,
+    pub last_encoded_frame: Option<EncodedFrameMeta>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -95,16 +224,9 @@ pub struct StartWindowStreamRequest {
     pub session_id: String,
     pub window_id: String,
     pub capture_provider: CaptureProvider,
-}
-
-fn runtime_registry() -> &'static Mutex<HashMap<String, WindowStreamRuntime>> {
-    static REGISTRY: OnceLock<Mutex<HashMap<String, WindowStreamRuntime>>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn event_registry() -> &'static Mutex<VecDeque<WindowStreamEvent>> {
-    static REGISTRY: OnceLock<Mutex<VecDeque<WindowStreamEvent>>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(VecDeque::with_capacity(512)))
+    pub preferred_codec: StreamCodec,
+    pub preferred_quality_profile: StreamQualityProfile,
+    pub preferred_target_fps: u32,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -126,6 +248,9 @@ pub struct RemoteWindowStreamSurface {
     pub stream_state: String,
     pub preview_data_url: Option<String>,
     pub updated_at_ms: u64,
+    pub playback_state: WindowStreamPlaybackState,
+    pub transport_stats: WindowStreamTransportStats,
+    pub latest_frame_resource_id: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -133,6 +258,47 @@ pub struct RemotePreviewFrame {
     pub data_url: Option<String>,
     pub width: u32,
     pub height: u32,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct RemoteWindowFrameResource {
+    pub resource_id: String,
+    pub data_url: String,
+    pub mime_type: String,
+    pub bytes_len: usize,
+    pub updated_at_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub codec: StreamCodec,
+}
+
+fn runtime_registry() -> &'static Mutex<HashMap<String, WindowStreamRuntime>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, WindowStreamRuntime>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn event_registry() -> &'static Mutex<VecDeque<WindowStreamEvent>> {
+    static REGISTRY: OnceLock<Mutex<VecDeque<WindowStreamEvent>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(VecDeque::with_capacity(512)))
+}
+
+fn remote_surface_registry() -> &'static Mutex<HashMap<String, RemoteWindowStreamSurface>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, RemoteWindowStreamSurface>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn remote_frame_resource_registry(
+) -> &'static Mutex<HashMap<String, RemoteWindowFrameResource>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, RemoteWindowFrameResource>>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn init() {
+    let _ = runtime_registry();
+    let _ = event_registry();
+    let _ = remote_surface_registry();
+    let _ = remote_frame_resource_registry();
+    crate::logln!("[stream] init");
 }
 
 pub fn remote_surface_visible_size(surface: &RemoteWindowStreamSurface) -> (u32, u32) {
@@ -147,33 +313,136 @@ pub fn remote_surface_visible_size(surface: &RemoteWindowStreamSurface) -> (u32,
     (visible_width, visible_height)
 }
 
-fn remote_surface_registry() -> &'static Mutex<HashMap<String, RemoteWindowStreamSurface>> {
-    static REGISTRY: OnceLock<Mutex<HashMap<String, RemoteWindowStreamSurface>>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-pub fn init() {
-    let _ = runtime_registry();
-    let _ = event_registry();
-    let _ = remote_surface_registry();
-    crate::logln!("[stream] init");
-}
-
 pub fn apply_remote_window_stream_surface(surface: RemoteWindowStreamSurface) {
     if let Ok(mut registry) = remote_surface_registry().lock() {
+        let current = registry.get(&surface.session_id).cloned();
         let preview_data_url = surface.preview_data_url.clone().or_else(|| {
-            registry.get(&surface.session_id).and_then(|current| current.preview_data_url.clone())
+            current
+                .as_ref()
+                .and_then(|value| value.preview_data_url.clone())
         });
         registry.insert(
             surface.session_id.clone(),
-            RemoteWindowStreamSurface { preview_data_url, ..surface },
+            RemoteWindowStreamSurface {
+                preview_data_url,
+                playback_state: current
+                    .as_ref()
+                    .map(|value| value.playback_state.clone())
+                    .unwrap_or_else(|| surface.playback_state.clone()),
+                transport_stats: current
+                    .as_ref()
+                    .map(|value| value.transport_stats.clone())
+                    .unwrap_or_else(|| surface.transport_stats.clone()),
+                latest_frame_resource_id: current
+                    .as_ref()
+                    .and_then(|value| value.latest_frame_resource_id.clone()),
+                ..surface
+            },
         );
     }
+}
+
+pub fn apply_remote_window_stream_start(
+    session_id: &str,
+    playback_state: WindowStreamPlaybackState,
+) {
+    update_remote_surface(session_id, |surface| {
+        surface.playback_state = playback_state;
+    });
+}
+
+pub fn apply_remote_window_stream_reconfigure(
+    session_id: &str,
+    playback_state: WindowStreamPlaybackState,
+) {
+    update_remote_surface(session_id, |surface| {
+        surface.playback_state = playback_state;
+    });
+}
+
+pub fn apply_remote_window_stream_stats(
+    session_id: &str,
+    transport_stats: WindowStreamTransportStats,
+) {
+    update_remote_surface(session_id, |surface| {
+        surface.transport_stats = transport_stats;
+    });
+}
+
+pub fn apply_remote_window_stream_frame(frame: EncodedFrameMeta, bytes: &[u8]) {
+    let mime_type = match frame.codec {
+        StreamCodec::PngPreview => "image/png",
+        StreamCodec::H265 => "video/h265",
+        StreamCodec::Unknown => "application/octet-stream",
+    };
+    let data_url = if bytes.is_empty() {
+        None
+    } else {
+        Some(format!(
+            "data:{mime_type};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ))
+    };
+
+    if let Some(data_url) = data_url.clone() {
+        if let Ok(mut registry) = remote_frame_resource_registry().lock() {
+            let prefix = format!("{}:", frame.session_id);
+            registry.retain(|resource_id, _| !resource_id.starts_with(&prefix));
+            registry.insert(
+                frame.frame_id.clone(),
+                RemoteWindowFrameResource {
+                    resource_id: frame.frame_id.clone(),
+                    data_url,
+                    mime_type: mime_type.to_string(),
+                    bytes_len: frame.bytes_len,
+                    updated_at_ms: frame.ts_ms,
+                    width: frame.width,
+                    height: frame.height,
+                    codec: frame.codec,
+                },
+            );
+        }
+    }
+
+    let now = now_ms();
+    update_remote_surface(&frame.session_id, |surface| {
+        if let Some(data_url) = data_url.clone() {
+            surface.preview_data_url = Some(data_url);
+            surface.latest_frame_resource_id = Some(frame.frame_id.clone());
+        }
+        surface.playback_state.active_path = if bytes.is_empty() {
+            WindowStreamActivePath::Fallback
+        } else {
+            WindowStreamActivePath::WebviewPreview
+        };
+        surface.playback_state.negotiated_codec = frame.codec;
+        surface.playback_state.frame_width = frame.width;
+        surface.playback_state.frame_height = frame.height;
+        surface.transport_stats.transport_latency_ms =
+            now.saturating_sub(frame.source_ts_ms) as f32;
+        surface.transport_stats.decode_fps =
+            fps_from_delta(surface.transport_stats.updated_at_ms, now);
+        surface.transport_stats.render_fps = surface.transport_stats.decode_fps;
+        surface.transport_stats.decoded_frames =
+            surface.transport_stats.decoded_frames.saturating_add(1);
+        surface.transport_stats.rendered_frames =
+            surface.transport_stats.rendered_frames.saturating_add(1);
+        surface.transport_stats.last_frame_bytes = frame.bytes_len;
+        surface.transport_stats.current_bitrate_kbps = bitrate_kbps(
+            frame.bytes_len,
+            surface.transport_stats.decode_fps.max(1.0),
+        );
+        surface.transport_stats.updated_at_ms = now;
+    });
 }
 
 pub fn remove_remote_window_stream_surface(session_id: &str) {
     if let Ok(mut registry) = remote_surface_registry().lock() {
         registry.remove(session_id);
+    }
+    if let Ok(mut registry) = remote_frame_resource_registry().lock() {
+        let prefix = format!("{session_id}:");
+        registry.retain(|resource_id, _| !resource_id.starts_with(&prefix));
     }
 }
 
@@ -184,59 +453,8 @@ pub fn list_remote_window_stream_surfaces() -> Vec<RemoteWindowStreamSurface> {
         .unwrap_or_default()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{remote_surface_visible_size, RemoteWindowStreamSurface};
-
-    #[test]
-    fn visible_size_uses_crop_dimensions() {
-        let surface = RemoteWindowStreamSurface {
-            session_id: "session".to_string(),
-            host_peer_id: "peer".to_string(),
-            title: "title".to_string(),
-            app_name: "app".to_string(),
-            x: 120,
-            y: 80,
-            width: 1200,
-            height: 900,
-            frame_width: 1200,
-            frame_height: 900,
-            crop_x: 300,
-            crop_y: 0,
-            crop_width: 600,
-            crop_height: 900,
-            stream_state: "streaming".to_string(),
-            preview_data_url: None,
-            updated_at_ms: 0,
-        };
-
-        assert_eq!(remote_surface_visible_size(&surface), (600, 900));
-    }
-
-    #[test]
-    fn visible_size_scales_from_frame_space() {
-        let surface = RemoteWindowStreamSurface {
-            session_id: "session".to_string(),
-            host_peer_id: "peer".to_string(),
-            title: "title".to_string(),
-            app_name: "app".to_string(),
-            x: 0,
-            y: 0,
-            width: 1440,
-            height: 900,
-            frame_width: 720,
-            frame_height: 450,
-            crop_x: 120,
-            crop_y: 45,
-            crop_width: 480,
-            crop_height: 360,
-            stream_state: "streaming".to_string(),
-            preview_data_url: None,
-            updated_at_ms: 0,
-        };
-
-        assert_eq!(remote_surface_visible_size(&surface), (960, 720));
-    }
+pub fn get_remote_window_frame_resource(resource_id: &str) -> Option<RemoteWindowFrameResource> {
+    remote_frame_resource_registry().lock().ok()?.get(resource_id).cloned()
 }
 
 fn push_event(event: WindowStreamEvent) {
@@ -249,6 +467,11 @@ fn push_event(event: WindowStreamEvent) {
 }
 
 pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRuntime {
+    let playback_state = WindowStreamPlaybackState {
+        target_fps: request.preferred_target_fps.max(1),
+        quality_profile: request.preferred_quality_profile,
+        ..WindowStreamPlaybackState::default()
+    };
     let runtime = WindowStreamRuntime {
         session_id: request.session_id.clone(),
         window_id: request.window_id,
@@ -275,6 +498,15 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         last_capture_duration_ms: None,
         consecutive_fallback_count: 0,
         last_capture_error: None,
+        preferred_codec: request.preferred_codec,
+        preferred_quality_profile: request.preferred_quality_profile,
+        preferred_target_fps: request.preferred_target_fps.max(1),
+        playback_state: playback_state.clone(),
+        transport_stats: WindowStreamTransportStats {
+            target_fps: request.preferred_target_fps.max(1),
+            ..WindowStreamTransportStats::default()
+        },
+        last_encoded_frame: None,
     };
 
     if let Ok(mut registry) = runtime_registry().lock() {
@@ -282,10 +514,13 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
     }
 
     crate::logln!(
-        "[stream] event=start session={} window={} provider={:?}",
+        "[stream] event=start session={} window={} provider={:?} target_fps={} preferred_codec={:?} quality={:?}",
         request.session_id,
         runtime.window_id,
-        runtime.capture_provider
+        runtime.capture_provider,
+        runtime.preferred_target_fps,
+        runtime.preferred_codec,
+        runtime.preferred_quality_profile
     );
     push_event(WindowStreamEvent {
         session_id: request.session_id,
@@ -294,7 +529,14 @@ pub fn start_window_stream(request: StartWindowStreamRequest) -> WindowStreamRun
         capture_provider: runtime.capture_provider,
         effective_capture_provider: runtime.effective_capture_provider,
         capture_backend: runtime.capture_backend,
-        message: format!("window={} provider={:?}", runtime.window_id, runtime.capture_provider),
+        message: format!(
+            "window={} provider={:?} target_fps={} preferred_codec={:?} quality={:?}",
+            runtime.window_id,
+            runtime.capture_provider,
+            runtime.preferred_target_fps,
+            runtime.preferred_codec,
+            runtime.preferred_quality_profile
+        ),
     });
 
     runtime
@@ -305,6 +547,7 @@ pub fn stop_window_stream(session_id: &str) {
         && let Some(runtime) = registry.get_mut(session_id)
     {
         runtime.state = WindowStreamState::Stopped;
+        runtime.playback_state.active_path = WindowStreamActivePath::Fallback;
     }
     crate::logln!("[stream] stop session={session_id}");
 }
@@ -372,6 +615,8 @@ pub fn submit_captured_frame(
     if let Ok(mut registry) = runtime_registry().lock()
         && let Some(runtime) = registry.get_mut(session_id)
     {
+        let previous_frame_ts = runtime.last_frame_ts_ms;
+        let previous_path = runtime.playback_state.active_path;
         runtime.state = WindowStreamState::Streaming;
         runtime.frame_count = runtime.frame_count.saturating_add(1);
         runtime.last_frame_ts_ms = Some(frame.meta.ts_ms);
@@ -382,15 +627,16 @@ pub fn submit_captured_frame(
         runtime.minimized = frame.meta.minimized;
         runtime.effective_capture_provider = frame.effective_capture_provider;
         runtime.capture_backend = frame.capture_backend;
-        runtime.pixel_format = frame.pixel_format;
+        runtime.pixel_format = frame.pixel_format.clone();
         runtime.bytes_len = frame.bytes_len;
         runtime.preview_available = frame.preview_available;
         runtime.preview_updated_at_ms = frame.preview_updated_at_ms;
         let had_fallback = frame.fallback_reason.is_some();
-        runtime.fallback_reason = frame.fallback_reason;
+        runtime.fallback_reason = frame.fallback_reason.clone();
         runtime.last_capture_started_at_ms = frame.capture_started_at_ms;
         runtime.last_capture_duration_ms = frame.capture_duration_ms;
         runtime.last_capture_error = frame.capture_error.clone();
+
         let previous_fallback_count = runtime.consecutive_fallback_count;
         if had_fallback {
             runtime.consecutive_fallback_count =
@@ -398,18 +644,71 @@ pub fn submit_captured_frame(
         } else {
             runtime.consecutive_fallback_count = 0;
         }
+
+        runtime.playback_state.active_path = if frame.preview_available {
+            WindowStreamActivePath::WebviewPreview
+        } else {
+            WindowStreamActivePath::Fallback
+        };
+        runtime.playback_state.negotiated_codec = if frame.preview_available {
+            StreamCodec::PngPreview
+        } else {
+            StreamCodec::Unknown
+        };
+        runtime.playback_state.target_fps = runtime.preferred_target_fps;
+        runtime.playback_state.quality_profile = runtime.preferred_quality_profile;
+        runtime.playback_state.frame_width = frame.meta.width;
+        runtime.playback_state.frame_height = frame.meta.height;
+        runtime.playback_state.pixel_format = frame.pixel_format.clone();
+        runtime.playback_state.fallback_reason = if frame.preview_available {
+            frame.fallback_reason.clone()
+        } else {
+            frame
+                .fallback_reason
+                .clone()
+                .or_else(|| Some("metadata_only_or_no_video".to_string()))
+        };
+
+        runtime.transport_stats.target_fps = runtime.preferred_target_fps;
+        runtime.transport_stats.capture_fps = previous_frame_ts
+            .map(|previous| fps_from_delta(previous, frame.meta.ts_ms))
+            .unwrap_or(0.0);
+        runtime.transport_stats.encode_fps = runtime.transport_stats.capture_fps;
+        runtime.transport_stats.send_fps = runtime.transport_stats.capture_fps;
+        runtime.transport_stats.encode_latency_ms =
+            frame.capture_duration_ms.unwrap_or_default() as f32;
+        runtime.transport_stats.last_frame_bytes = frame.bytes_len;
+        runtime.transport_stats.sent_frames =
+            runtime.transport_stats.sent_frames.saturating_add(1);
+        runtime.transport_stats.current_bitrate_kbps = bitrate_kbps(
+            frame.bytes_len,
+            runtime.transport_stats.send_fps.max(1.0),
+        );
+        runtime.transport_stats.updated_at_ms = frame.meta.ts_ms;
+
+        if let Some(capture_duration_ms) = frame.capture_duration_ms {
+            let target_interval_ms = target_frame_interval_ms(runtime.preferred_target_fps);
+            if capture_duration_ms > target_interval_ms {
+                runtime.transport_stats.dropped_frames = runtime
+                    .transport_stats
+                    .dropped_frames
+                    .saturating_add((capture_duration_ms / target_interval_ms).saturating_sub(1));
+            }
+        }
+
         if runtime.first_frame_latency_ms.is_none() {
             runtime.first_frame_latency_ms =
                 Some(frame.meta.ts_ms.saturating_sub(runtime.started_at_ms));
             crate::logln!(
-                "[stream] event=first_frame session={} effective_provider={:?} backend={:?} latency_ms={} capture_ms={} bytes={} preview={}",
+                "[stream] event=first_frame session={} effective_provider={:?} backend={:?} latency_ms={} capture_ms={} bytes={} preview={} path={:?}",
                 session_id,
                 runtime.effective_capture_provider,
                 runtime.capture_backend,
                 runtime.first_frame_latency_ms.unwrap_or_default(),
                 runtime.last_capture_duration_ms.unwrap_or_default(),
                 runtime.bytes_len,
-                runtime.preview_available
+                runtime.preview_available,
+                runtime.playback_state.active_path
             );
             push_event(WindowStreamEvent {
                 session_id: session_id.to_string(),
@@ -419,14 +718,50 @@ pub fn submit_captured_frame(
                 effective_capture_provider: runtime.effective_capture_provider,
                 capture_backend: runtime.capture_backend,
                 message: format!(
-                    "latency_ms={} capture_ms={} bytes={} preview={}",
+                    "latency_ms={} capture_ms={} bytes={} preview={} path={:?}",
                     runtime.first_frame_latency_ms.unwrap_or_default(),
                     runtime.last_capture_duration_ms.unwrap_or_default(),
                     runtime.bytes_len,
-                    runtime.preview_available
+                    runtime.preview_available,
+                    runtime.playback_state.active_path
                 ),
             });
         }
+
+        if previous_path != runtime.playback_state.active_path {
+            crate::logln!(
+                "[stream] event=path_change session={} path={:?} codec={:?} target_fps={} reason={}",
+                session_id,
+                runtime.playback_state.active_path,
+                runtime.playback_state.negotiated_codec,
+                runtime.playback_state.target_fps,
+                runtime
+                    .playback_state
+                    .fallback_reason
+                    .as_deref()
+                    .unwrap_or("none")
+            );
+            push_event(WindowStreamEvent {
+                session_id: session_id.to_string(),
+                ts_ms: frame.meta.ts_ms,
+                event: "path_change".to_string(),
+                capture_provider: runtime.capture_provider,
+                effective_capture_provider: runtime.effective_capture_provider,
+                capture_backend: runtime.capture_backend,
+                message: format!(
+                    "path={:?} codec={:?} target_fps={} reason={}",
+                    runtime.playback_state.active_path,
+                    runtime.playback_state.negotiated_codec,
+                    runtime.playback_state.target_fps,
+                    runtime
+                        .playback_state
+                        .fallback_reason
+                        .as_deref()
+                        .unwrap_or("none")
+                ),
+            });
+        }
+
         if had_fallback {
             crate::logln!(
                 "[stream] event=fallback session={} effective_provider={:?} backend={:?} streak={} reason={}",
@@ -476,6 +811,71 @@ pub fn submit_captured_frame(
     updated
 }
 
+pub fn register_encoded_frame(
+    session_id: &str,
+    frame: EncodedFrameMeta,
+    transport_latency_ms: Option<f32>,
+) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.last_encoded_frame = Some(frame.clone());
+        runtime.playback_state.negotiated_codec = frame.codec;
+        runtime.playback_state.frame_width = frame.width;
+        runtime.playback_state.frame_height = frame.height;
+        runtime.playback_state.negotiated_fps = runtime.transport_stats.send_fps.round() as u32;
+        if frame.codec == StreamCodec::H265 {
+            runtime.playback_state.active_path = WindowStreamActivePath::NativeStreaming;
+            runtime.playback_state.supports_native_streaming = true;
+            runtime.playback_state.fallback_reason = None;
+        } else if runtime.preview_available {
+            runtime.playback_state.active_path = WindowStreamActivePath::WebviewPreview;
+        }
+        runtime.transport_stats.sent_frames =
+            runtime.transport_stats.sent_frames.max(runtime.frame_count);
+        runtime.transport_stats.last_frame_bytes = frame.bytes_len;
+        runtime.transport_stats.current_bitrate_kbps = bitrate_kbps(
+            frame.bytes_len,
+            runtime.transport_stats.send_fps.max(1.0),
+        );
+        runtime.transport_stats.updated_at_ms = frame.ts_ms;
+        if let Some(transport_latency_ms) = transport_latency_ms {
+            runtime.transport_stats.transport_latency_ms = transport_latency_ms;
+        }
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
+pub fn update_window_stream_playback_state(
+    session_id: &str,
+    playback_state: WindowStreamPlaybackState,
+) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.playback_state = playback_state;
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
+pub fn update_window_stream_transport_stats(
+    session_id: &str,
+    transport_stats: WindowStreamTransportStats,
+) -> Option<WindowStreamRuntime> {
+    let mut updated = None;
+    if let Ok(mut registry) = runtime_registry().lock()
+        && let Some(runtime) = registry.get_mut(session_id)
+    {
+        runtime.transport_stats = transport_stats;
+        updated = Some(runtime.clone());
+    }
+    updated
+}
+
 pub fn update_window_source(
     session_id: &str,
     x: i32,
@@ -506,6 +906,8 @@ pub fn fail_window_stream(session_id: &str, error: String) -> Option<WindowStrea
         runtime.state = WindowStreamState::Failed;
         runtime.error = Some(error.clone());
         runtime.last_capture_error = Some(error);
+        runtime.playback_state.active_path = WindowStreamActivePath::Fallback;
+        runtime.playback_state.fallback_reason = runtime.last_capture_error.clone();
         crate::logln!(
             "[stream] event=failed session={} provider={:?} backend={:?} frames={} fallback_streak={} error={}",
             session_id,
@@ -562,7 +964,165 @@ pub fn list_window_stream_events(session_ids: &[String], limit: usize) -> Vec<Wi
         .collect()
 }
 
+pub fn target_frame_interval_ms(target_fps: u32) -> u64 {
+    1000u64 / u64::from(target_fps.max(1))
+}
+
+fn update_remote_surface(
+    session_id: &str,
+    update: impl FnOnce(&mut RemoteWindowStreamSurface),
+) {
+    if let Ok(mut registry) = remote_surface_registry().lock() {
+        let entry = registry.entry(session_id.to_string()).or_insert_with(|| {
+            RemoteWindowStreamSurface {
+                session_id: session_id.to_string(),
+                host_peer_id: String::new(),
+                title: String::new(),
+                app_name: String::new(),
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+                frame_width: 1,
+                frame_height: 1,
+                crop_x: 0,
+                crop_y: 0,
+                crop_width: 1,
+                crop_height: 1,
+                stream_state: "starting".to_string(),
+                preview_data_url: None,
+                updated_at_ms: now_ms(),
+                playback_state: WindowStreamPlaybackState::default(),
+                transport_stats: WindowStreamTransportStats::default(),
+                latest_frame_resource_id: None,
+            }
+        });
+        update(entry);
+        entry.updated_at_ms = now_ms();
+    }
+}
+
+fn fps_from_delta(previous_ts_ms: u64, current_ts_ms: u64) -> f32 {
+    let delta_ms = current_ts_ms.saturating_sub(previous_ts_ms);
+    if delta_ms == 0 {
+        0.0
+    } else {
+        1000.0 / delta_ms as f32
+    }
+}
+
+fn bitrate_kbps(bytes_len: usize, fps: f32) -> u32 {
+    (((bytes_len as f32) * 8.0 * fps) / 1000.0).round().max(0.0) as u32
+}
+
 fn now_ms() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        apply_remote_window_stream_frame, apply_remote_window_stream_start,
+        get_remote_window_frame_resource, remote_surface_visible_size,
+        remove_remote_window_stream_surface, EncodedFrameMeta, RemoteWindowStreamSurface,
+        StreamCodec, StreamQualityProfile, WindowStreamActivePath, WindowStreamPlaybackState,
+    };
+
+    #[test]
+    fn visible_size_uses_crop_dimensions() {
+        let surface = RemoteWindowStreamSurface {
+            session_id: "session".to_string(),
+            host_peer_id: "peer".to_string(),
+            title: "title".to_string(),
+            app_name: "app".to_string(),
+            x: 120,
+            y: 80,
+            width: 1200,
+            height: 900,
+            frame_width: 1200,
+            frame_height: 900,
+            crop_x: 300,
+            crop_y: 0,
+            crop_width: 600,
+            crop_height: 900,
+            stream_state: "streaming".to_string(),
+            preview_data_url: None,
+            updated_at_ms: 0,
+            playback_state: WindowStreamPlaybackState::default(),
+            transport_stats: Default::default(),
+            latest_frame_resource_id: None,
+        };
+
+        assert_eq!(remote_surface_visible_size(&surface), (600, 900));
+    }
+
+    #[test]
+    fn visible_size_scales_from_frame_space() {
+        let surface = RemoteWindowStreamSurface {
+            session_id: "session".to_string(),
+            host_peer_id: "peer".to_string(),
+            title: "title".to_string(),
+            app_name: "app".to_string(),
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: 900,
+            frame_width: 720,
+            frame_height: 450,
+            crop_x: 120,
+            crop_y: 45,
+            crop_width: 480,
+            crop_height: 360,
+            stream_state: "streaming".to_string(),
+            preview_data_url: None,
+            updated_at_ms: 0,
+            playback_state: WindowStreamPlaybackState::default(),
+            transport_stats: Default::default(),
+            latest_frame_resource_id: None,
+        };
+
+        assert_eq!(remote_surface_visible_size(&surface), (960, 720));
+    }
+
+    #[test]
+    fn remote_frame_updates_resource_registry() {
+        let session_id = "remote-frame-updates-resource-registry";
+        remove_remote_window_stream_surface(session_id);
+        apply_remote_window_stream_start(
+            session_id,
+            WindowStreamPlaybackState {
+                active_path: WindowStreamActivePath::WebviewPreview,
+                negotiated_codec: StreamCodec::PngPreview,
+                target_fps: 60,
+                negotiated_fps: 60,
+                quality_profile: StreamQualityProfile::Balanced,
+                frame_width: 640,
+                frame_height: 360,
+                pixel_format: "png".to_string(),
+                latency_mode: "low_latency".to_string(),
+                supports_native_streaming: false,
+                fallback_reason: None,
+            },
+        );
+        let frame = EncodedFrameMeta {
+            session_id: session_id.to_string(),
+            frame_id: format!("{session_id}:1"),
+            codec: StreamCodec::PngPreview,
+            ts_ms: 10,
+            source_ts_ms: 5,
+            width: 32,
+            height: 18,
+            bytes_len: 4,
+            key_frame: true,
+            dropped_old_frames: 0,
+        };
+
+        apply_remote_window_stream_frame(frame.clone(), &[1, 2, 3, 4]);
+
+        let resource = get_remote_window_frame_resource(&frame.frame_id).unwrap();
+        assert_eq!(resource.codec, StreamCodec::PngPreview);
+        assert_eq!(resource.bytes_len, 4);
+        assert!(resource.data_url.starts_with("data:image/png;base64,"));
+    }
 }

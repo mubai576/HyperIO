@@ -14,6 +14,14 @@ pub(crate) fn list_window_stream_sessions(
 }
 
 #[tauri::command]
+pub(crate) fn get_window_stream_diagnostics(
+    state: tauri::State<Arc<hyperio::AppState>>,
+    session_id: String,
+) -> Option<hyperio::WindowStreamSession> {
+    state.get_window_stream_session(&session_id)
+}
+
+#[tauri::command]
 pub(crate) fn open_window_stream(
     state: tauri::State<Arc<hyperio::AppState>>,
     window: hyperio::StreamableWindowInfo,

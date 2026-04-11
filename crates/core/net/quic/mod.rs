@@ -290,6 +290,18 @@ fn handle_packet(bytes: &[u8], src: SocketAddr, sessions: &crate::net::session::
         Some(Message::WindowStreamClose(payload)) => {
             sessions.on_window_stream_close_received(payload);
         }
+        Some(Message::WindowStreamStartV2(payload)) => {
+            sessions.on_window_stream_start_v2_received(payload);
+        }
+        Some(Message::WindowStreamFrameV2(payload)) => {
+            sessions.on_window_stream_frame_v2_received(payload);
+        }
+        Some(Message::WindowStreamReconfigureV2(payload)) => {
+            sessions.on_window_stream_reconfigure_v2_received(payload);
+        }
+        Some(Message::WindowStreamStatsV2(payload)) => {
+            sessions.on_window_stream_stats_v2_received(payload);
+        }
         _ => {}
     }
 }

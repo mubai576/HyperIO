@@ -9,8 +9,8 @@ import type {
   WindowStreamSession,
 } from "../types";
 
-const POLL_MS = 2000;
-const PREVIEW_POLL_MS = 500;
+const POLL_MS = 1000;
+const PREVIEW_POLL_MS = 66;
 
 export function useWindowStreams(peers: PeerInfo[]) {
   const [windows, setWindows] = useState<StreamableWindowInfo[]>([]);
