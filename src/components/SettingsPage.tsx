@@ -49,6 +49,13 @@ export function SettingsPage(props: SettingsPageProps) {
     captureProviderError,
     settingsBusy,
   } = props;
+  const defaultCapturePath =
+    captureProvider === "metadata_only"
+      ? "metadata_only / no video"
+      : captureCapabilities.windows_graphics_capture_supported &&
+          captureCapabilities.windows_graphics_capture_ready
+        ? "WGC"
+        : "GDI fallback";
 
   return (
     <main className="settings-shell mode-panel active">
@@ -194,8 +201,9 @@ export function SettingsPage(props: SettingsPageProps) {
             <div className="setting-copy">
               <div className="setting-name">窗口捕获后端</div>
               <div className="setting-desc">
-                当前默认使用 metadata 占位 provider。切到 WGC 后会先尝试真实
-                provider，失败时自动回退。
+                默认优先尝试 Windows Graphics
+                Capture；当前机器不支持时会自动回退到 GDI 预览。Metadata Only
+                仅用于调试或占位。
               </div>
             </div>
             <select
@@ -206,18 +214,13 @@ export function SettingsPage(props: SettingsPageProps) {
                 setCaptureProvider(e.target.value as CaptureProvider)
               }
             >
-              <option value="metadata_only">Metadata Only</option>
-              <option
-                value="windows_graphics_capture"
-                disabled={
-                  !captureCapabilities.windows_graphics_capture_supported ||
-                  !captureCapabilities.windows_graphics_capture_ready
-                }
-              >
+              <option value="windows_graphics_capture">
                 Windows Graphics Capture
               </option>
+              <option value="metadata_only">Metadata Only</option>
             </select>
           </div>
+          <div className="setting-note">默认链路：{defaultCapturePath}</div>
           <div className="setting-note">
             WGC{" "}
             {captureCapabilities.windows_graphics_capture_supported &&

@@ -102,11 +102,29 @@ const eventIsAnomalous = (event: WindowStreamEvent) => {
   return false;
 };
 
+const capturePathLabel = (session: WindowStreamSession) => {
+  if (session.capture_backend === "windows_graphics_capture") {
+    return "WGC";
+  }
+  if (session.capture_backend === "gdi_compat") {
+    return "GDI fallback";
+  }
+  return "metadata_only / no video";
+};
+
+const sessionAwaitingFirstFrame = (session: WindowStreamSession) =>
+  session.stream_state === "starting" &&
+  session.frame_count === 0 &&
+  !session.preview_available &&
+  session.first_frame_latency_ms == null;
+
 const sessionHasAnomaly = (
   session: WindowStreamSession,
   events: WindowStreamEvent[]
 ) =>
   session.stream_state === "failed" ||
+  session.capture_backend === "metadata_only" ||
+  (!session.preview_available && !sessionAwaitingFirstFrame(session)) ||
   session.consecutive_fallback_count > 0 ||
   (session.first_frame_latency_ms != null &&
     session.first_frame_latency_ms > SLOW_FIRST_FRAME_MS) ||
@@ -177,6 +195,11 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
   ).length;
   const fallbackSessionCount = streamSessions.filter(
     (session) => session.consecutive_fallback_count > 0
+  ).length;
+  const noVideoSessionCount = streamSessions.filter(
+    (session) =>
+      session.capture_backend === "metadata_only" ||
+      (!session.preview_available && !sessionAwaitingFirstFrame(session))
   ).length;
   const slowFirstFrameCount = streamSessions.filter(
     (session) =>
@@ -470,7 +493,7 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
             <div>
               <div className="panel-title">窗口流化</div>
               <div className="panel-sub">
-                先接入窗口清单和会话骨架，后续补单窗口捕获。
+                默认优先 WGC；当前机器不支持时会自动回退到 GDI 预览。
               </div>
             </div>
           </div>
@@ -488,6 +511,9 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                 </span>
                 <span className="stream-session-badge warning">
                   fallback {fallbackSessionCount}
+                </span>
+                <span className="stream-session-badge warning">
+                  no-video {noVideoSessionCount}
                 </span>
                 <span className="stream-session-badge warning">
                   slow-first {slowFirstFrameCount}
@@ -623,7 +649,8 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                             {session.effective_capture_provider}
                           </div>
                           <div className="device-meta">
-                            Backend {session.capture_backend}
+                            Capture path {capturePathLabel(session)} · Backend{" "}
+                            {session.capture_backend}
                           </div>
                           <div className="device-meta">
                             Capture
@@ -665,6 +692,23 @@ export function ControllerDevicePanel(props: ControllerDevicePanelProps) {
                               ? ` 路 ${new Date(session.preview_updated_at_ms).toLocaleTimeString()}`
                               : ""}
                           </div>
+                          {sessionAwaitingFirstFrame(session) ? (
+                            <div className="device-meta">
+                              Waiting for the first frame. The session is still
+                              warming up.
+                            </div>
+                          ) : null}
+                          {!session.preview_available &&
+                          !sessionAwaitingFirstFrame(session) ? (
+                            <div className="device-meta stream-warning-text">
+                              当前会话没有视频预览
+                              {session.last_capture_error
+                                ? `：${session.last_capture_error}`
+                                : session.fallback_reason
+                                  ? `：${session.fallback_reason}`
+                                  : "，已落入 metadata_only 或仍未拿到有效帧。"}
+                            </div>
+                          ) : null}
                           {session.fallback_reason ? (
                             <div className="device-meta">
                               Fallback {session.fallback_reason}

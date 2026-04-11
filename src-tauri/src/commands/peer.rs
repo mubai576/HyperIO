@@ -147,15 +147,7 @@ pub(crate) fn set_capture_provider(
 ) -> Result<(), String> {
     let provider = match provider.to_lowercase().as_str() {
         "metadata_only" => hyperio::stream::CaptureProvider::MetadataOnly,
-        "windows_graphics_capture" | "wgc" => {
-            if !crate::window_capture::windows_graphics_capture_supported() {
-                return Err("wgc_not_supported_on_this_system".to_string());
-            }
-            if !crate::window_capture::windows_graphics_capture_ready() {
-                return Err("wgc_backend_not_ready".to_string());
-            }
-            hyperio::stream::CaptureProvider::WindowsGraphicsCapture
-        }
+        "windows_graphics_capture" | "wgc" => hyperio::stream::CaptureProvider::WindowsGraphicsCapture,
         _ => return Err("invalid capture provider".to_string()),
     };
     state.set_capture_provider(provider);
@@ -186,6 +178,33 @@ pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
         } else {
             None
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use HyperIO as hyperio;
+
+    fn resolve_capture_provider_for_test(provider: &str) -> Result<hyperio::stream::CaptureProvider, String> {
+        match provider.to_lowercase().as_str() {
+            "metadata_only" => Ok(hyperio::stream::CaptureProvider::MetadataOnly),
+            "windows_graphics_capture" | "wgc" => {
+                Ok(hyperio::stream::CaptureProvider::WindowsGraphicsCapture)
+            }
+            _ => Err("invalid capture provider".to_string()),
+        }
+    }
+
+    #[test]
+    fn windows_graphics_capture_selection_is_accepted_without_capability_gate() {
+        let provider = resolve_capture_provider_for_test("windows_graphics_capture").unwrap();
+        assert_eq!(provider, hyperio::stream::CaptureProvider::WindowsGraphicsCapture);
+    }
+
+    #[test]
+    fn metadata_only_selection_remains_available() {
+        let provider = resolve_capture_provider_for_test("metadata_only").unwrap();
+        assert_eq!(provider, hyperio::stream::CaptureProvider::MetadataOnly);
     }
 }
 

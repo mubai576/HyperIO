@@ -18,10 +18,15 @@ const DEFAULT_CURSOR: VirtualCursorState = {
 
 const POLL_MS = 33;
 
+export const normalizeCaptureProvider = (value: unknown): CaptureProvider =>
+  value === "metadata_only" ? "metadata_only" : "windows_graphics_capture";
+
 export function useWindowStreamingState() {
   const [inputMode, setInputModeState] = useState<InputMode>("remote_control");
-  const [captureProvider, setCaptureProviderState] =
-    useState<CaptureProvider>("metadata_only");
+  const [captureProvider, setCaptureProviderState] = useState<CaptureProvider>(
+    "windows_graphics_capture"
+  );
+  const [captureProviderUserSet, setCaptureProviderUserSet] = useState(false);
   const [captureCapabilities, setCaptureCapabilities] =
     useState<CaptureCapabilities>({
       windows_graphics_capture_supported: false,
@@ -39,7 +44,8 @@ export function useWindowStreamingState() {
 
     void storageGetMany({
       [STORAGE.inputMode]: "remote_control",
-      [STORAGE.captureProvider]: "metadata_only",
+      [STORAGE.captureProvider]: "windows_graphics_capture",
+      [STORAGE.captureProviderUserSet]: false,
     }).then((stored) => {
       if (cancelled) {
         return;
@@ -48,12 +54,20 @@ export function useWindowStreamingState() {
         stored[STORAGE.inputMode] === "window_streaming"
           ? "window_streaming"
           : "remote_control";
+      const storedCaptureProvider = normalizeCaptureProvider(
+        stored[STORAGE.captureProvider]
+      );
+      const captureProviderWasUserSet = Boolean(
+        stored[STORAGE.captureProviderUserSet]
+      );
       const nextCaptureProvider =
-        stored[STORAGE.captureProvider] === "windows_graphics_capture"
+        !captureProviderWasUserSet &&
+        stored[STORAGE.captureProvider] === "metadata_only"
           ? "windows_graphics_capture"
-          : "metadata_only";
+          : storedCaptureProvider;
       setInputModeState(nextMode);
       setCaptureProviderState(nextCaptureProvider);
+      setCaptureProviderUserSet(captureProviderWasUserSet);
       setHydrated(true);
     });
 
@@ -78,13 +92,6 @@ export function useWindowStreamingState() {
       .then((capabilities) => {
         if (!cancelled) {
           setCaptureCapabilities(capabilities);
-          if (
-            (!capabilities.windows_graphics_capture_supported ||
-              !capabilities.windows_graphics_capture_ready) &&
-            captureProvider === "windows_graphics_capture"
-          ) {
-            setCaptureProviderState("metadata_only");
-          }
         }
       })
       .catch(() => {
@@ -94,7 +101,6 @@ export function useWindowStreamingState() {
             windows_graphics_capture_ready: false,
             windows_graphics_capture_reason: "capability_probe_failed",
           });
-          setCaptureProviderState("metadata_only");
         }
       });
 
@@ -108,14 +114,6 @@ export function useWindowStreamingState() {
       return;
     }
 
-    if (
-      captureProvider === "windows_graphics_capture" &&
-      (!captureCapabilities.windows_graphics_capture_supported ||
-        !captureCapabilities.windows_graphics_capture_ready)
-    ) {
-      return;
-    }
-
     let cancelled = false;
 
     void invoke("set_capture_provider", { provider: captureProvider })
@@ -125,6 +123,7 @@ export function useWindowStreamingState() {
         }
         setCaptureProviderError(null);
         void storageSet(STORAGE.captureProvider, captureProvider);
+        void storageSet(STORAGE.captureProviderUserSet, captureProviderUserSet);
       })
       .catch((error) => {
         if (cancelled) {
@@ -133,21 +132,12 @@ export function useWindowStreamingState() {
         const reason =
           error instanceof Error ? error.message : String(error ?? "unknown");
         setCaptureProviderError(reason);
-        if (captureProvider !== "metadata_only") {
-          setCaptureProviderState("metadata_only");
-          void storageSet(STORAGE.captureProvider, "metadata_only");
-        }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [
-    captureCapabilities.windows_graphics_capture_supported,
-    captureCapabilities.windows_graphics_capture_ready,
-    captureProvider,
-    hydrated,
-  ]);
+  }, [captureProvider, captureProviderUserSet, hydrated]);
 
   useEffect(() => {
     if (!hydrated || inputMode !== "window_streaming") {
@@ -189,7 +179,10 @@ export function useWindowStreamingState() {
     inputMode,
     setInputMode: setInputModeState,
     captureProvider,
-    setCaptureProvider: setCaptureProviderState,
+    setCaptureProvider: (next: CaptureProvider) => {
+      setCaptureProviderUserSet(true);
+      setCaptureProviderState(next);
+    },
     captureCapabilities,
     captureProviderError,
     virtualCursor: cursor,

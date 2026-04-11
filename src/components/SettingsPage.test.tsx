@@ -22,7 +22,7 @@ function SettingsPageHarness() {
       setMouseRateHz={() => {}}
       inputMode="remote_control"
       setInputMode={() => {}}
-      captureProvider="metadata_only"
+      captureProvider="windows_graphics_capture"
       setCaptureProvider={() => {}}
       captureCapabilities={{
         windows_graphics_capture_supported: false,
@@ -38,7 +38,7 @@ function SettingsPageHarness() {
 function SettingsPageReadyHarness() {
   const [captureProvider, setCaptureProvider] = useState<
     "metadata_only" | "windows_graphics_capture"
-  >("metadata_only");
+  >("windows_graphics_capture");
 
   return (
     <SettingsPage
@@ -91,5 +91,11 @@ describe("SettingsPage", () => {
 
     expect(select).toHaveValue("windows_graphics_capture");
     expect(screen.getByText("WGC ready")).toBeInTheDocument();
+  });
+
+  it("shows GDI fallback as the default path when WGC is unavailable", () => {
+    render(<SettingsPageHarness />);
+
+    expect(screen.getByText("默认链路：GDI fallback")).toBeInTheDocument();
   });
 });

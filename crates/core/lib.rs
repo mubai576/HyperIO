@@ -679,7 +679,7 @@ pub fn start_backend() -> AppState {
         pair_code_hash,
         mouse_report_interval_ms: std::sync::atomic::AtomicU64::new(8),
         input_mode: std::sync::RwLock::new(InputMode::RemoteControl),
-        capture_provider: std::sync::RwLock::new(stream::CaptureProvider::MetadataOnly),
+        capture_provider: std::sync::RwLock::new(stream::CaptureProvider::WindowsGraphicsCapture),
         virtual_cursor_state: std::sync::RwLock::new(VirtualCursorState {
             x: 0.0,
             y: 0.0,

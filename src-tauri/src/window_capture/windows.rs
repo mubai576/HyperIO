@@ -189,6 +189,10 @@ fn try_create_wgc_capture_item(
 ) -> Result<windows::Graphics::Capture::GraphicsCaptureItem, String> {
     #[cfg(windows)]
     {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+        use windows::Win32::System::WinRT::RoGetActivationFactory;
+        use windows::core::HSTRING;
         use windows::Graphics::Capture::GraphicsCaptureItem;
         use windows::UI::WindowId;
 
@@ -197,9 +201,21 @@ fn try_create_wgc_capture_item(
         }
 
         let window_id = WindowId { Value: hwnd as u64 };
-        let item = GraphicsCaptureItem::TryCreateFromWindowId(window_id)
-            .map_err(|error| format!("wgc_item_creation_failed:{error}"))?;
-        Ok(item)
+        match GraphicsCaptureItem::TryCreateFromWindowId(window_id) {
+            Ok(item) => Ok(item),
+            Err(primary_error) => {
+                let class_name: HSTRING = "Windows.Graphics.Capture.GraphicsCaptureItem".into();
+                let interop = unsafe { RoGetActivationFactory::<IGraphicsCaptureItemInterop>(&class_name) }
+                    .map_err(|error| {
+                        format!(
+                            "wgc_activation_factory_failed:{error}; primary={primary_error}"
+                        )
+                    })?;
+                unsafe { interop.CreateForWindow::<GraphicsCaptureItem>(HWND(hwnd.cast())) }.map_err(
+                    |error| format!("wgc_item_creation_failed:{primary_error}; interop={error}"),
+                )
+            }
+        }
     }
 
     #[cfg(not(windows))]
@@ -747,6 +763,18 @@ fn capture_window_rgba(
         CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits, GetWindowDC,
         HBITMAP, HDC, HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
     };
+
+    const PW_RENDERFULLCONTENT: u32 = 0x0000_0002;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(
+            hwnd: windows_sys::Win32::Foundation::HWND,
+            hdc_blt: HDC,
+            n_flags: u32,
+        ) -> i32;
+    }
+
     if width == 0 || height == 0 {
         return Err("empty_frame".to_string());
     }
@@ -788,7 +816,25 @@ fn capture_window_rgba(
 
         let blit_ok =
             BitBlt(memory_dc, 0, 0, width_i32, height_i32, window_dc, 0, 0, SRCCOPY | CAPTUREBLT);
-        if blit_ok == 0 {
+        let print_ok = if blit_ok == 0 {
+            let printed = PrintWindow(hwnd, memory_dc, PW_RENDERFULLCONTENT);
+            if printed == 0 {
+                let fallback = PrintWindow(hwnd, memory_dc, 0);
+                if fallback == 0 {
+                    SelectObject(memory_dc, previous);
+                    DeleteObject(bitmap as HGDIOBJ);
+                    DeleteDC(memory_dc);
+                    ReleaseDC(hwnd, window_dc);
+                    return Err("capture_blit_failed; print_window_failed".to_string());
+                }
+                fallback
+            } else {
+                printed
+            }
+        } else {
+            1
+        };
+        if blit_ok == 0 && print_ok == 0 {
             SelectObject(memory_dc, previous);
             DeleteObject(bitmap as HGDIOBJ);
             DeleteDC(memory_dc);
@@ -842,8 +888,6 @@ pub(crate) fn spawn_window_capture_monitor(
     window_id: String,
 ) {
     std::thread::spawn(move || {
-        let _ = hyperio::stream::mark_window_streaming(&session_id);
-
         loop {
             let Some(runtime) = hyperio::stream::get_window_stream_runtime(&session_id) else {
                 remove_window_stream_preview(&session_id);
