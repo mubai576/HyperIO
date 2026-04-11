@@ -19,6 +19,9 @@ pub(crate) struct NativeStreamCapabilities {
     pub native_streaming_supported: bool,
     pub native_streaming_ready: bool,
     pub native_streaming_reason: Option<String>,
+    pub native_playback_supported: bool,
+    pub native_playback_ready: bool,
+    pub native_playback_reason: Option<String>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -403,6 +406,9 @@ pub(crate) fn native_stream_capabilities() -> NativeStreamCapabilities {
     } else {
         h265_encoder_reason.clone()
     };
+    let native_playback_supported = false;
+    let native_playback_ready = false;
+    let native_playback_reason = Some("native_playback_not_implemented".to_string());
 
     NativeStreamCapabilities {
         h265_encoder_supported,
@@ -411,6 +417,9 @@ pub(crate) fn native_stream_capabilities() -> NativeStreamCapabilities {
         native_streaming_supported,
         native_streaming_ready,
         native_streaming_reason,
+        native_playback_supported,
+        native_playback_ready,
+        native_playback_reason,
     }
 }
 
@@ -1202,7 +1211,27 @@ pub(crate) fn spawn_window_capture_monitor(
                     }
                     let worker_snapshot = native_worker.as_ref().map(|worker| worker.snapshot());
                     let mut playback_state = runtime.playback_state.clone();
+                    let host_peer_id = state
+                        .get_window_stream_session(&session_id)
+                        .map(|session| session.host_peer_id)
+                        .unwrap_or_default();
+                    let peer_native_playback_ready = if host_peer_id.is_empty() {
+                        false
+                    } else {
+                        state
+                            .peers()
+                            .into_iter()
+                            .find(|peer| peer.id == host_peer_id)
+                            .map(|peer| (peer.caps & hyperio::net::CAP_NATIVE_PLAYBACK) != 0)
+                            .unwrap_or(false)
+                    };
                     playback_state.supports_native_streaming = native_caps.native_streaming_ready;
+                    playback_state.native_playback_ready = peer_native_playback_ready;
+                    playback_state.native_playback_reason = if peer_native_playback_ready {
+                        None
+                    } else {
+                        Some("remote_peer_missing_native_playback_capability".to_string())
+                    };
                     if let Some(snapshot) = worker_snapshot.as_ref() {
                         playback_state.native_encoder_state = snapshot.encoder_state.clone();
                         playback_state.native_encoder_reason = snapshot.encoder_reason.clone();
@@ -1283,6 +1312,8 @@ pub(crate) fn spawn_window_capture_monitor(
                             supports_native_streaming: playback.supports_native_streaming,
                             native_encoder_state: playback.native_encoder_state.clone(),
                             native_encoder_reason: playback.native_encoder_reason.clone(),
+                            native_playback_ready: playback.native_playback_ready,
+                            native_playback_reason: playback.native_playback_reason.clone(),
                             fallback_reason: playback.fallback_reason.clone(),
                         };
                         if last_stream_signature.is_empty() {
@@ -1304,6 +1335,8 @@ pub(crate) fn spawn_window_capture_monitor(
                                     supports_native_streaming: playback.supports_native_streaming,
                                     native_encoder_state: playback.native_encoder_state.clone(),
                                     native_encoder_reason: playback.native_encoder_reason.clone(),
+                                    native_playback_ready: playback.native_playback_ready,
+                                    native_playback_reason: playback.native_playback_reason.clone(),
                                     fallback_reason: playback.fallback_reason.clone(),
                                 },
                             );

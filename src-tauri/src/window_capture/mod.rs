@@ -22,6 +22,9 @@ pub(crate) struct NativeStreamCapabilities {
     pub native_streaming_supported: bool,
     pub native_streaming_ready: bool,
     pub native_streaming_reason: Option<String>,
+    pub native_playback_supported: bool,
+    pub native_playback_ready: bool,
+    pub native_playback_reason: Option<String>,
 }
 
 #[cfg(not(windows))]
@@ -110,5 +113,8 @@ pub(crate) fn native_stream_capabilities() -> NativeStreamCapabilities {
         native_streaming_supported: false,
         native_streaming_ready: false,
         native_streaming_reason: Some("windows_only".to_string()),
+        native_playback_supported: false,
+        native_playback_ready: false,
+        native_playback_reason: Some("windows_only".to_string()),
     }
 }

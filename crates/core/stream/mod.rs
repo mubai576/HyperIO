@@ -129,6 +129,8 @@ pub struct WindowStreamPlaybackState {
     pub supports_native_streaming: bool,
     pub native_encoder_state: String,
     pub native_encoder_reason: Option<String>,
+    pub native_playback_ready: bool,
+    pub native_playback_reason: Option<String>,
     pub fallback_reason: Option<String>,
 }
 
@@ -147,6 +149,8 @@ impl Default for WindowStreamPlaybackState {
             supports_native_streaming: false,
             native_encoder_state: "disabled".to_string(),
             native_encoder_reason: Some("native_streaming_not_available".to_string()),
+            native_playback_ready: false,
+            native_playback_reason: Some("native_playback_not_negotiated".to_string()),
             fallback_reason: Some("native_streaming_not_available".to_string()),
         }
     }
@@ -1114,6 +1118,8 @@ mod tests {
                 supports_native_streaming: false,
                 native_encoder_state: "disabled".to_string(),
                 native_encoder_reason: None,
+                native_playback_ready: false,
+                native_playback_reason: Some("native_playback_not_negotiated".to_string()),
                 fallback_reason: None,
             },
         );
@@ -1157,6 +1163,8 @@ mod tests {
                 supports_native_streaming: false,
                 native_encoder_state: "disabled".to_string(),
                 native_encoder_reason: None,
+                native_playback_ready: false,
+                native_playback_reason: Some("native_playback_not_negotiated".to_string()),
                 fallback_reason: None,
             },
         );

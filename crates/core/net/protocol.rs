@@ -149,6 +149,8 @@ pub struct WindowStreamStartPayloadV2 {
     pub supports_native_streaming: bool,
     pub native_encoder_state: String,
     pub native_encoder_reason: Option<String>,
+    pub native_playback_ready: bool,
+    pub native_playback_reason: Option<String>,
     pub fallback_reason: Option<String>,
 }
 
@@ -181,6 +183,8 @@ pub struct WindowStreamReconfigurePayloadV2 {
     pub supports_native_streaming: bool,
     pub native_encoder_state: String,
     pub native_encoder_reason: Option<String>,
+    pub native_playback_ready: bool,
+    pub native_playback_reason: Option<String>,
     pub fallback_reason: Option<String>,
 }
 

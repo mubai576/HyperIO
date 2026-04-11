@@ -331,6 +331,8 @@ impl SessionManager {
                 supports_native_streaming: payload.supports_native_streaming,
                 native_encoder_state: payload.native_encoder_state,
                 native_encoder_reason: payload.native_encoder_reason,
+                native_playback_ready: payload.native_playback_ready,
+                native_playback_reason: payload.native_playback_reason,
                 fallback_reason: payload.fallback_reason,
             },
         );
@@ -373,6 +375,8 @@ impl SessionManager {
                 supports_native_streaming: payload.supports_native_streaming,
                 native_encoder_state: payload.native_encoder_state,
                 native_encoder_reason: payload.native_encoder_reason,
+                native_playback_ready: payload.native_playback_ready,
+                native_playback_reason: payload.native_playback_reason,
                 fallback_reason: payload.fallback_reason,
             },
         );

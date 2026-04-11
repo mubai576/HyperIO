@@ -247,6 +247,19 @@ export function SettingsPage(props: SettingsPageProps) {
                       : ""
                   }`}
           </div>
+          <div className="setting-note">
+            Native Playback{" "}
+            {captureCapabilities.native_playback_supported &&
+            captureCapabilities.native_playback_ready
+              ? "ready"
+              : captureCapabilities.native_playback_supported
+                ? "supported_but_not_ready"
+                : `unavailable${
+                    captureCapabilities.native_playback_reason
+                      ? ` (${captureCapabilities.native_playback_reason})`
+                      : ""
+                  }`}
+          </div>
           {captureProviderError ? (
             <div className="inline-error">{captureProviderError}</div>
           ) : null}

@@ -36,6 +36,9 @@ pub(crate) struct CaptureCapabilities {
     native_streaming_supported: bool,
     native_streaming_ready: bool,
     native_streaming_reason: Option<String>,
+    native_playback_supported: bool,
+    native_playback_ready: bool,
+    native_playback_reason: Option<String>,
 }
 
 #[tauri::command]
@@ -192,6 +195,9 @@ pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
         native_streaming_supported: native.native_streaming_supported,
         native_streaming_ready: native.native_streaming_ready,
         native_streaming_reason: native.native_streaming_reason,
+        native_playback_supported: native.native_playback_supported,
+        native_playback_ready: native.native_playback_ready,
+        native_playback_reason: native.native_playback_reason,
     }
 }
 

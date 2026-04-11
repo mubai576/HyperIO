@@ -39,6 +39,9 @@ describe("useWindowStreamingState", () => {
           native_streaming_supported: false,
           native_streaming_ready: false,
           native_streaming_reason: "test_probe",
+          native_playback_supported: false,
+          native_playback_ready: false,
+          native_playback_reason: "test_probe",
         });
       }
       if (command === "set_input_mode" || command === "set_capture_provider") {

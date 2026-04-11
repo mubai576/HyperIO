@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   LocalDisplayInfo,
@@ -12,6 +12,7 @@ const CAP_INPUT = 1 << 0;
 const CAP_CLIPBOARD = 1 << 1;
 const CAP_FILE = 1 << 2;
 const CAP_STREAM = 1 << 3;
+const CAP_NATIVE_PLAYBACK = 1 << 4;
 const HISTORY_PAGE_SIZE = 4;
 
 type CapabilityItem = {
@@ -99,6 +100,13 @@ const capabilityItems = (peer: PeerInfo): CapabilityItem[] => {
   }
   if (peer.caps & CAP_STREAM) {
     items.push({ key: "stream", label: "画面流化", icon: "▣" });
+  }
+  if (peer.caps & CAP_NATIVE_PLAYBACK) {
+    items.push({
+      key: "native-playback",
+      label: "Native Playback",
+      icon: "HD",
+    });
   }
 
   return items.length > 0
@@ -420,6 +428,14 @@ export function ControlledPage({
                   <span>{surface.playback_state.active_path}</span>
                   <span>{surface.playback_state.negotiated_codec}</span>
                   <span>{surface.playback_state.native_encoder_state}</span>
+                  <span>
+                    {surface.playback_state.native_playback_ready
+                      ? "playback ready"
+                      : `playback ${
+                          surface.playback_state.native_playback_reason ??
+                          "not_ready"
+                        }`}
+                  </span>
                   <span>
                     {surface.transport_stats.render_fps.toFixed(1)} fps
                   </span>

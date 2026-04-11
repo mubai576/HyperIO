@@ -34,6 +34,9 @@ function SettingsPageHarness() {
         native_streaming_supported: false,
         native_streaming_ready: false,
         native_streaming_reason: "test",
+        native_playback_supported: false,
+        native_playback_ready: false,
+        native_playback_reason: "test",
       }}
       captureProviderError={null}
       settingsBusy={false}
@@ -74,6 +77,9 @@ function SettingsPageReadyHarness() {
         native_streaming_supported: false,
         native_streaming_ready: false,
         native_streaming_reason: "test",
+        native_playback_supported: false,
+        native_playback_ready: false,
+        native_playback_reason: "test",
       }}
       captureProviderError={null}
       settingsBusy={false}

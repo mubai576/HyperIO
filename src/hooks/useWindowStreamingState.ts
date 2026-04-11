@@ -38,6 +38,9 @@ export function useWindowStreamingState() {
       native_streaming_supported: false,
       native_streaming_ready: false,
       native_streaming_reason: null,
+      native_playback_supported: false,
+      native_playback_ready: false,
+      native_playback_reason: null,
     });
   const [captureProviderError, setCaptureProviderError] = useState<
     string | null
@@ -112,6 +115,9 @@ export function useWindowStreamingState() {
             native_streaming_supported: false,
             native_streaming_ready: false,
             native_streaming_reason: "capability_probe_failed",
+            native_playback_supported: false,
+            native_playback_ready: false,
+            native_playback_reason: "capability_probe_failed",
           });
         }
       });

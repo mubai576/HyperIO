@@ -32,6 +32,9 @@ export type CaptureCapabilities = {
   native_streaming_supported: boolean;
   native_streaming_ready: boolean;
   native_streaming_reason?: string | null;
+  native_playback_supported: boolean;
+  native_playback_ready: boolean;
+  native_playback_reason?: string | null;
 };
 
 export type LocalDisplayInfo = {
@@ -175,6 +178,8 @@ export type WindowStreamPlaybackState = {
   supports_native_streaming: boolean;
   native_encoder_state: string;
   native_encoder_reason?: string | null;
+  native_playback_ready: boolean;
+  native_playback_reason?: string | null;
   fallback_reason?: string | null;
 };
 
