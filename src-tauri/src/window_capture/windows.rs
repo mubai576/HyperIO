@@ -71,14 +71,18 @@ enum CaptureProviderKind {
 struct ProviderCapture {
     effective_capture_provider: hyperio::stream::CaptureProvider,
     capture_backend: hyperio::stream::CaptureBackend,
+    frame_width: u32,
+    frame_height: u32,
     pixel_format: String,
     bytes_len: usize,
+    raw_rgba: Option<Vec<u8>>,
     preview_png: Option<Vec<u8>>,
     fallback_reason: Option<String>,
 }
 
 struct CaptureOutput {
     frame: hyperio::stream::CapturedFrame,
+    raw_rgba: Option<Vec<u8>>,
     preview_png: Option<Vec<u8>>,
 }
 
@@ -110,8 +114,11 @@ impl PixelCaptureProvider for MetadataOnlyProvider {
         Ok(ProviderCapture {
             effective_capture_provider: hyperio::stream::CaptureProvider::MetadataOnly,
             capture_backend: hyperio::stream::CaptureBackend::MetadataOnly,
+            frame_width: meta.width,
+            frame_height: meta.height,
             pixel_format: "metadata_only".to_string(),
             bytes_len: 0,
+            raw_rgba: None,
             preview_png: None,
             fallback_reason: None,
         })
@@ -132,12 +139,16 @@ impl PixelCaptureProvider for GdiCompatProvider {
             return Err("empty_frame".to_string());
         }
 
-        let png = capture_window_preview_png(hwnd, meta.width, meta.height)?;
+        let rgba = capture_window_rgba(hwnd, meta.width, meta.height)?;
+        let png = encode_rgba_png(&rgba, meta.width, meta.height, "encode_png_failed")?;
         Ok(ProviderCapture {
             effective_capture_provider: hyperio::stream::CaptureProvider::WindowsGraphicsCapture,
             capture_backend: hyperio::stream::CaptureBackend::GdiCompat,
+            frame_width: meta.width,
+            frame_height: meta.height,
             pixel_format: "png_rgba8_gdi_compat".to_string(),
             bytes_len: png.len(),
+            raw_rgba: Some(rgba),
             preview_png: Some(png),
             fallback_reason: None,
         })
@@ -170,13 +181,16 @@ impl PixelCaptureProvider for WindowsGraphicsCaptureProvider {
         if size.Width <= 0 || size.Height <= 0 {
             return Err("wgc_item_has_empty_size".to_string());
         }
-        let png = capture_window_preview_png_wgc(&capture_item, size.Width, size.Height)?;
+        let capture = capture_window_frame_wgc(&capture_item, size.Width, size.Height)?;
         Ok(ProviderCapture {
             effective_capture_provider: hyperio::stream::CaptureProvider::WindowsGraphicsCapture,
             capture_backend: hyperio::stream::CaptureBackend::WindowsGraphicsCapture,
+            frame_width: capture.width,
+            frame_height: capture.height,
             pixel_format: "png_rgba8_wgc".to_string(),
-            bytes_len: png.len(),
-            preview_png: Some(png),
+            bytes_len: capture.png.len(),
+            raw_rgba: Some(capture.rgba),
+            preview_png: Some(capture.png),
             fallback_reason: None,
         })
     }
@@ -495,11 +509,11 @@ fn try_create_wgc_bootstrap(
 }
 
 #[cfg(windows)]
-fn capture_window_preview_png_wgc(
+fn capture_window_frame_wgc(
     item: &windows::Graphics::Capture::GraphicsCaptureItem,
     width: i32,
     height: i32,
-) -> Result<Vec<u8>, String> {
+) -> Result<WgcCapturedFrame, String> {
     let bootstrap = try_create_wgc_bootstrap(item, width, height)?;
     let frame = try_acquire_wgc_frame(&bootstrap.frame_pool)?;
     let capture_result = (|| {
@@ -517,14 +531,14 @@ fn capture_window_preview_png_wgc(
                 capture_width,
                 capture_height,
             )?;
+            let png = encode_rgba_png(&rgba, capture_width, capture_height, "wgc_encode_png_failed")?;
 
-            let mut out = Cursor::new(Vec::new());
-            let encoder = PngEncoder::new(&mut out);
-            encoder
-                .write_image(&rgba, capture_width, capture_height, ColorType::Rgba8.into())
-                .map_err(|error| format!("wgc_encode_png_failed:{error}"))?;
-
-            Ok(out.into_inner())
+            Ok(WgcCapturedFrame {
+                width: capture_width,
+                height: capture_height,
+                rgba,
+                png,
+            })
         })();
 
         try_close_winrt(&surface);
@@ -934,8 +948,8 @@ fn capture_once(
         frame: hyperio::stream::CapturedFrame {
             meta: hyperio::stream::CapturedFrameMeta {
                 ts_ms: meta.ts_ms,
-                width: meta.width,
-                height: meta.height,
+                width: capture.frame_width,
+                height: capture.frame_height,
                 source_x: meta.source_x,
                 source_y: meta.source_y,
                 minimized: meta.minimized,
@@ -951,21 +965,22 @@ fn capture_once(
             capture_duration_ms: Some(capture_duration_ms),
             capture_error,
         },
+        raw_rgba: capture.raw_rgba,
         preview_png: capture.preview_png,
     })
 }
 
-fn capture_window_preview_png(
-    hwnd: windows_sys::Win32::Foundation::HWND,
+fn encode_rgba_png(
+    rgba: &[u8],
     width: u32,
     height: u32,
+    error_context: &str,
 ) -> Result<Vec<u8>, String> {
-    let rgba = capture_window_rgba(hwnd, width, height)?;
     let mut out = Cursor::new(Vec::new());
     let encoder = PngEncoder::new(&mut out);
     encoder
-        .write_image(&rgba, width, height, ColorType::Rgba8.into())
-        .map_err(|error| format!("encode_png_failed:{error}"))?;
+        .write_image(rgba, width, height, ColorType::Rgba8.into())
+        .map_err(|error| format!("{error_context}:{error}"))?;
     Ok(out.into_inner())
 }
 
@@ -1170,14 +1185,18 @@ pub(crate) fn spawn_window_capture_monitor(
                         Some(runtime) => runtime,
                         None => continue,
                     };
-                    if let (Some(worker), Some(preview_png)) =
-                        (native_worker.as_ref(), capture.preview_png.as_ref())
+                    if let (Some(worker), Some(raw_rgba), Some(preview_png)) = (
+                        native_worker.as_ref(),
+                        capture.raw_rgba.as_ref(),
+                        capture.preview_png.as_ref(),
+                    )
                     {
-                        worker.submit_png_frame(PendingFrame {
+                        worker.submit_frame(PendingFrame {
                             source_ts_ms: frame.meta.ts_ms,
                             width: frame.meta.width,
                             height: frame.meta.height,
                             pixel_format: frame.pixel_format.clone(),
+                            raw_rgba: raw_rgba.clone(),
                             png_bytes: preview_png.clone(),
                         });
                     }
@@ -1394,4 +1413,11 @@ pub(crate) fn spawn_window_capture_monitor(
             }
         }
     });
+}
+#[cfg(windows)]
+struct WgcCapturedFrame {
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    png: Vec<u8>,
 }

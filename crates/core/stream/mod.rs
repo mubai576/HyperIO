@@ -410,12 +410,18 @@ pub fn apply_remote_window_stream_frame(frame: EncodedFrameMeta, bytes: &[u8]) {
 
     let now = now_ms();
     update_remote_surface(&frame.session_id, |surface| {
-        if let Some(data_url) = data_url.clone() {
-            surface.preview_data_url = Some(data_url);
+        if data_url.is_some() {
             surface.latest_frame_resource_id = Some(frame.frame_id.clone());
+        }
+        if frame.codec == StreamCodec::PngPreview
+            && let Some(data_url) = data_url.clone()
+        {
+            surface.preview_data_url = Some(data_url);
         }
         surface.playback_state.active_path = if bytes.is_empty() {
             WindowStreamActivePath::Fallback
+        } else if frame.codec == StreamCodec::H265 {
+            WindowStreamActivePath::NativeStreaming
         } else {
             WindowStreamActivePath::WebviewPreview
         };
@@ -1028,7 +1034,8 @@ fn now_ms() -> u64 {
 mod tests {
     use super::{
         apply_remote_window_stream_frame, apply_remote_window_stream_start,
-        get_remote_window_frame_resource, remote_surface_visible_size,
+        get_remote_window_frame_resource, list_remote_window_stream_surfaces,
+        remote_surface_visible_size,
         remove_remote_window_stream_surface, EncodedFrameMeta, RemoteWindowStreamSurface,
         StreamCodec, StreamQualityProfile, WindowStreamActivePath, WindowStreamPlaybackState,
     };
@@ -1130,5 +1137,70 @@ mod tests {
         assert_eq!(resource.codec, StreamCodec::PngPreview);
         assert_eq!(resource.bytes_len, 4);
         assert!(resource.data_url.starts_with("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn h265_frame_keeps_preview_surface_and_switches_path_to_native() {
+        let session_id = "remote-h265-keeps-preview";
+        remove_remote_window_stream_surface(session_id);
+        apply_remote_window_stream_start(
+            session_id,
+            WindowStreamPlaybackState {
+                active_path: WindowStreamActivePath::WebviewPreview,
+                negotiated_codec: StreamCodec::PngPreview,
+                target_fps: 60,
+                negotiated_fps: 60,
+                quality_profile: StreamQualityProfile::Balanced,
+                frame_width: 640,
+                frame_height: 360,
+                pixel_format: "png".to_string(),
+                latency_mode: "low_latency".to_string(),
+                supports_native_streaming: false,
+                native_encoder_state: "disabled".to_string(),
+                native_encoder_reason: None,
+                fallback_reason: None,
+            },
+        );
+
+        let preview_frame = EncodedFrameMeta {
+            session_id: session_id.to_string(),
+            frame_id: format!("{session_id}:preview"),
+            codec: StreamCodec::PngPreview,
+            ts_ms: 10,
+            source_ts_ms: 5,
+            width: 32,
+            height: 18,
+            bytes_len: 4,
+            key_frame: true,
+            dropped_old_frames: 0,
+        };
+        apply_remote_window_stream_frame(preview_frame, &[1, 2, 3, 4]);
+
+        let h265_frame = EncodedFrameMeta {
+            session_id: session_id.to_string(),
+            frame_id: format!("{session_id}:h265"),
+            codec: StreamCodec::H265,
+            ts_ms: 20,
+            source_ts_ms: 15,
+            width: 32,
+            height: 18,
+            bytes_len: 4,
+            key_frame: true,
+            dropped_old_frames: 0,
+        };
+        apply_remote_window_stream_frame(h265_frame.clone(), &[5, 6, 7, 8]);
+
+        let surface = list_remote_window_stream_surfaces()
+            .into_iter()
+            .find(|surface| surface.session_id == session_id)
+            .unwrap();
+        assert!(surface.preview_data_url.unwrap().starts_with("data:image/png;base64,"));
+        assert_eq!(surface.playback_state.active_path, WindowStreamActivePath::NativeStreaming);
+        assert_eq!(surface.playback_state.negotiated_codec, StreamCodec::H265);
+        assert_eq!(surface.latest_frame_resource_id, Some(h265_frame.frame_id.clone()));
+
+        let resource = get_remote_window_frame_resource(&h265_frame.frame_id).unwrap();
+        assert_eq!(resource.codec, StreamCodec::H265);
+        assert!(resource.data_url.starts_with("data:video/h265;base64,"));
     }
 }

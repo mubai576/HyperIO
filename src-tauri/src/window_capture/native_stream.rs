@@ -1,17 +1,20 @@
+use std::mem::ManuallyDrop;
 use std::sync::{Arc, Condvar, Mutex};
 
 use HyperIO as hyperio;
 use windows::core::GUID;
 use windows::Win32::Media::MediaFoundation::{
-    IMFActivate, IMFMediaType, IMFTransform, MF_VERSION, MF_MT_ALL_SAMPLES_INDEPENDENT,
-    MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE,
-    MF_MT_MAJOR_TYPE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MFMediaType_Video, MFShutdown,
-    MFSTARTUP_LITE, MFStartup, MFT_ENUM_FLAG, MFT_ENUM_FLAG_HARDWARE,
+    IMFActivate, IMFMediaBuffer, IMFMediaType, IMFSample, IMFTransform, MFCreateMemoryBuffer,
+    MFCreateSample, MF_VERSION, MF_E_TRANSFORM_NEED_MORE_INPUT, MF_E_TRANSFORM_STREAM_CHANGE,
+    MF_MT_ALL_SAMPLES_INDEPENDENT, MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
+    MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE,
+    MFMediaType_Video, MFShutdown, MFSTARTUP_LITE, MFStartup, MFT_ENUM_FLAG, MFT_ENUM_FLAG_HARDWARE,
     MFT_ENUM_FLAG_SYNCMFT, MFT_MESSAGE_COMMAND_FLUSH, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,
     MFT_MESSAGE_NOTIFY_END_STREAMING, MFT_MESSAGE_NOTIFY_START_OF_STREAM,
-    MFT_REGISTER_TYPE_INFO, MFT_CATEGORY_VIDEO_ENCODER, MFVideoFormat_ARGB32,
-    MFVideoFormat_HEVC, MFVideoFormat_NV12, MFVideoInterlace_Progressive, MFTEnum2,
-    MFCreateMediaType,
+    MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES,
+    MFT_OUTPUT_STREAM_PROVIDES_SAMPLES, MFT_REGISTER_TYPE_INFO, MFT_CATEGORY_VIDEO_ENCODER,
+    MFVideoFormat_ARGB32, MFVideoFormat_HEVC, MFVideoFormat_NV12,
+    MFVideoInterlace_Progressive, MFTEnum2, MFCreateMediaType,
 };
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED};
 
@@ -30,6 +33,7 @@ pub(crate) struct PendingFrame {
     pub width: u32,
     pub height: u32,
     pub pixel_format: String,
+    pub raw_rgba: Vec<u8>,
     pub png_bytes: Vec<u8>,
 }
 
@@ -96,6 +100,12 @@ struct EncoderStreamIds {
     output: u32,
 }
 
+#[derive(Clone, Copy)]
+enum EncoderInputFormat {
+    Argb32,
+    Nv12,
+}
+
 struct ImfPlatformGuard {
     should_uninitialize: bool,
     mf_started: bool,
@@ -103,11 +113,13 @@ struct ImfPlatformGuard {
 
 struct ImfHevcEncoderSession {
     transform: IMFTransform,
+    stream_ids: EncoderStreamIds,
     width: u32,
     height: u32,
     target_fps: u32,
     bitrate: u32,
     input_subtype: GUID,
+    input_format: EncoderInputFormat,
     _platform: ImfPlatformGuard,
 }
 
@@ -131,7 +143,7 @@ pub(crate) fn spawn_native_stream_worker(
 }
 
 impl NativeStreamWorkerHandle {
-    pub(crate) fn submit_png_frame(&self, frame: PendingFrame) {
+    pub(crate) fn submit_frame(&self, frame: PendingFrame) {
         let Ok(mut state) = self.shared.mutex.lock() else {
             return;
         };
@@ -218,6 +230,7 @@ impl ImfHevcEncoderSession {
 
         let (input_type, input_subtype) =
             choose_input_type(&transform, stream_ids.input, width, height, target_fps)?;
+        let input_format = encoder_input_format(input_subtype)?;
         unsafe { transform.SetInputType(stream_ids.input, &input_type, 0) }
             .map_err(|error| format!("set_input_type_failed:{error}"))?;
 
@@ -230,11 +243,13 @@ impl ImfHevcEncoderSession {
 
         Ok(Self {
             transform,
+            stream_ids,
             width,
             height,
             target_fps,
             bitrate,
             input_subtype,
+            input_format,
             _platform: platform,
         })
     }
@@ -245,7 +260,7 @@ impl ImfHevcEncoderSession {
 
     fn status_reason(&self) -> String {
         format!(
-            "native_encoder_initialized:{}:{}x{}@{}fps:{}bps; frame_submission_not_implemented",
+            "native_encoder_initialized:{}:{}x{}@{}fps:{}bps",
             guid_label(&self.input_subtype),
             self.width,
             self.height,
@@ -253,12 +268,55 @@ impl ImfHevcEncoderSession {
             self.bitrate
         )
     }
+
+    fn encode_frame(&mut self, frame: &PendingFrame) -> Result<Option<Vec<u8>>, String> {
+        let sample_duration_hns = 10_000_000i64 / i64::from(self.target_fps.max(1));
+        let sample_time_hns = i64::try_from(frame.source_ts_ms)
+            .unwrap_or(i64::MAX / 10_000)
+            .saturating_mul(10_000);
+        let input_bytes = match self.input_format {
+            EncoderInputFormat::Argb32 => rgba_to_argb32_bytes(&frame.raw_rgba),
+            EncoderInputFormat::Nv12 => rgba_to_nv12_bytes(&frame.raw_rgba, frame.width, frame.height)?,
+        };
+
+        let sample = create_input_sample(
+            &input_bytes,
+            sample_time_hns,
+            sample_duration_hns,
+        )?;
+        unsafe { self.transform.ProcessInput(self.stream_ids.input, &sample, 0) }
+            .map_err(|error| format!("process_input_failed:{error}"))?;
+
+        drain_output_packet(self, frame)
+    }
 }
 
 impl Drop for ImfHevcEncoderSession {
     fn drop(&mut self) {
         let _ = unsafe { self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0) };
         let _ = unsafe { self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0) };
+    }
+}
+
+fn build_preview_packet(
+    config: &NativeStreamWorkerConfig,
+    frame: &PendingFrame,
+) -> NativeEncodedPacket {
+    NativeEncodedPacket {
+        meta: hyperio::stream::EncodedFrameMeta {
+            session_id: config.session_id.clone(),
+            frame_id: format!("{}:{}", config.session_id, frame.source_ts_ms),
+            codec: hyperio::stream::StreamCodec::PngPreview,
+            ts_ms: now_ms(),
+            source_ts_ms: frame.source_ts_ms,
+            width: frame.width,
+            height: frame.height,
+            bytes_len: frame.png_bytes.len(),
+            key_frame: true,
+            dropped_old_frames: 0,
+        },
+        pixel_format: frame.pixel_format.clone(),
+        bytes: frame.png_bytes.clone(),
     }
 }
 
@@ -287,26 +345,42 @@ fn worker_loop(shared: Arc<SharedState>, config: NativeStreamWorkerConfig) {
             continue;
         };
 
-        let encoder_status =
+        let mut encoder_status =
             ensure_native_encoder_session(&config, &frame, &mut encoder_session);
-        let codec = hyperio::stream::StreamCodec::PngPreview;
-
-        let packet = NativeEncodedPacket {
-            meta: hyperio::stream::EncodedFrameMeta {
-                session_id: config.session_id.clone(),
-                frame_id: format!("{}:{}", config.session_id, frame.source_ts_ms),
-                codec,
-                ts_ms: now_ms(),
-                source_ts_ms: frame.source_ts_ms,
-                width: frame.width,
-                height: frame.height,
-                bytes_len: frame.png_bytes.len(),
-                key_frame: true,
-                dropped_old_frames: 0,
-            },
-            pixel_format: frame.pixel_format.clone(),
-            bytes: frame.png_bytes,
-        };
+        let mut packet = build_preview_packet(&config, &frame);
+        if let Some(session) = encoder_session.as_mut() {
+            match session.encode_frame(&frame) {
+                Ok(Some(bytes)) if !bytes.is_empty() => {
+                    packet = NativeEncodedPacket {
+                        meta: hyperio::stream::EncodedFrameMeta {
+                            session_id: config.session_id.clone(),
+                            frame_id: format!("{}:{}", config.session_id, frame.source_ts_ms),
+                            codec: hyperio::stream::StreamCodec::H265,
+                            ts_ms: now_ms(),
+                            source_ts_ms: frame.source_ts_ms,
+                            width: frame.width,
+                            height: frame.height,
+                            bytes_len: bytes.len(),
+                            key_frame: true,
+                            dropped_old_frames: 0,
+                        },
+                        pixel_format: "h265_annexb".to_string(),
+                        bytes,
+                    };
+                    encoder_status.state = "native_encoding_active".to_string();
+                    if let Some(session) = encoder_session.as_ref() {
+                        encoder_status.reason = Some(session.status_reason());
+                    }
+                }
+                Ok(Some(_)) | Ok(None) => {}
+                Err(error) => {
+                    log_native_event(&format!(
+                        "[stream-native] event=encode_frame session={} state=failed size={}x{} fps={} reason={}",
+                        config.session_id, frame.width, frame.height, config.preferred_target_fps, error
+                    ));
+                }
+            }
+        }
 
         let Ok(mut state) = shared.mutex.lock() else {
             return;
@@ -383,6 +457,232 @@ fn ensure_native_encoder_session(
             }
         }
     }
+}
+
+fn encoder_input_format(subtype: GUID) -> Result<EncoderInputFormat, String> {
+    if subtype == MFVideoFormat_ARGB32 {
+        Ok(EncoderInputFormat::Argb32)
+    } else if subtype == MFVideoFormat_NV12 {
+        Ok(EncoderInputFormat::Nv12)
+    } else {
+        Err(format!("unsupported_input_subtype:{subtype:?}"))
+    }
+}
+
+fn create_input_sample(
+    bytes: &[u8],
+    sample_time_hns: i64,
+    sample_duration_hns: i64,
+) -> Result<IMFSample, String> {
+    let buffer = unsafe { MFCreateMemoryBuffer(bytes.len() as u32) }
+        .map_err(|error| format!("create_input_buffer_failed:{error}"))?;
+    copy_bytes_to_buffer(&buffer, bytes)?;
+
+    let sample = unsafe { MFCreateSample() }
+        .map_err(|error| format!("create_input_sample_failed:{error}"))?;
+    unsafe { sample.AddBuffer(&buffer) }
+        .map_err(|error| format!("input_sample_add_buffer_failed:{error}"))?;
+    unsafe { sample.SetSampleTime(sample_time_hns) }
+        .map_err(|error| format!("set_sample_time_failed:{error}"))?;
+    unsafe { sample.SetSampleDuration(sample_duration_hns) }
+        .map_err(|error| format!("set_sample_duration_failed:{error}"))?;
+    Ok(sample)
+}
+
+fn copy_bytes_to_buffer(buffer: &IMFMediaBuffer, bytes: &[u8]) -> Result<(), String> {
+    let mut data = std::ptr::null_mut();
+    unsafe { buffer.Lock(&mut data, None, None) }
+        .map_err(|error| format!("buffer_lock_failed:{error}"))?;
+    if data.is_null() {
+        let _ = unsafe { buffer.Unlock() };
+        return Err("buffer_lock_returned_null".to_string());
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), data, bytes.len());
+    }
+    unsafe { buffer.SetCurrentLength(bytes.len() as u32) }
+        .map_err(|error| format!("buffer_set_length_failed:{error}"))?;
+    unsafe { buffer.Unlock() }.map_err(|error| format!("buffer_unlock_failed:{error}"))?;
+    Ok(())
+}
+
+fn drain_output_packet(
+    session: &mut ImfHevcEncoderSession,
+    frame: &PendingFrame,
+) -> Result<Option<Vec<u8>>, String> {
+    let output_info = unsafe { session.transform.GetOutputStreamInfo(session.stream_ids.output) }
+        .map_err(|error| format!("get_output_stream_info_failed:{error}"))?;
+
+    let sample = if output_info.dwFlags
+        & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0 as u32)
+        == 0
+    {
+        Some(create_output_sample(
+            output_info.cbSize,
+            frame.width,
+            frame.height,
+        )?)
+    } else {
+        None
+    };
+
+    let mut output_buffer = MFT_OUTPUT_DATA_BUFFER {
+        dwStreamID: session.stream_ids.output,
+        pSample: ManuallyDrop::new(sample),
+        dwStatus: 0,
+        pEvents: ManuallyDrop::new(None),
+    };
+    let mut process_status = 0u32;
+    let result = unsafe {
+        session
+            .transform
+            .ProcessOutput(0, std::slice::from_mut(&mut output_buffer), &mut process_status)
+    };
+    match result {
+        Ok(()) => extract_output_bytes(&mut output_buffer),
+        Err(error) if error.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => {
+            cleanup_output_buffer(&mut output_buffer);
+            Ok(None)
+        }
+        Err(error) if error.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
+            cleanup_output_buffer(&mut output_buffer);
+            Err(format!("process_output_stream_change:{error}"))
+        }
+        Err(error) => {
+            cleanup_output_buffer(&mut output_buffer);
+            Err(format!("process_output_failed:{error}"))
+        }
+    }
+}
+
+fn create_output_sample(
+    suggested_size: u32,
+    width: u32,
+    height: u32,
+) -> Result<IMFSample, String> {
+    let fallback_size = width
+        .saturating_mul(height)
+        .max(1_048_576);
+    let buffer_size = suggested_size.max(fallback_size);
+    let buffer = unsafe { MFCreateMemoryBuffer(buffer_size) }
+        .map_err(|error| format!("create_output_buffer_failed:{error}"))?;
+    let sample = unsafe { MFCreateSample() }
+        .map_err(|error| format!("create_output_sample_failed:{error}"))?;
+    unsafe { sample.AddBuffer(&buffer) }
+        .map_err(|error| format!("output_sample_add_buffer_failed:{error}"))?;
+    Ok(sample)
+}
+
+fn extract_output_bytes(output_buffer: &mut MFT_OUTPUT_DATA_BUFFER) -> Result<Option<Vec<u8>>, String> {
+    let events = unsafe { ManuallyDrop::take(&mut output_buffer.pEvents) };
+    drop(events);
+    let sample = unsafe { ManuallyDrop::take(&mut output_buffer.pSample) };
+    let Some(sample) = sample else {
+        return Ok(None);
+    };
+    let contiguous = unsafe { sample.ConvertToContiguousBuffer() }
+        .map_err(|error| format!("output_contiguous_buffer_failed:{error}"))?;
+    let current_length = unsafe { contiguous.GetCurrentLength() }
+        .map_err(|error| format!("output_buffer_length_failed:{error}"))?;
+    if current_length == 0 {
+        return Ok(None);
+    }
+
+    let mut data = std::ptr::null_mut();
+    unsafe { contiguous.Lock(&mut data, None, None) }
+        .map_err(|error| format!("output_buffer_lock_failed:{error}"))?;
+    if data.is_null() {
+        let _ = unsafe { contiguous.Unlock() };
+        return Err("output_buffer_lock_returned_null".to_string());
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(data, current_length as usize).to_vec() };
+    unsafe { contiguous.Unlock() }
+        .map_err(|error| format!("output_buffer_unlock_failed:{error}"))?;
+    Ok(Some(bytes))
+}
+
+fn cleanup_output_buffer(output_buffer: &mut MFT_OUTPUT_DATA_BUFFER) {
+    let events = unsafe { ManuallyDrop::take(&mut output_buffer.pEvents) };
+    drop(events);
+    let sample = unsafe { ManuallyDrop::take(&mut output_buffer.pSample) };
+    drop(sample);
+}
+
+fn rgba_to_argb32_bytes(rgba: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(rgba.len());
+    for pixel in rgba.chunks_exact(4) {
+        out.push(pixel[2]);
+        out.push(pixel[1]);
+        out.push(pixel[0]);
+        out.push(pixel[3]);
+    }
+    out
+}
+
+fn rgba_to_nv12_bytes(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
+    let width = usize::try_from(width).map_err(|_| "nv12_width_overflow".to_string())?;
+    let height = usize::try_from(height).map_err(|_| "nv12_height_overflow".to_string())?;
+    if width == 0 || height == 0 {
+        return Err("nv12_empty_frame".to_string());
+    }
+    let expected_len = width
+        .checked_mul(height)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "nv12_rgba_len_overflow".to_string())?;
+    if rgba.len() < expected_len {
+        return Err("nv12_rgba_buffer_too_small".to_string());
+    }
+
+    let y_plane_len = width
+        .checked_mul(height)
+        .ok_or_else(|| "nv12_y_plane_overflow".to_string())?;
+    let uv_plane_len = y_plane_len / 2;
+    let mut out = vec![0u8; y_plane_len + uv_plane_len];
+
+    for y in 0..height {
+        for x in 0..width {
+            let idx = (y * width + x) * 4;
+            let r = rgba[idx] as f32;
+            let g = rgba[idx + 1] as f32;
+            let b = rgba[idx + 2] as f32;
+            let y_value = (0.257 * r + 0.504 * g + 0.098 * b + 16.0)
+                .round()
+                .clamp(0.0, 255.0) as u8;
+            out[y * width + x] = y_value;
+        }
+    }
+
+    for y in (0..height).step_by(2) {
+        for x in (0..width).step_by(2) {
+            let mut sum_u = 0.0;
+            let mut sum_v = 0.0;
+            let mut sample_count = 0.0;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let px = x + dx;
+                    let py = y + dy;
+                    if px >= width || py >= height {
+                        continue;
+                    }
+                    let idx = (py * width + px) * 4;
+                    let r = rgba[idx] as f32;
+                    let g = rgba[idx + 1] as f32;
+                    let b = rgba[idx + 2] as f32;
+                    sum_u += -0.148 * r - 0.291 * g + 0.439 * b + 128.0;
+                    sum_v += 0.439 * r - 0.368 * g - 0.071 * b + 128.0;
+                    sample_count += 1.0;
+                }
+            }
+
+            let uv_index = y_plane_len + (y / 2) * width + x;
+            out[uv_index] = (sum_u / sample_count).round().clamp(0.0, 255.0) as u8;
+            if uv_index + 1 < out.len() {
+                out[uv_index + 1] = (sum_v / sample_count).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+
+    Ok(out)
 }
 
 fn activate_hevc_encoder_transform() -> Result<IMFTransform, String> {
@@ -633,7 +933,7 @@ fn now_ms() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{estimate_hevc_bitrate, pack_ratio};
+    use super::{estimate_hevc_bitrate, pack_ratio, rgba_to_argb32_bytes, rgba_to_nv12_bytes};
 
     #[test]
     fn bitrate_heuristic_prefers_reasonable_hd_defaults() {
@@ -649,5 +949,27 @@ mod tests {
     #[test]
     fn pack_ratio_uses_mf_high_low_layout() {
         assert_eq!(pack_ratio(1920, 1080), 8_246_337_209_400);
+    }
+
+    #[test]
+    fn rgba_to_argb32_reorders_channels_for_mf_input() {
+        assert_eq!(
+            rgba_to_argb32_bytes(&[0x11, 0x22, 0x33, 0x44]),
+            vec![0x33, 0x22, 0x11, 0x44]
+        );
+    }
+
+    #[test]
+    fn rgba_to_nv12_produces_expected_plane_size() {
+        let nv12 = rgba_to_nv12_bytes(
+            &[
+                255, 0, 0, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 255, 255, 255, 255,
+            ],
+            2,
+            2,
+        )
+        .unwrap();
+        assert_eq!(nv12.len(), 6);
     }
 }
