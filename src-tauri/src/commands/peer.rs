@@ -134,6 +134,13 @@ pub(crate) fn get_virtual_cursor_state(
 }
 
 #[tauri::command]
+pub(crate) fn get_input_ownership_state(
+    state: tauri::State<Arc<hyperio::AppState>>,
+) -> hyperio::input::InputOwnershipState {
+    state.input_ownership_state()
+}
+
+#[tauri::command]
 pub(crate) fn set_capture_provider(
     state: tauri::State<Arc<hyperio::AppState>>,
     provider: String,

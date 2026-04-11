@@ -164,14 +164,8 @@ pub(crate) fn virtual_desktop_bounds(app: &tauri::AppHandle) -> Option<DesktopBo
 
     let mut min_x = first.position().x;
     let mut min_y = first.position().y;
-    let mut max_x = first
-        .position()
-        .x
-        .saturating_add(i32::try_from(first.size().width).ok()?);
-    let mut max_y = first
-        .position()
-        .y
-        .saturating_add(i32::try_from(first.size().height).ok()?);
+    let mut max_x = first.position().x.saturating_add(i32::try_from(first.size().width).ok()?);
+    let mut max_y = first.position().y.saturating_add(i32::try_from(first.size().height).ok()?);
 
     for monitor in monitors.iter().skip(1) {
         let width = i32::try_from(monitor.size().width).ok()?;
@@ -199,10 +193,7 @@ pub(crate) fn overlay_display_info(app: &tauri::AppHandle) -> Option<OverlayDisp
     let offset_y = monitor.position().y.saturating_sub(desktop.y);
 
     Some(OverlayDisplayInfo {
-        name: monitor
-            .name()
-            .cloned()
-            .unwrap_or_else(|| "Current Display".to_string()),
+        name: monitor.name().cloned().unwrap_or_else(|| "Current Display".to_string()),
         monitor_width: monitor.size().width,
         monitor_height: monitor.size().height,
         offset_x,

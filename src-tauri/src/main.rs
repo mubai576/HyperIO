@@ -12,13 +12,13 @@ mod window_capture;
 use commands::{
     allow_peer, check_permissions, clear_console_logs, clear_trust, close_window_stream,
     connect_peer, deny_peer, disconnect_peer, get_capture_capabilities, get_capture_provider,
-    get_console_logs, get_input_mode, get_local_display_info, get_overlay_display_info,
-    get_startup_settings, log_console_line,
-    get_virtual_cursor_state, get_window_frame_resource, get_window_stream_preview, list_peers,
+    get_console_logs, get_input_mode, get_input_ownership_state, get_local_display_info,
+    get_overlay_display_info, get_startup_settings, get_virtual_cursor_state,
+    get_window_frame_resource, get_window_stream_preview, list_peers,
     list_remote_window_stream_surfaces, list_streamable_windows, list_window_stream_events,
     list_window_stream_frame_snapshots, list_window_stream_previews, list_window_stream_sessions,
-    move_window_stream_surface, open_logs, open_window_stream, relaunch_as_admin, remove_peer,
-    set_capture_provider, set_controller_layout, set_input_mode, set_launch_on_boot,
+    log_console_line, move_window_stream_surface, open_logs, open_window_stream, relaunch_as_admin,
+    remove_peer, set_capture_provider, set_controller_layout, set_input_mode, set_launch_on_boot,
     set_mouse_report_rate, set_pair_code, set_role, set_run_as_admin, set_silent_start,
     storage_get, storage_get_many, storage_remove, storage_set,
 };
@@ -118,6 +118,7 @@ fn main() {
             get_overlay_display_info,
             set_input_mode,
             get_input_mode,
+            get_input_ownership_state,
             get_virtual_cursor_state,
             set_capture_provider,
             get_capture_provider,
@@ -204,10 +205,8 @@ fn spawn_remote_overlay_sync(app: tauri::AppHandle) {
                     let x = bounds.x.saturating_add(surface.x);
                     let y = bounds.y.saturating_add(surface.y);
                     let _ = window.set_position(PhysicalPosition::new(x, y));
-                    let _ = window.set_size(PhysicalSize::new(
-                        surface.width.max(1),
-                        surface.height.max(1),
-                    ));
+                    let _ = window
+                        .set_size(PhysicalSize::new(surface.width.max(1), surface.height.max(1)));
                 }
             } else if let Some(bounds) = support::virtual_desktop_bounds(&app) {
                 let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
@@ -255,9 +254,7 @@ fn spawn_remote_overlay_sync(app: tauri::AppHandle) {
                 );
                 if signature != last_overlay_signature {
                     last_overlay_signature = signature.clone();
-                    hyperio::core::log::append_console_log_line(&format!(
-                        "[overlay] {signature}"
-                    ));
+                    hyperio::core::log::append_console_log_line(&format!("[overlay] {signature}"));
                 }
             }
 

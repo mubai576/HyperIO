@@ -166,6 +166,7 @@ pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::A
         local_w: 0,
         local_h: 0,
         cursor: VirtualCursor::new(),
+        arbiter: hyperio::input::InputArbiter::new(),
         remote_active: false,
         active_peer_id: None,
         active_peer_origin_x: 0,
@@ -176,6 +177,7 @@ pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::A
         app_state: state.clone(),
     }));
     state.update_virtual_cursor(0.0, 0.0, false, false);
+    state.set_input_ownership_state(hyperio::input::InputOwnershipState::default());
 
     let hwnd = match window.hwnd() {
         Ok(h) => h.0 as windows_sys::Win32::Foundation::HWND,

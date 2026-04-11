@@ -117,6 +117,7 @@ pub struct AppState {
     input_mode: std::sync::RwLock<InputMode>,
     capture_provider: std::sync::RwLock<stream::CaptureProvider>,
     virtual_cursor_state: std::sync::RwLock<VirtualCursorState>,
+    input_ownership_state: std::sync::RwLock<input::InputOwnershipState>,
     window_stream_sessions: std::sync::RwLock<Vec<WindowStreamSession>>,
     controller_layout: std::sync::Arc<
         std::sync::RwLock<std::collections::HashMap<String, VirtualDisplayPosition>>,
@@ -134,6 +135,7 @@ impl Clone for AppState {
             input_mode: std::sync::RwLock::new(self.input_mode()),
             capture_provider: std::sync::RwLock::new(self.capture_provider()),
             virtual_cursor_state: std::sync::RwLock::new(self.virtual_cursor_state()),
+            input_ownership_state: std::sync::RwLock::new(self.input_ownership_state()),
             window_stream_sessions: std::sync::RwLock::new(self.window_stream_sessions()),
             controller_layout: self.controller_layout.clone(),
         }
@@ -262,6 +264,16 @@ impl AppState {
             visible: false,
             remote_active: false,
         })
+    }
+
+    pub fn set_input_ownership_state(&self, next: input::InputOwnershipState) {
+        if let Ok(mut state) = self.input_ownership_state.write() {
+            *state = next;
+        }
+    }
+
+    pub fn input_ownership_state(&self) -> input::InputOwnershipState {
+        self.input_ownership_state.read().map(|state| state.clone()).unwrap_or_default()
     }
 
     pub fn open_window_stream(
@@ -477,6 +489,10 @@ impl AppState {
         Some((position.x, position.y, screen_w, screen_h))
     }
 
+    pub fn virtual_peer_bounds(&self, peer_id: &str) -> Option<(i32, i32, u32, u32)> {
+        self.virtual_peer_display_bounds(peer_id)
+    }
+
     fn pick_window_stream_host_peer(
         &self,
         x: i32,
@@ -670,6 +686,7 @@ pub fn start_backend() -> AppState {
             visible: false,
             remote_active: false,
         }),
+        input_ownership_state: std::sync::RwLock::new(input::InputOwnershipState::default()),
         window_stream_sessions: std::sync::RwLock::new(Vec::new()),
         controller_layout: std::sync::Arc::new(std::sync::RwLock::new(
             std::collections::HashMap::new(),

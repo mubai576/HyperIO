@@ -1,6 +1,9 @@
 // Input capture/inject (Windows only for now)
 
+mod arbiter;
+
 use crate::net::protocol::InputPayload;
+pub use arbiter::{DragSessionState, InputArbiter, InputOwnershipState, InputPhase};
 use std::sync::{Mutex, OnceLock};
 const KIND_MOUSE_MOVE_REL: &str = "mouse_move_rel";
 const KIND_MOUSE_BUTTON: &str = "mouse_button";

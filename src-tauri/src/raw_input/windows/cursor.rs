@@ -6,6 +6,7 @@ pub(super) struct RawState {
     pub(super) local_w: i32,
     pub(super) local_h: i32,
     pub(super) cursor: VirtualCursor,
+    pub(super) arbiter: hyperio::input::InputArbiter,
     pub(super) remote_active: bool,
     pub(super) active_peer_id: Option<String>,
     pub(super) active_peer_origin_x: i32,
