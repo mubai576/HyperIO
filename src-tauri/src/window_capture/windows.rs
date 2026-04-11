@@ -1131,8 +1131,9 @@ pub(crate) fn spawn_window_capture_monitor(
             }
 
             let worker_signature = format!(
-                "{:?}:{}:{}",
+                "{:?}:{}:{}:{}",
                 runtime.preferred_codec,
+                runtime.preferred_target_fps,
                 native_caps.native_streaming_ready,
                 native_caps.native_streaming_reason.clone().unwrap_or_default()
             );
@@ -1143,6 +1144,7 @@ pub(crate) fn spawn_window_capture_monitor(
                 native_worker = Some(spawn_native_stream_worker(NativeStreamWorkerConfig {
                     session_id: session_id.clone(),
                     preferred_codec: runtime.preferred_codec,
+                    preferred_target_fps: runtime.preferred_target_fps,
                     native_streaming_ready: native_caps.native_streaming_ready,
                     native_streaming_reason: native_caps.native_streaming_reason.clone(),
                 }));
