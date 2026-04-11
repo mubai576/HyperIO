@@ -28,6 +28,12 @@ function SettingsPageHarness() {
         windows_graphics_capture_supported: false,
         windows_graphics_capture_ready: false,
         windows_graphics_capture_reason: "test",
+        h265_encoder_supported: false,
+        h265_encoder_ready: false,
+        h265_encoder_reason: "test",
+        native_streaming_supported: false,
+        native_streaming_ready: false,
+        native_streaming_reason: "test",
       }}
       captureProviderError={null}
       settingsBusy={false}
@@ -62,6 +68,12 @@ function SettingsPageReadyHarness() {
         windows_graphics_capture_supported: true,
         windows_graphics_capture_ready: true,
         windows_graphics_capture_reason: null,
+        h265_encoder_supported: false,
+        h265_encoder_ready: false,
+        h265_encoder_reason: "test",
+        native_streaming_supported: false,
+        native_streaming_ready: false,
+        native_streaming_reason: "test",
       }}
       captureProviderError={null}
       settingsBusy={false}

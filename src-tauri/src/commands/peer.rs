@@ -30,6 +30,12 @@ pub(crate) struct CaptureCapabilities {
     windows_graphics_capture_supported: bool,
     windows_graphics_capture_ready: bool,
     windows_graphics_capture_reason: Option<String>,
+    h265_encoder_supported: bool,
+    h265_encoder_ready: bool,
+    h265_encoder_reason: Option<String>,
+    native_streaming_supported: bool,
+    native_streaming_ready: bool,
+    native_streaming_reason: Option<String>,
 }
 
 #[tauri::command]
@@ -169,6 +175,7 @@ pub(crate) fn get_capture_provider(state: tauri::State<Arc<hyperio::AppState>>) 
 pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
     let supported = crate::window_capture::windows_graphics_capture_supported();
     let ready = crate::window_capture::windows_graphics_capture_ready();
+    let native = crate::window_capture::native_stream_capabilities();
     CaptureCapabilities {
         windows_graphics_capture_supported: supported,
         windows_graphics_capture_ready: ready,
@@ -179,6 +186,12 @@ pub(crate) fn get_capture_capabilities() -> CaptureCapabilities {
         } else {
             None
         },
+        h265_encoder_supported: native.h265_encoder_supported,
+        h265_encoder_ready: native.h265_encoder_ready,
+        h265_encoder_reason: native.h265_encoder_reason,
+        native_streaming_supported: native.native_streaming_supported,
+        native_streaming_ready: native.native_streaming_ready,
+        native_streaming_reason: native.native_streaming_reason,
     }
 }
 

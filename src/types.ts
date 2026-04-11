@@ -26,6 +26,12 @@ export type CaptureCapabilities = {
   windows_graphics_capture_supported: boolean;
   windows_graphics_capture_ready: boolean;
   windows_graphics_capture_reason?: string | null;
+  h265_encoder_supported: boolean;
+  h265_encoder_ready: boolean;
+  h265_encoder_reason?: string | null;
+  native_streaming_supported: boolean;
+  native_streaming_ready: boolean;
+  native_streaming_reason?: string | null;
 };
 
 export type LocalDisplayInfo = {

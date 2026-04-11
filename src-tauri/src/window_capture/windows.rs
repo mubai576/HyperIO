@@ -7,6 +7,16 @@ use base64::Engine;
 use image::codecs::png::PngEncoder;
 use image::{ColorType, ImageEncoder};
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct NativeStreamCapabilities {
+    pub h265_encoder_supported: bool,
+    pub h265_encoder_ready: bool,
+    pub h265_encoder_reason: Option<String>,
+    pub native_streaming_supported: bool,
+    pub native_streaming_ready: bool,
+    pub native_streaming_reason: Option<String>,
+}
+
 #[derive(Clone, serde::Serialize)]
 pub(crate) struct WindowStreamPreview {
     pub session_id: String,
@@ -182,6 +192,75 @@ pub(crate) fn windows_graphics_capture_supported() -> bool {
 
 pub(crate) fn windows_graphics_capture_ready() -> bool {
     windows_graphics_capture_supported()
+}
+
+fn dll_available(name: &str) -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::LibraryLoader::LoadLibraryW;
+
+    static CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<String, bool>>> =
+        OnceLock::new();
+
+    if let Some(value) = CACHE
+        .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(name).copied())
+    {
+        return value;
+    }
+
+    let wide = OsStr::new(name)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<u16>>();
+    let handle = unsafe { LoadLibraryW(wide.as_ptr()) };
+    let available = !handle.is_null();
+    if let Ok(mut cache) = CACHE
+        .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        .lock()
+    {
+        cache.insert(name.to_string(), available);
+    }
+    available
+}
+
+pub(crate) fn native_stream_capabilities() -> NativeStreamCapabilities {
+    let wgc_supported = windows_graphics_capture_supported();
+    let wgc_ready = windows_graphics_capture_ready();
+    let mf_platform_available = dll_available("mfplat.dll");
+    let hevc_encoder_available = dll_available("mfh265enc.dll");
+
+    let h265_encoder_supported = mf_platform_available && hevc_encoder_available;
+    let h265_encoder_ready = h265_encoder_supported;
+    let h265_encoder_reason = if !mf_platform_available {
+        Some("media_foundation_platform_missing".to_string())
+    } else if !hevc_encoder_available {
+        Some("hevc_encoder_dll_missing".to_string())
+    } else {
+        None
+    };
+
+    let native_streaming_supported = wgc_supported && h265_encoder_supported;
+    let native_streaming_ready = wgc_ready && h265_encoder_ready;
+    let native_streaming_reason = if !wgc_supported {
+        Some("wgc_not_supported_on_this_system".to_string())
+    } else if !wgc_ready {
+        Some("wgc_backend_not_ready".to_string())
+    } else {
+        h265_encoder_reason.clone()
+    };
+
+    NativeStreamCapabilities {
+        h265_encoder_supported,
+        h265_encoder_ready,
+        h265_encoder_reason,
+        native_streaming_supported,
+        native_streaming_ready,
+        native_streaming_reason,
+    }
 }
 
 fn try_create_wgc_capture_item(
@@ -894,6 +973,7 @@ pub(crate) fn spawn_window_capture_monitor(
         let mut last_stream_signature = String::new();
         loop {
             let loop_started_at_ms = now_ms();
+            let native_caps = native_stream_capabilities();
             let Some(runtime) = hyperio::stream::get_window_stream_runtime(&session_id) else {
                 remove_window_stream_preview(&session_id);
                 return;
@@ -919,11 +999,26 @@ pub(crate) fn spawn_window_capture_monitor(
                             frame.bytes_len,
                         );
                     }
-                    let runtime = match hyperio::stream::submit_captured_frame(&session_id, frame.clone())
+                    let mut runtime = match hyperio::stream::submit_captured_frame(&session_id, frame.clone())
                     {
                         Some(runtime) => runtime,
                         None => continue,
                     };
+                    let mut playback_state = runtime.playback_state.clone();
+                    playback_state.supports_native_streaming = native_caps.native_streaming_ready;
+                    if playback_state.active_path != hyperio::stream::WindowStreamActivePath::NativeStreaming
+                    {
+                        playback_state.fallback_reason = if native_caps.native_streaming_ready {
+                            Some("native_encoder_probe_ready_preview_fallback_active".to_string())
+                        } else {
+                            native_caps.native_streaming_reason.clone()
+                        };
+                    }
+                    runtime = hyperio::stream::update_window_stream_playback_state(
+                        &session_id,
+                        playback_state,
+                    )
+                    .unwrap_or(runtime);
                     if let Some(session) = state.get_window_stream_session(&session_id) {
                         if session.host_peer_id.is_empty() {
                             let elapsed_ms = now_ms().saturating_sub(loop_started_at_ms);

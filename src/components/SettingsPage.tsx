@@ -234,6 +234,19 @@ export function SettingsPage(props: SettingsPageProps) {
                       : ""
                   }`}
           </div>
+          <div className="setting-note">
+            Native H.265{" "}
+            {captureCapabilities.native_streaming_supported &&
+            captureCapabilities.native_streaming_ready
+              ? "ready"
+              : captureCapabilities.native_streaming_supported
+                ? "supported_but_not_ready"
+                : `unavailable${
+                    captureCapabilities.native_streaming_reason
+                      ? ` (${captureCapabilities.native_streaming_reason})`
+                      : ""
+                  }`}
+          </div>
           {captureProviderError ? (
             <div className="inline-error">{captureProviderError}</div>
           ) : null}

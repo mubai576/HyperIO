@@ -5,9 +5,21 @@ mod windows;
 pub(crate) use windows::{
     WindowFrameResource, WindowStreamFrameSnapshot, WindowStreamPreview,
     clear_window_stream_preview, get_frame_resource, get_window_stream_preview,
+    native_stream_capabilities,
     list_window_stream_frame_snapshots, list_window_stream_previews, spawn_window_capture_monitor,
     windows_graphics_capture_ready, windows_graphics_capture_supported,
 };
+
+#[cfg(not(windows))]
+#[derive(Clone, serde::Serialize)]
+pub(crate) struct NativeStreamCapabilities {
+    pub h265_encoder_supported: bool,
+    pub h265_encoder_ready: bool,
+    pub h265_encoder_reason: Option<String>,
+    pub native_streaming_supported: bool,
+    pub native_streaming_ready: bool,
+    pub native_streaming_reason: Option<String>,
+}
 
 #[cfg(not(windows))]
 pub(crate) fn spawn_window_capture_monitor(
@@ -84,4 +96,16 @@ pub(crate) fn windows_graphics_capture_supported() -> bool {
 #[cfg(not(windows))]
 pub(crate) fn windows_graphics_capture_ready() -> bool {
     false
+}
+
+#[cfg(not(windows))]
+pub(crate) fn native_stream_capabilities() -> NativeStreamCapabilities {
+    NativeStreamCapabilities {
+        h265_encoder_supported: false,
+        h265_encoder_ready: false,
+        h265_encoder_reason: Some("windows_only".to_string()),
+        native_streaming_supported: false,
+        native_streaming_ready: false,
+        native_streaming_reason: Some("windows_only".to_string()),
+    }
 }

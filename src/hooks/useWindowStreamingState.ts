@@ -32,6 +32,12 @@ export function useWindowStreamingState() {
       windows_graphics_capture_supported: false,
       windows_graphics_capture_ready: false,
       windows_graphics_capture_reason: null,
+      h265_encoder_supported: false,
+      h265_encoder_ready: false,
+      h265_encoder_reason: null,
+      native_streaming_supported: false,
+      native_streaming_ready: false,
+      native_streaming_reason: null,
     });
   const [captureProviderError, setCaptureProviderError] = useState<
     string | null
@@ -100,6 +106,12 @@ export function useWindowStreamingState() {
             windows_graphics_capture_supported: false,
             windows_graphics_capture_ready: false,
             windows_graphics_capture_reason: "capability_probe_failed",
+            h265_encoder_supported: false,
+            h265_encoder_ready: false,
+            h265_encoder_reason: "capability_probe_failed",
+            native_streaming_supported: false,
+            native_streaming_ready: false,
+            native_streaming_reason: "capability_probe_failed",
           });
         }
       });

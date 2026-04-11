@@ -33,6 +33,12 @@ describe("useWindowStreamingState", () => {
           windows_graphics_capture_supported: true,
           windows_graphics_capture_ready: true,
           windows_graphics_capture_reason: null,
+          h265_encoder_supported: false,
+          h265_encoder_ready: false,
+          h265_encoder_reason: "test_probe",
+          native_streaming_supported: false,
+          native_streaming_ready: false,
+          native_streaming_reason: "test_probe",
         });
       }
       if (command === "set_input_mode" || command === "set_capture_provider") {
