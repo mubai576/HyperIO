@@ -52,6 +52,14 @@ pub struct LocalDisplayInfo {
     pub name: String,
     pub screen_w: Option<u32>,
     pub screen_h: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin_x: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin_y: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desktop_w: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desktop_h: Option<u32>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -133,6 +141,42 @@ impl Clone for AppState {
 }
 
 impl AppState {
+    fn hydrate_window_stream_session(
+        &self,
+        mut session: WindowStreamSession,
+    ) -> WindowStreamSession {
+        if let Some(runtime) = stream::get_window_stream_runtime(&session.session_id) {
+            session.stream_state = runtime.state;
+            session.started_at_ms = runtime.started_at_ms;
+            session.last_frame_ts_ms = runtime.last_frame_ts_ms;
+            session.frame_count = runtime.frame_count;
+            session.error = runtime.error;
+            if runtime.source_width > 0 {
+                session.width = runtime.source_width;
+            }
+            if runtime.source_height > 0 {
+                session.height = runtime.source_height;
+            }
+            session.source_x = runtime.source_x;
+            session.source_y = runtime.source_y;
+            session.minimized = runtime.minimized;
+            session.capture_provider = runtime.capture_provider;
+            session.effective_capture_provider = runtime.effective_capture_provider;
+            session.capture_backend = runtime.capture_backend;
+            session.pixel_format = runtime.pixel_format;
+            session.bytes_len = runtime.bytes_len;
+            session.preview_available = runtime.preview_available;
+            session.preview_updated_at_ms = runtime.preview_updated_at_ms;
+            session.fallback_reason = runtime.fallback_reason;
+            session.first_frame_latency_ms = runtime.first_frame_latency_ms;
+            session.last_capture_started_at_ms = runtime.last_capture_started_at_ms;
+            session.last_capture_duration_ms = runtime.last_capture_duration_ms;
+            session.consecutive_fallback_count = runtime.consecutive_fallback_count;
+            session.last_capture_error = runtime.last_capture_error;
+        }
+        session
+    }
+
     pub fn set_pair_code(&self, code: &str) -> Result<(), &'static str> {
         if core::crypto::update_pair_code_hash(&self.pair_code_hash, code) {
             Ok(())
@@ -315,7 +359,11 @@ impl AppState {
 
     pub fn get_window_stream_session(&self, session_id: &str) -> Option<WindowStreamSession> {
         self.window_stream_sessions.read().ok().and_then(|sessions| {
-            sessions.iter().find(|item| item.session_id == session_id).cloned()
+            sessions
+                .iter()
+                .find(|item| item.session_id == session_id)
+                .cloned()
+                .map(|session| self.hydrate_window_stream_session(session))
         })
     }
 
@@ -334,7 +382,7 @@ impl AppState {
     pub fn build_remote_window_stream_payload(
         &self,
         session: &WindowStreamSession,
-        preview_data_url: Option<String>,
+        preview: Option<crate::stream::RemotePreviewFrame>,
     ) -> Option<net::protocol::WindowStreamSurfacePayload> {
         let (display_x, display_y, display_w, display_h) =
             self.virtual_peer_display_bounds(&session.host_peer_id)?;
@@ -353,6 +401,47 @@ impl AppState {
         let crop_y = (intersection_top - session.y).max(0) as u32;
         let crop_width = (intersection_right - intersection_left).max(1) as u32;
         let crop_height = (intersection_bottom - intersection_top).max(1) as u32;
+        let preview = preview.unwrap_or(crate::stream::RemotePreviewFrame {
+            data_url: None,
+            width: session.width.max(1),
+            height: session.height.max(1),
+        });
+        let frame_width = preview.width.max(1);
+        let frame_height = preview.height.max(1);
+        let frame_crop_x = ((crop_x as u64).saturating_mul(frame_width as u64)
+            / session.width.max(1) as u64) as u32;
+        let frame_crop_y = ((crop_y as u64).saturating_mul(frame_height as u64)
+            / session.height.max(1) as u64) as u32;
+        let frame_crop_width = ((crop_width as u64).saturating_mul(frame_width as u64)
+            / session.width.max(1) as u64)
+            .max(1) as u32;
+        let frame_crop_height = ((crop_height as u64).saturating_mul(frame_height as u64)
+            / session.height.max(1) as u64)
+            .max(1) as u32;
+
+        crate::logln!(
+            "[stream] remote_surface session={} host={} window=({},{} {}x{}) frame={}x{} display=({},{} {}x{}) crop_window=({},{} {}x{}) crop_frame=({},{} {}x{})",
+            session.session_id,
+            session.host_peer_id,
+            session.x,
+            session.y,
+            session.width,
+            session.height,
+            frame_width,
+            frame_height,
+            display_x,
+            display_y,
+            display_w,
+            display_h,
+            crop_x,
+            crop_y,
+            crop_width,
+            crop_height,
+            frame_crop_x,
+            frame_crop_y,
+            frame_crop_width,
+            frame_crop_height
+        );
 
         Some(net::protocol::WindowStreamSurfacePayload {
             session_id: session.session_id.clone(),
@@ -363,12 +452,14 @@ impl AppState {
             y: intersection_top - display_y,
             width: session.width,
             height: session.height,
-            crop_x,
-            crop_y,
-            crop_width,
-            crop_height,
+            frame_width,
+            frame_height,
+            crop_x: frame_crop_x,
+            crop_y: frame_crop_y,
+            crop_width: frame_crop_width,
+            crop_height: frame_crop_height,
             stream_state: format!("{:?}", session.stream_state).to_lowercase(),
-            preview_data_url,
+            preview_data_url: preview.data_url,
             updated_at_ms: now_ms(),
         })
     }
@@ -434,40 +525,7 @@ impl AppState {
                 sessions
                     .iter()
                     .cloned()
-                    .map(|mut session| {
-                        if let Some(runtime) =
-                            stream::get_window_stream_runtime(&session.session_id)
-                        {
-                            session.stream_state = runtime.state;
-                            session.started_at_ms = runtime.started_at_ms;
-                            session.last_frame_ts_ms = runtime.last_frame_ts_ms;
-                            session.frame_count = runtime.frame_count;
-                            session.error = runtime.error;
-                            if runtime.source_width > 0 {
-                                session.width = runtime.source_width;
-                            }
-                            if runtime.source_height > 0 {
-                                session.height = runtime.source_height;
-                            }
-                            session.source_x = runtime.source_x;
-                            session.source_y = runtime.source_y;
-                            session.minimized = runtime.minimized;
-                            session.capture_provider = runtime.capture_provider;
-                            session.effective_capture_provider = runtime.effective_capture_provider;
-                            session.capture_backend = runtime.capture_backend;
-                            session.pixel_format = runtime.pixel_format;
-                            session.bytes_len = runtime.bytes_len;
-                            session.preview_available = runtime.preview_available;
-                            session.preview_updated_at_ms = runtime.preview_updated_at_ms;
-                            session.fallback_reason = runtime.fallback_reason;
-                            session.first_frame_latency_ms = runtime.first_frame_latency_ms;
-                            session.last_capture_started_at_ms = runtime.last_capture_started_at_ms;
-                            session.last_capture_duration_ms = runtime.last_capture_duration_ms;
-                            session.consecutive_fallback_count = runtime.consecutive_fallback_count;
-                            session.last_capture_error = runtime.last_capture_error;
-                        }
-                        session
-                    })
+                    .map(|session| self.hydrate_window_stream_session(session))
                     .collect()
             })
             .unwrap_or_default()
@@ -479,6 +537,10 @@ impl AppState {
             name: self.sessions.local_device_name().to_string(),
             screen_w: if screen_w > 0 { Some(screen_w) } else { None },
             screen_h: if screen_h > 0 { Some(screen_h) } else { None },
+            origin_x: None,
+            origin_y: None,
+            desktop_w: None,
+            desktop_h: None,
         }
     }
 

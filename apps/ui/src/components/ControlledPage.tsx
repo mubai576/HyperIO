@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   LocalDisplayInfo,
@@ -80,11 +80,13 @@ export function ControlledPage({
   removeRecent,
 }: ControlledPageProps) {
   const { showToast } = useToast();
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const [localDisplay, setLocalDisplay] = useState<LocalDisplayInfo>({
     name: "Local",
     screen_w: 1920,
     screen_h: 1080,
   });
+  const [stageSize, setStageSize] = useState({ width: 680, height: 382 });
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
     null
   );
@@ -188,7 +190,8 @@ export function ControlledPage({
   const hasConnectedPeer = activeConnectedPeer != null;
   const displayWidth = localDisplay.screen_w ?? 1920;
   const displayHeight = localDisplay.screen_h ?? 1080;
-  const previewScale = 680 / Math.max(displayWidth, 1);
+  const previewScaleX = stageSize.width / Math.max(displayWidth, 1);
+  const previewScaleY = stageSize.height / Math.max(displayHeight, 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -203,6 +206,29 @@ export function ControlledPage({
 
     return () => {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) {
+      return;
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) {
+        return;
+      }
+      setStageSize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      });
+    });
+    observer.observe(stage);
+
+    return () => {
+      observer.disconnect();
     };
   }, []);
 
@@ -287,43 +313,57 @@ export function ControlledPage({
           <div className="remote-stream-layer">
             <div
               className="remote-stream-stage"
+              ref={stageRef}
               style={{
                 aspectRatio: `${displayWidth} / ${displayHeight}`,
               }}
             >
               <div className="remote-stream-grid" />
-              {remoteWindowStreams.map((surface) => (
-                <div
-                  className="remote-stream-window"
-                  key={surface.session_id}
-                  style={{
-                    left: surface.x * previewScale,
-                    top: surface.y * previewScale,
-                    width: surface.crop_width * previewScale,
-                    height: surface.crop_height * previewScale,
-                  }}
-                >
-                  {surface.preview_data_url ? (
-                    <img
-                      className="remote-stream-window-image"
-                      src={surface.preview_data_url}
-                      alt={surface.title}
-                      draggable={false}
-                      style={{
-                        width: surface.width * previewScale,
-                        height: surface.height * previewScale,
-                        transform: `translate(${-surface.crop_x * previewScale}px, ${-surface.crop_y * previewScale}px)`,
-                      }}
-                    />
-                  ) : (
-                    <div className="remote-stream-empty">No preview</div>
-                  )}
-                  <div className="remote-stream-window-bar">
-                    <span>{surface.app_name}</span>
-                    <span>{surface.title}</span>
+              {remoteWindowStreams.map((surface) => {
+                const safeFrameWidth = Math.max(surface.frame_width, 1);
+                const safeFrameHeight = Math.max(surface.frame_height, 1);
+                const logicalVisibleWidth =
+                  (surface.width * surface.crop_width) / safeFrameWidth;
+                const logicalVisibleHeight =
+                  (surface.height * surface.crop_height) / safeFrameHeight;
+                const logicalCropOffsetX =
+                  (surface.width * surface.crop_x) / safeFrameWidth;
+                const logicalCropOffsetY =
+                  (surface.height * surface.crop_y) / safeFrameHeight;
+
+                return (
+                  <div
+                    className="remote-stream-window"
+                    key={surface.session_id}
+                    style={{
+                      left: surface.x * previewScaleX,
+                      top: surface.y * previewScaleY,
+                      width: logicalVisibleWidth * previewScaleX,
+                      height: logicalVisibleHeight * previewScaleY,
+                    }}
+                  >
+                    {surface.preview_data_url ? (
+                      <img
+                        className="remote-stream-window-image"
+                        src={surface.preview_data_url}
+                        alt={surface.title}
+                        draggable={false}
+                        style={{
+                          width: surface.width * previewScaleX,
+                          height: surface.height * previewScaleY,
+                          transform: `translate(${-logicalCropOffsetX * previewScaleX}px, ${-logicalCropOffsetY * previewScaleY}px)`,
+                        }}
+                      />
+                    ) : (
+                      <div className="remote-stream-empty">No preview</div>
+                    )}
+                    <div className="remote-stream-window-bar">
+                      <span>{surface.app_name}</span>
+                      <span>{surface.title}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             {remoteWindowStreams.map((surface) => (
               <div
@@ -334,6 +374,9 @@ export function ControlledPage({
                   <span>{surface.app_name}</span>
                   <span>
                     {surface.crop_width} x {surface.crop_height}
+                  </span>
+                  <span>
+                    crop {surface.crop_x},{surface.crop_y}
                   </span>
                   <span>{surface.stream_state}</span>
                 </div>

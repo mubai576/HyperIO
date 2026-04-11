@@ -34,6 +34,8 @@ pub(crate) struct WindowFrameResource {
     pub mime_type: String,
     pub bytes_len: usize,
     pub updated_at_ms: u64,
+    pub width: u32,
+    pub height: u32,
 }
 
 struct WindowFrameMeta {
@@ -572,6 +574,8 @@ fn update_window_stream_preview(
                 mime_type: "image/png".to_string(),
                 bytes_len,
                 updated_at_ms: ts_ms,
+                width,
+                height,
             },
         );
     }
@@ -865,8 +869,13 @@ pub(crate) fn spawn_window_capture_monitor(
                             capture.frame.bytes_len,
                         );
                     }
-                    let preview_data_url =
-                        get_window_stream_preview(&session_id).map(|preview| preview.data_url);
+                    let preview_data_url = get_window_stream_preview(&session_id).map(|preview| {
+                        hyperio::stream::RemotePreviewFrame {
+                            data_url: Some(preview.data_url),
+                            width: preview.width,
+                            height: preview.height,
+                        }
+                    });
                     let _ = hyperio::stream::submit_captured_frame(&session_id, capture.frame);
                     if let Some(session) = state.get_window_stream_session(&session_id) {
                         if session.host_peer_id.is_empty() {

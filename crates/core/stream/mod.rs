@@ -117,6 +117,8 @@ pub struct RemoteWindowStreamSurface {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    pub frame_width: u32,
+    pub frame_height: u32,
     pub crop_x: u32,
     pub crop_y: u32,
     pub crop_width: u32,
@@ -124,6 +126,13 @@ pub struct RemoteWindowStreamSurface {
     pub stream_state: String,
     pub preview_data_url: Option<String>,
     pub updated_at_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct RemotePreviewFrame {
+    pub data_url: Option<String>,
+    pub width: u32,
+    pub height: u32,
 }
 
 fn remote_surface_registry() -> &'static Mutex<HashMap<String, RemoteWindowStreamSurface>> {

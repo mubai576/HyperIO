@@ -119,6 +119,8 @@ pub struct WindowStreamSurfacePayload {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    pub frame_width: u32,
+    pub frame_height: u32,
     pub crop_x: u32,
     pub crop_y: u32,
     pub crop_width: u32,

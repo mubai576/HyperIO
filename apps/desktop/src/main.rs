@@ -12,7 +12,8 @@ mod window_capture;
 use commands::{
     allow_peer, check_permissions, clear_console_logs, clear_trust, close_window_stream,
     connect_peer, deny_peer, disconnect_peer, get_capture_capabilities, get_capture_provider,
-    get_console_logs, get_input_mode, get_local_display_info, get_startup_settings,
+    get_console_logs, get_input_mode, get_local_display_info, get_overlay_display_info,
+    get_startup_settings, log_console_line,
     get_virtual_cursor_state, get_window_frame_resource, get_window_stream_preview, list_peers,
     list_remote_window_stream_surfaces, list_streamable_windows, list_window_stream_events,
     list_window_stream_frame_snapshots, list_window_stream_previews, list_window_stream_sessions,
@@ -27,6 +28,7 @@ use storage::UiStorage;
 use support::{StartupSettings, ui_store_path};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
+use tauri::{PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 use tray::{hide_main_window, init_tray, show_main_window};
 
 fn main() {
@@ -87,6 +89,8 @@ fn main() {
                 }
                 init_raw_input(window, app_state.clone());
             }
+            setup_remote_overlay_window(app)?;
+            spawn_remote_overlay_sync(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -109,7 +113,9 @@ fn main() {
             open_logs,
             get_console_logs,
             clear_console_logs,
+            log_console_line,
             get_local_display_info,
+            get_overlay_display_info,
             set_input_mode,
             get_input_mode,
             get_virtual_cursor_state,
@@ -151,4 +157,112 @@ fn sync_controller_layout(storage: &UiStorage, app_state: &Arc<hyperio::AppState
 
 fn has_cli_flag(flag: &str) -> bool {
     std::env::args().any(|arg| arg == flag)
+}
+
+fn setup_remote_overlay_window(app: &mut tauri::App) -> tauri::Result<()> {
+    if app.get_webview_window("remote_overlay").is_some() {
+        return Ok(());
+    }
+
+    let overlay =
+        WebviewWindowBuilder::new(app, "remote_overlay", WebviewUrl::App("index.html".into()))
+            .title("HyperIO Remote Overlay")
+            .visible(false)
+            .transparent(true)
+            .decorations(false)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .focused(false)
+            .build()?;
+
+    let _ = overlay.set_ignore_cursor_events(true);
+    let _ = overlay.set_focusable(false);
+
+    Ok(())
+}
+
+fn spawn_remote_overlay_sync(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let mut last_overlay_signature = String::new();
+        loop {
+            let surfaces = hyperio::stream::list_remote_window_stream_surfaces();
+            let Some(window) = app.get_webview_window("remote_overlay") else {
+                return;
+            };
+
+            if surfaces.is_empty() {
+                let _ = window.hide();
+                std::thread::sleep(std::time::Duration::from_millis(120));
+                continue;
+            }
+
+            if surfaces.len() == 1 {
+                let surface = &surfaces[0];
+                if let Some(bounds) = support::virtual_desktop_bounds(&app) {
+                    let x = bounds.x.saturating_add(surface.x);
+                    let y = bounds.y.saturating_add(surface.y);
+                    let _ = window.set_position(PhysicalPosition::new(x, y));
+                    let _ = window.set_size(PhysicalSize::new(
+                        surface.width.max(1),
+                        surface.height.max(1),
+                    ));
+                }
+            } else if let Some(bounds) = support::virtual_desktop_bounds(&app) {
+                let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+                let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
+            }
+
+            if let Some(bounds) = support::virtual_desktop_bounds(&app) {
+                let outer = window.outer_size().ok();
+                let inner = window.inner_size().ok();
+                let position = window.outer_position().ok();
+                let surface_summary = surfaces
+                    .iter()
+                    .map(|surface| {
+                        format!(
+                            "{}@({}, {}) {}x{} frame={}x{} crop={},{} {}x{}",
+                            surface.session_id,
+                            surface.x,
+                            surface.y,
+                            surface.width,
+                            surface.height,
+                            surface.frame_width,
+                            surface.frame_height,
+                            surface.crop_x,
+                            surface.crop_y,
+                            surface.crop_width,
+                            surface.crop_height
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" | ");
+                let signature = format!(
+                    "bounds=({},{} {}x{}) pos=({}, {}) outer={}x{} inner={}x{} surfaces={} {}",
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    position.map(|value| value.x).unwrap_or_default(),
+                    position.map(|value| value.y).unwrap_or_default(),
+                    outer.map(|size| size.width).unwrap_or_default(),
+                    outer.map(|size| size.height).unwrap_or_default(),
+                    inner.map(|size| size.width).unwrap_or_default(),
+                    inner.map(|size| size.height).unwrap_or_default(),
+                    surfaces.len(),
+                    surface_summary
+                );
+                if signature != last_overlay_signature {
+                    last_overlay_signature = signature.clone();
+                    hyperio::core::log::append_console_log_line(&format!(
+                        "[overlay] {signature}"
+                    ));
+                }
+            }
+
+            let _ = window.show();
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+    });
 }

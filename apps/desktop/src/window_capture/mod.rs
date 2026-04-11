@@ -47,6 +47,8 @@ pub(crate) struct WindowFrameResource {
     pub mime_type: String,
     pub bytes_len: usize,
     pub updated_at_ms: u64,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[cfg(not(windows))]

@@ -72,6 +72,39 @@ pub(crate) fn get_local_display_info(
 }
 
 #[tauri::command]
+pub(crate) fn get_overlay_display_info(
+    app: tauri::AppHandle,
+    state: tauri::State<Arc<hyperio::AppState>>,
+) -> hyperio::LocalDisplayInfo {
+    let surfaces = hyperio::stream::list_remote_window_stream_surfaces();
+    if surfaces.len() == 1 {
+        let surface = &surfaces[0];
+        return hyperio::LocalDisplayInfo {
+            name: "Overlay Surface".to_string(),
+            screen_w: Some(surface.width.max(1)),
+            screen_h: Some(surface.height.max(1)),
+            origin_x: Some(-surface.x),
+            origin_y: Some(-surface.y),
+            desktop_w: Some(surface.width.max(1)),
+            desktop_h: Some(surface.height.max(1)),
+        };
+    }
+
+    if let Some(bounds) = crate::support::overlay_display_info(&app) {
+        return hyperio::LocalDisplayInfo {
+            name: bounds.name,
+            screen_w: Some(bounds.monitor_width),
+            screen_h: Some(bounds.monitor_height),
+            origin_x: Some(bounds.offset_x),
+            origin_y: Some(bounds.offset_y),
+            desktop_w: Some(bounds.desktop_width),
+            desktop_h: Some(bounds.desktop_height),
+        };
+    }
+    state.local_display_info()
+}
+
+#[tauri::command]
 pub(crate) fn set_input_mode(
     state: tauri::State<Arc<hyperio::AppState>>,
     mode: String,

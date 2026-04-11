@@ -560,82 +560,30 @@ export function useControllerLayout(
 
   const renderWindowSessions = useMemo(
     () =>
-      windowSessions.flatMap((session) => {
+      windowSessions.map((session) => {
         const x = windowPreviewPositions[session.session_id]?.x ?? session.x;
         const y = windowPreviewPositions[session.session_id]?.y ?? session.y;
-
-        return Object.entries(virtualPositions)
-          .filter(([deviceId]) => virtualSizes[deviceId] != null)
-          .map(([deviceId, position]) => {
-            const size = virtualSizes[deviceId];
-            const intersectionLeft = Math.max(x, position.x);
-            const intersectionTop = Math.max(y, position.y);
-            const intersectionRight = Math.min(
-              x + session.width,
-              position.x + size.width
-            );
-            const intersectionBottom = Math.min(
-              y + session.height,
-              position.y + size.height
-            );
-
-            if (
-              intersectionRight <= intersectionLeft ||
-              intersectionBottom <= intersectionTop
-            ) {
-              return null;
-            }
-
-            const cropX = intersectionLeft - x;
-            const cropY = intersectionTop - y;
-            const cropWidth = intersectionRight - intersectionLeft;
-            const cropHeight = intersectionBottom - intersectionTop;
-
-            return {
-              ...session,
-              deviceId,
-              x,
-              y,
-              cropX,
-              cropY,
-              cropWidth,
-              cropHeight,
-              renderX:
-                intersectionLeft * viewportTransform.scale +
-                viewportTransform.offsetX,
-              renderY:
-                intersectionTop * viewportTransform.scale +
-                viewportTransform.offsetY,
-              renderWidth: cropWidth * viewportTransform.scale,
-              renderHeight: cropHeight * viewportTransform.scale,
-              fullRenderWidth: session.width * viewportTransform.scale,
-              fullRenderHeight: session.height * viewportTransform.scale,
-            };
-          })
-          .filter(
-            (
-              item
-            ): item is WindowStreamSession & {
-              deviceId: string;
-              cropX: number;
-              cropY: number;
-              cropWidth: number;
-              cropHeight: number;
-              renderX: number;
-              renderY: number;
-              renderWidth: number;
-              renderHeight: number;
-              fullRenderWidth: number;
-              fullRenderHeight: number;
-            } => item != null
-          );
+        return {
+          ...session,
+          deviceId: "composed",
+          x,
+          y,
+          cropX: 0,
+          cropY: 0,
+          cropWidth: session.width,
+          cropHeight: session.height,
+          renderX: x * viewportTransform.scale + viewportTransform.offsetX,
+          renderY: y * viewportTransform.scale + viewportTransform.offsetY,
+          renderWidth: session.width * viewportTransform.scale,
+          renderHeight: session.height * viewportTransform.scale,
+          fullRenderWidth: session.width * viewportTransform.scale,
+          fullRenderHeight: session.height * viewportTransform.scale,
+        };
       }),
     [
       viewportTransform.offsetX,
       viewportTransform.offsetY,
       viewportTransform.scale,
-      virtualPositions,
-      virtualSizes,
       windowPreviewPositions,
       windowSessions,
     ]

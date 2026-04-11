@@ -1,10 +1,30 @@
 use serde_json::{Map, Value};
+use tauri::Manager;
 
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct StartupSettings {
     pub(crate) run_as_admin: bool,
     pub(crate) launch_on_boot: bool,
     pub(crate) silent_start: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DesktopBounds {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct OverlayDisplayInfo {
+    pub(crate) name: String,
+    pub(crate) monitor_width: u32,
+    pub(crate) monitor_height: u32,
+    pub(crate) offset_x: i32,
+    pub(crate) offset_y: i32,
+    pub(crate) desktop_width: u32,
+    pub(crate) desktop_height: u32,
 }
 
 impl StartupSettings {
@@ -136,6 +156,60 @@ fn save_config_map(path: &std::path::Path, config: &Map<String, Value>) -> Resul
 
 fn legacy_startup_settings_path(config_path: &std::path::Path) -> std::path::PathBuf {
     config_path.with_file_name("settings.json")
+}
+
+pub(crate) fn virtual_desktop_bounds(app: &tauri::AppHandle) -> Option<DesktopBounds> {
+    let monitors = app.available_monitors().ok()?;
+    let first = monitors.first()?;
+
+    let mut min_x = first.position().x;
+    let mut min_y = first.position().y;
+    let mut max_x = first
+        .position()
+        .x
+        .saturating_add(i32::try_from(first.size().width).ok()?);
+    let mut max_y = first
+        .position()
+        .y
+        .saturating_add(i32::try_from(first.size().height).ok()?);
+
+    for monitor in monitors.iter().skip(1) {
+        let width = i32::try_from(monitor.size().width).ok()?;
+        let height = i32::try_from(monitor.size().height).ok()?;
+        min_x = min_x.min(monitor.position().x);
+        min_y = min_y.min(monitor.position().y);
+        max_x = max_x.max(monitor.position().x.saturating_add(width));
+        max_y = max_y.max(monitor.position().y.saturating_add(height));
+    }
+
+    let width = u32::try_from(max_x.saturating_sub(min_x)).ok()?;
+    let height = u32::try_from(max_y.saturating_sub(min_y)).ok()?;
+    if width == 0 || height == 0 {
+        return None;
+    }
+
+    Some(DesktopBounds { x: min_x, y: min_y, width, height })
+}
+
+pub(crate) fn overlay_display_info(app: &tauri::AppHandle) -> Option<OverlayDisplayInfo> {
+    let desktop = virtual_desktop_bounds(app)?;
+    let main = app.get_webview_window("main")?;
+    let monitor = main.current_monitor().ok().flatten()?;
+    let offset_x = monitor.position().x.saturating_sub(desktop.x);
+    let offset_y = monitor.position().y.saturating_sub(desktop.y);
+
+    Some(OverlayDisplayInfo {
+        name: monitor
+            .name()
+            .cloned()
+            .unwrap_or_else(|| "Current Display".to_string()),
+        monitor_width: monitor.size().width,
+        monitor_height: monitor.size().height,
+        offset_x,
+        offset_y,
+        desktop_width: desktop.width,
+        desktop_height: desktop.height,
+    })
 }
 
 #[cfg(test)]

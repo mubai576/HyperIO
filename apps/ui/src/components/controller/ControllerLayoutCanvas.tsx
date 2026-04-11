@@ -219,17 +219,15 @@ export function ControllerLayoutCanvas(props: ControllerLayoutCanvasProps) {
                 src={windowPreviews[session.session_id].data_url}
                 alt={session.title}
                 draggable={false}
-                style={{
-                  width: session.fullRenderWidth,
-                  height: session.fullRenderHeight,
-                  transform: `translate(${-session.cropX * (session.fullRenderWidth / session.width)}px, ${-session.cropY * (session.fullRenderHeight / session.height)}px)`,
-                }}
               />
             ) : null}
             <div className="window-surface-bar">
               <span className="window-surface-app">{session.app_name}</span>
               <span className="window-surface-size">
                 {session.cropWidth} x {session.cropHeight}
+              </span>
+              <span className="window-surface-size">
+                {session.cropX},{session.cropY}
               </span>
             </div>
             <div className="window-surface-title">{session.title}</div>

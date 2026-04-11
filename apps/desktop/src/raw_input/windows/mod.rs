@@ -161,14 +161,10 @@ pub(crate) fn restore_system_cursors() {
 }
 
 pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::AppState>) {
-    let local_w = unsafe { GetSystemMetrics(SM_CXSCREEN) };
-    let local_h = unsafe { GetSystemMetrics(SM_CYSCREEN) };
-    state.set_local_screen_size(local_w as u32, local_h as u32);
-
     let _ = STATE.set(Mutex::new(RawState {
         last_move: std::time::Instant::now(),
-        local_w,
-        local_h,
+        local_w: 0,
+        local_h: 0,
         cursor: VirtualCursor::new(),
         remote_active: false,
         active_peer_id: None,
@@ -188,6 +184,17 @@ pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::A
             return;
         }
     };
+
+    let (local_w, local_h) = query_monitor_size(hwnd).unwrap_or_else(|| unsafe {
+        (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))
+    });
+    state.set_local_screen_size(local_w as u32, local_h as u32);
+    if let Some(raw_state) = STATE.get()
+        && let Ok(mut guard) = raw_state.lock()
+    {
+        guard.local_w = local_w;
+        guard.local_h = local_h;
+    }
 
     let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, raw_wnd_proc as *const () as _) };
     if prev == 0 {
@@ -237,4 +244,36 @@ pub(crate) fn init_raw_input(window: tauri::WebviewWindow, state: Arc<hyperio::A
     }
 
     spawn_target_monitor(state);
+}
+
+fn query_monitor_size(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<(i32, i32)> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+
+    unsafe {
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if monitor.is_null() {
+            return None;
+        }
+
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            rcMonitor: RECT::default(),
+            rcWork: RECT::default(),
+            dwFlags: 0,
+        };
+        if GetMonitorInfoW(monitor, &mut info as *mut MONITORINFO) == 0 {
+            return None;
+        }
+
+        let width = info.rcMonitor.right.saturating_sub(info.rcMonitor.left);
+        let height = info.rcMonitor.bottom.saturating_sub(info.rcMonitor.top);
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+
+        Some((width, height))
+    }
 }

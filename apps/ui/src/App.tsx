@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ControlledPage } from "./components/ControlledPage";
 import { ControllerPage } from "./components/ControllerPage";
 import { CursorOverlay } from "./components/CursorOverlay";
 import { LogViewerModal } from "./components/LogViewerModal";
 import { PermissionGuide } from "./components/PermissionGuide";
+import { RemoteOverlayWindow } from "./components/RemoteOverlayWindow";
 import { SettingsPage } from "./components/SettingsPage";
 import { TopBar } from "./components/TopBar";
 import { useToast } from "./components/ToastProvider";
@@ -24,6 +26,14 @@ const reverseLogLines = (content: string) => {
 };
 
 export default function App() {
+  if (getCurrentWindow().label === "remote_overlay") {
+    return <RemoteOverlayWindow />;
+  }
+
+  return <MainApp />;
+}
+
+function MainApp() {
   const { showToast } = useToast();
   const { mode, setMode, role } = useAppShell();
   const {

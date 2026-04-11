@@ -83,6 +83,11 @@ pub(crate) fn clear_console_logs() -> Result<(), String> {
     clear_console_logs_at_path(&console_log_path())
 }
 
+#[tauri::command]
+pub(crate) fn log_console_line(message: String) {
+    HyperIO::core::log::append_console_log_line(&message);
+}
+
 fn sync_launch_on_boot(settings: &StartupSettings) -> Result<(), String> {
     if settings.launch_on_boot {
         set_launch_on_boot_impl(&startup_command_line(settings)?)

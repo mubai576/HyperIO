@@ -32,6 +32,10 @@ export type LocalDisplayInfo = {
   name: string;
   screen_w?: number | null;
   screen_h?: number | null;
+  origin_x?: number | null;
+  origin_y?: number | null;
+  desktop_w?: number | null;
+  desktop_h?: number | null;
 };
 
 export type StartupSettings = {
@@ -133,6 +137,8 @@ export type WindowFrameResource = {
   mime_type: string;
   bytes_len: number;
   updated_at_ms: number;
+  width: number;
+  height: number;
 };
 
 export type WindowStreamEvent = {
@@ -154,6 +160,8 @@ export type RemoteWindowStreamSurface = {
   y: number;
   width: number;
   height: number;
+  frame_width: number;
+  frame_height: number;
   crop_x: number;
   crop_y: number;
   crop_width: number;

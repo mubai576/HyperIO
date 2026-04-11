@@ -295,6 +295,8 @@ impl SessionManager {
                 y: payload.y,
                 width: payload.width,
                 height: payload.height,
+                frame_width: payload.frame_width,
+                frame_height: payload.frame_height,
                 crop_x: payload.crop_x,
                 crop_y: payload.crop_y,
                 crop_width: payload.crop_width,
