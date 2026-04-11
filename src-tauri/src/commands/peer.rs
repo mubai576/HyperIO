@@ -79,14 +79,15 @@ pub(crate) fn get_overlay_display_info(
     let surfaces = hyperio::stream::list_remote_window_stream_surfaces();
     if surfaces.len() == 1 {
         let surface = &surfaces[0];
+        let (visible_width, visible_height) = hyperio::stream::remote_surface_visible_size(surface);
         return hyperio::LocalDisplayInfo {
             name: "Overlay Surface".to_string(),
-            screen_w: Some(surface.width.max(1)),
-            screen_h: Some(surface.height.max(1)),
+            screen_w: Some(visible_width),
+            screen_h: Some(visible_height),
             origin_x: Some(-surface.x),
             origin_y: Some(-surface.y),
-            desktop_w: Some(surface.width.max(1)),
-            desktop_h: Some(surface.height.max(1)),
+            desktop_w: Some(visible_width),
+            desktop_h: Some(visible_height),
         };
     }
 

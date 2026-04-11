@@ -135,6 +135,18 @@ pub struct RemotePreviewFrame {
     pub height: u32,
 }
 
+pub fn remote_surface_visible_size(surface: &RemoteWindowStreamSurface) -> (u32, u32) {
+    let safe_frame_width = surface.frame_width.max(1) as u64;
+    let safe_frame_height = surface.frame_height.max(1) as u64;
+    let visible_width =
+        ((surface.width as u64).saturating_mul(surface.crop_width as u64) / safe_frame_width)
+            .max(1) as u32;
+    let visible_height =
+        ((surface.height as u64).saturating_mul(surface.crop_height as u64) / safe_frame_height)
+            .max(1) as u32;
+    (visible_width, visible_height)
+}
+
 fn remote_surface_registry() -> &'static Mutex<HashMap<String, RemoteWindowStreamSurface>> {
     static REGISTRY: OnceLock<Mutex<HashMap<String, RemoteWindowStreamSurface>>> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
@@ -170,6 +182,61 @@ pub fn list_remote_window_stream_surfaces() -> Vec<RemoteWindowStreamSurface> {
         .lock()
         .map(|registry| registry.values().cloned().collect())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{remote_surface_visible_size, RemoteWindowStreamSurface};
+
+    #[test]
+    fn visible_size_uses_crop_dimensions() {
+        let surface = RemoteWindowStreamSurface {
+            session_id: "session".to_string(),
+            host_peer_id: "peer".to_string(),
+            title: "title".to_string(),
+            app_name: "app".to_string(),
+            x: 120,
+            y: 80,
+            width: 1200,
+            height: 900,
+            frame_width: 1200,
+            frame_height: 900,
+            crop_x: 300,
+            crop_y: 0,
+            crop_width: 600,
+            crop_height: 900,
+            stream_state: "streaming".to_string(),
+            preview_data_url: None,
+            updated_at_ms: 0,
+        };
+
+        assert_eq!(remote_surface_visible_size(&surface), (600, 900));
+    }
+
+    #[test]
+    fn visible_size_scales_from_frame_space() {
+        let surface = RemoteWindowStreamSurface {
+            session_id: "session".to_string(),
+            host_peer_id: "peer".to_string(),
+            title: "title".to_string(),
+            app_name: "app".to_string(),
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: 900,
+            frame_width: 720,
+            frame_height: 450,
+            crop_x: 120,
+            crop_y: 45,
+            crop_width: 480,
+            crop_height: 360,
+            stream_state: "streaming".to_string(),
+            preview_data_url: None,
+            updated_at_ms: 0,
+        };
+
+        assert_eq!(remote_surface_visible_size(&surface), (960, 720));
+    }
 }
 
 fn push_event(event: WindowStreamEvent) {

@@ -9,6 +9,25 @@ const DEFAULT_DISPLAY: LocalDisplayInfo = {
   screen_h: 1080,
 };
 
+const visibleSizeForSurface = (surface: {
+  width: number;
+  height: number;
+  frame_width: number;
+  frame_height: number;
+  crop_width: number;
+  crop_height: number;
+}) => {
+  const safeFrameWidth = Math.max(surface.frame_width, 1);
+  const safeFrameHeight = Math.max(surface.frame_height, 1);
+  return {
+    width: Math.max(1, (surface.width * surface.crop_width) / safeFrameWidth),
+    height: Math.max(
+      1,
+      (surface.height * surface.crop_height) / safeFrameHeight
+    ),
+  };
+};
+
 export function RemoteOverlayWindow() {
   const surfaces = useRemoteWindowStreams();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -19,6 +38,23 @@ export function RemoteOverlayWindow() {
 
   useEffect(() => {
     let cancelled = false;
+
+    if (surfaces.length === 1) {
+      const surface = surfaces[0];
+      const visible = visibleSizeForSurface(surface);
+      setLocalDisplay({
+        name: "Overlay Surface",
+        screen_w: visible.width,
+        screen_h: visible.height,
+        origin_x: -surface.x,
+        origin_y: -surface.y,
+        desktop_w: visible.width,
+        desktop_h: visible.height,
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     void invoke<LocalDisplayInfo>("get_overlay_display_info")
       .then((next) => {
@@ -31,7 +67,7 @@ export function RemoteOverlayWindow() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [surfaces]);
 
   useEffect(() => {
     document.body.classList.add("overlay-window");
@@ -85,8 +121,14 @@ export function RemoteOverlayWindow() {
         return `${surface.session_id}@(${surface.x},${surface.y}) window=${surface.width}x${surface.height} frame=${surface.frame_width}x${surface.frame_height} crop=${surface.crop_x},${surface.crop_y},${surface.crop_width}x${surface.crop_height}`;
       })
       .join(" | ");
+    const viewportWidth = Math.round(
+      window.visualViewport?.width ?? window.innerWidth
+    );
+    const viewportHeight = Math.round(
+      window.visualViewport?.height ?? window.innerHeight
+    );
     const message =
-      `[overlay-ui] dpr=${window.devicePixelRatio} stage=${Math.round(stageSize.width)}x${Math.round(stageSize.height)} display=${displayWidth}x${displayHeight} origin=${displayOriginX},${displayOriginY} desktop=${desktopWidth}x${desktopHeight} surfaces=${surfaces.length}` +
+      `[overlay-ui] dpr=${window.devicePixelRatio} stage=${Math.round(stageSize.width)}x${Math.round(stageSize.height)} viewport=${viewportWidth}x${viewportHeight} inner=${window.innerWidth}x${window.innerHeight} outer=${window.outerWidth}x${window.outerHeight} screen=${window.screenX},${window.screenY} display=${displayWidth}x${displayHeight} origin=${displayOriginX},${displayOriginY} desktop=${desktopWidth}x${desktopHeight} surfaces=${surfaces.length}` +
       (summary ? ` ${summary}` : "");
     if (lastLogRef.current === message) {
       return;

@@ -28,7 +28,7 @@ use storage::UiStorage;
 use support::{StartupSettings, ui_store_path};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
-use tauri::{PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 use tray::{hide_main_window, init_tray, show_main_window};
 
 fn main() {
@@ -201,13 +201,16 @@ fn spawn_remote_overlay_sync(app: tauri::AppHandle) {
 
             if surfaces.len() == 1 {
                 let surface = &surfaces[0];
-                if let Some(bounds) = support::virtual_desktop_bounds(&app) {
-                    let x = bounds.x.saturating_add(surface.x);
-                    let y = bounds.y.saturating_add(surface.y);
-                    let _ = window.set_position(PhysicalPosition::new(x, y));
-                    let _ = window
-                        .set_size(PhysicalSize::new(surface.width.max(1), surface.height.max(1)));
-                }
+                let (visible_width, visible_height) =
+                    hyperio::stream::remote_surface_visible_size(surface);
+                let _ = window.set_position(LogicalPosition::new(
+                    f64::from(surface.x),
+                    f64::from(surface.y),
+                ));
+                let _ = window.set_size(LogicalSize::new(
+                    f64::from(visible_width),
+                    f64::from(visible_height),
+                ));
             } else if let Some(bounds) = support::virtual_desktop_bounds(&app) {
                 let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
                 let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
@@ -220,13 +223,17 @@ fn spawn_remote_overlay_sync(app: tauri::AppHandle) {
                 let surface_summary = surfaces
                     .iter()
                     .map(|surface| {
+                        let (visible_width, visible_height) =
+                            hyperio::stream::remote_surface_visible_size(surface);
                         format!(
-                            "{}@({}, {}) {}x{} frame={}x{} crop={},{} {}x{}",
+                            "{}@({}, {}) {}x{} visible={}x{} frame={}x{} crop={},{} {}x{}",
                             surface.session_id,
                             surface.x,
                             surface.y,
                             surface.width,
                             surface.height,
+                            visible_width,
+                            visible_height,
                             surface.frame_width,
                             surface.frame_height,
                             surface.crop_x,
