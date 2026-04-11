@@ -20,6 +20,43 @@ type CapabilityItem = {
   icon: string;
 };
 
+const visibleSizeForSurface = (surface: RemoteWindowStreamSurface) => {
+  const safeFrameWidth = Math.max(surface.frame_width, 1);
+  const safeFrameHeight = Math.max(surface.frame_height, 1);
+  return {
+    width: Math.max(1, (surface.width * surface.crop_width) / safeFrameWidth),
+    height: Math.max(
+      1,
+      (surface.height * surface.crop_height) / safeFrameHeight
+    ),
+  };
+};
+
+const previewDisplaySize = (
+  localDisplay: LocalDisplayInfo,
+  surfaces: RemoteWindowStreamSurface[]
+) => {
+  const fallbackWidth = Math.max(1, localDisplay.screen_w ?? 1920);
+  const fallbackHeight = Math.max(1, localDisplay.screen_h ?? 1080);
+
+  if (surfaces.length === 0) {
+    return { width: fallbackWidth, height: fallbackHeight };
+  }
+
+  let maxRight = 0;
+  let maxBottom = 0;
+  for (const surface of surfaces) {
+    const visible = visibleSizeForSurface(surface);
+    maxRight = Math.max(maxRight, surface.x + visible.width);
+    maxBottom = Math.max(maxBottom, surface.y + visible.height);
+  }
+
+  return {
+    width: Math.max(fallbackWidth, maxRight),
+    height: Math.max(fallbackHeight, maxBottom),
+  };
+};
+
 type ControlledPageProps = {
   pendingPeers: PeerInfo[];
   connectedPeers: PeerInfo[];
@@ -188,8 +225,10 @@ export function ControlledPage({
     ? connectedBusyId === activeConnectedPeer.id
     : connectedBusyId != null;
   const hasConnectedPeer = activeConnectedPeer != null;
-  const displayWidth = localDisplay.screen_w ?? 1920;
-  const displayHeight = localDisplay.screen_h ?? 1080;
+  const { width: displayWidth, height: displayHeight } = useMemo(
+    () => previewDisplaySize(localDisplay, remoteWindowStreams),
+    [localDisplay, remoteWindowStreams]
+  );
   const previewScaleX = stageSize.width / Math.max(displayWidth, 1);
   const previewScaleY = stageSize.height / Math.max(displayHeight, 1);
 
@@ -323,9 +362,9 @@ export function ControlledPage({
                 const safeFrameWidth = Math.max(surface.frame_width, 1);
                 const safeFrameHeight = Math.max(surface.frame_height, 1);
                 const logicalVisibleWidth =
-                  (surface.width * surface.crop_width) / safeFrameWidth;
+                  visibleSizeForSurface(surface).width;
                 const logicalVisibleHeight =
-                  (surface.height * surface.crop_height) / safeFrameHeight;
+                  visibleSizeForSurface(surface).height;
                 const logicalCropOffsetX =
                   (surface.width * surface.crop_x) / safeFrameWidth;
                 const logicalCropOffsetY =
