@@ -10,8 +10,9 @@
     "test:watch": "vitest",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "dev": "vite --host 0.0.0.0 --port 1420",
+    "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc && vite build",
+    "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
   },
