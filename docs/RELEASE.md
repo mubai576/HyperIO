@@ -1,53 +1,38 @@
-# HyperIO 发布说明
+﻿# HyperIO 鍙戝竷璇存槑
 
-更新时间：2026-03-21
-版本：`1.0.0`
+鏇存柊鏃堕棿锛?026-03-21
+鐗堟湰锛歚1.0.0`
 
-## 目标
-使用 GitHub Actions 手动触发桌面端打包，并下载生成的 Windows 产物。
+## 鐩爣
+浣跨敤 GitHub Actions 鎵嬪姩瑙﹀彂妗岄潰绔墦鍖咃紝骞朵笅杞界敓鎴愮殑 Windows 浜х墿銆?
+## 鎵嬪姩鎵撳寘
+1. 鎵撳紑 GitHub 浠撳簱鐨?`Actions` 椤甸潰銆?2. 閫夋嫨 `Build Desktop` 宸ヤ綔娴併€?3. 鐐瑰嚮 `Run workflow`銆?4. 绛夊緟宸ヤ綔娴佹墽琛屽畬鎴愩€?
+## 浜х墿
+宸ヤ綔娴佸畬鎴愬悗浼氫笂浼犱袱涓?artifact锛?- `hyperio-windows-exe`
+  鍖呭惈 Windows 鍙墽琛屾枃浠躲€?- `hyperio-windows-bundle`
+  鍖呭惈 NSIS 瀹夎鍖呯瓑 Tauri bundle 杈撳嚭銆?
+## 褰撳墠娴佹按绾夸綅缃?- `.github/workflows/build-desktop.yml`
 
-## 手动打包
-1. 打开 GitHub 仓库的 `Actions` 页面。
-2. 选择 `Build Desktop` 工作流。
-3. 点击 `Run workflow`。
-4. 等待工作流执行完成。
-
-## 产物
-工作流完成后会上传两个 artifact：
-- `hyperio-windows-exe`
-  包含 Windows 可执行文件。
-- `hyperio-windows-bundle`
-  包含 NSIS 安装包等 Tauri bundle 输出。
-
-## 当前流水线位置
-- `.github/workflows/build-desktop.yml`
-
-## 本地打包
-如果需要在本地生成桌面包：
+## 鏈湴鎵撳寘
+濡傛灉闇€瑕佸湪鏈湴鐢熸垚妗岄潰鍖咃細
 
 ```powershell
-cd HyperIO\apps\ui
-npm ci
-
 cd HyperIO
-cargo tauri build
+npm ci
+npm run tauri build
 ```
 
-建议始终从仓库根目录执行 `cargo tauri build`。当前 Tauri 配置中的 `beforeBuildCommand` 会以 `apps/` 为基准目录解析前端路径，因此使用的是 `ui`，对应实际目录 `apps/ui`。
-
-如果希望本地同时生成安装包，使用：
-
+建议始终从仓库根目录执行 `npm run tauri build`。当前 `beforeBuildCommand` 在仓库根目录运行，前端目录也是仓库根目录。
+濡傛灉甯屾湜鏈湴鍚屾椂鐢熸垚瀹夎鍖咃紝浣跨敤锛?
 ```powershell
-cargo tauri build --bundles nsis --no-sign
+npm run tauri build -- --bundles nsis --no-sign
 ```
 
-当前项目的 NSIS 安装器已配置为简体中文，并关闭语言选择弹窗。
+褰撳墠椤圭洰鐨?NSIS 瀹夎鍣ㄥ凡閰嶇疆涓虹畝浣撲腑鏂囷紝骞跺叧闂瑷€閫夋嫨寮圭獥銆?
+濡傛灉閲嶆柊鎵撳寘鏃跺嚭鐜?`鎷掔粷璁块棶銆?(os error 5)`锛屼紭鍏堟鏌ユ槸鍚︽湁鏃х殑瀹夎鍖呮垨搴旂敤杩涚▼浠嶅湪杩愯銆傚父瑙佹儏鍐垫槸涓婁竴娆＄敓鎴愮殑 `HyperIO_1.0.0_x64-setup.exe` 姝ｅ湪琚郴缁熷崰鐢紝瀵艰嚧 NSIS 鏃犳硶瑕嗙洊杈撳嚭鏂囦欢銆?
+## 鍙戝竷鍓嶅缓璁鏌?- `src-tauri/Cargo.toml` 鐗堟湰鍙?- `crates/core/Cargo.toml` 鐗堟湰鍙?- `src-tauri/tauri.conf.json` 鐗堟湰鍙?- `package.json` 鐗堟湰鍙?- `README.md` 涓?`docs/STATUS.md` 鏄惁宸插悓姝ュ綋鍓嶇増鏈姸鎬?
 
-如果重新打包时出现 `拒绝访问。 (os error 5)`，优先检查是否有旧的安装包或应用进程仍在运行。常见情况是上一次生成的 `HyperIO_1.0.0_x64-setup.exe` 正在被系统占用，导致 NSIS 无法覆盖输出文件。
 
-## 发布前建议检查
-- `apps/desktop/Cargo.toml` 版本号
-- `crates/core/Cargo.toml` 版本号
-- `apps/desktop/tauri.conf.json` 版本号
-- `apps/ui/package.json` 版本号
-- `README.md` 与 `docs/STATUS.md` 是否已同步当前版本状态
+
+
+

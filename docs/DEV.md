@@ -1,18 +1,17 @@
-# HyperIO 开发说明
+﻿# HyperIO 寮€鍙戣鏄?
+鏇存柊鏃堕棿锛?026-03-21
+鐗堟湰锛歚1.0.0`
 
-更新时间：2026-03-21
-版本：`1.0.0`
-
-## 环境要求
+## 鐜瑕佹眰
 - Node.js 20+
 - npm 10+
 - Rust stable
 - Windows 10/11
 
-## 常用命令
+## 甯哥敤鍛戒护
 ```powershell
-# 前端
-cd apps/ui
+# 鍓嶇
+# from repo root
 npm ci
 npm run dev
 npm run typecheck
@@ -26,27 +25,25 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test
 ```
 
-## 本地 hooks
+## 鏈湴 hooks
 ```powershell
 .\scripts\setup-hooks.bat
-# 或
-powershell -ExecutionPolicy Bypass -File .\scripts\setup-hooks.ps1
+# 鎴?powershell -ExecutionPolicy Bypass -File .\scripts\setup-hooks.ps1
 ```
 
-## 提交门禁
+## 鎻愪氦闂ㄧ
 - `pre-commit`
-  检查已暂存前端文件的 Prettier 与 ESLint。
-- `pre-push`
-  执行 `npm run typecheck` 和 `cargo test`。
-
-## 打包
+  妫€鏌ュ凡鏆傚瓨鍓嶇鏂囦欢鐨?Prettier 涓?ESLint銆?- `pre-push`
+  鎵ц `npm run typecheck` 鍜?`cargo test`銆?
+## 鎵撳寘
 ```powershell
-cd apps/desktop
-cargo tauri build
+npm run tauri build
 ```
 
 ## GitHub Actions
 - `CI`
-  执行前端检查、Rust 检查与测试。
-- `Build Desktop`
-  手动触发，生成 Windows `exe` 与 `bundle` artifact。
+  鎵ц鍓嶇妫€鏌ャ€丷ust 妫€鏌ヤ笌娴嬭瘯銆?- `Build Desktop`
+  鎵嬪姩瑙﹀彂锛岀敓鎴?Windows `exe` 涓?`bundle` artifact銆?
+
+
+

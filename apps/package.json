@@ -1,8 +1,0 @@
-{
-  "name": "hyperio-apps",
-  "private": true,
-  "scripts": {
-    "dev": "npm --prefix ./ui run dev -- --host",
-    "build": "npm --prefix ./ui run build"
-  }
-}

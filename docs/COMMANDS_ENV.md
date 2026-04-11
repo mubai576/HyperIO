@@ -1,11 +1,9 @@
-# HyperIO 运行命令与环境变量
+﻿# HyperIO 杩愯鍛戒护涓庣幆澧冨彉閲?
+鏇存柊鏃堕棿锛?026-03-21
+鐗堟湰锛歚1.0.0`
 
-更新时间：2026-03-21
-版本：`1.0.0`
-
-## 本地开发命令
-### 前端
-- `cd apps/ui`
+## 鏈湴寮€鍙戝懡浠?### 鍓嶇
+- `# from repo root`
 - `npm ci`
 - `npm run dev`
 - `npm run typecheck`
@@ -18,54 +16,36 @@
 - `cargo clippy --workspace --all-targets -- -D warnings`
 - `cargo test`
 
-### 桌面端打包
-- `cd apps/desktop`
-- `cargo tauri build`
+### 妗岄潰绔墦鍖?- `npm run tauri build`
 
 ## GitHub Actions
 - `CI`
-  自动执行前端检查、Rust 检查与测试。
-- `Build Desktop`
-  手动执行，生成 Windows `exe` 与 `bundle` artifact。
-
-## 运行时控制台命令
+  鑷姩鎵ц鍓嶇妫€鏌ャ€丷ust 妫€鏌ヤ笌娴嬭瘯銆?- `Build Desktop`
+  鎵嬪姩鎵ц锛岀敓鎴?Windows `exe` 涓?`bundle` artifact銆?
+## 杩愯鏃舵帶鍒跺彴鍛戒护
 - `code 123456`
-  设置 6 位配对码，并广播其哈希。
-- `code`
-  清空配对码。
-- `allow <peer_id>`
-  允许指定设备。
-- `deny <peer_id>`
-  拒绝指定设备。
-- `discover <ip>`
-  向指定 IP 发送一次发现单播。
-- `peers`
-  输出当前已发现和已授权设备。
-- `rx handshake`
-  调试用，模拟接收握手消息。
-- `rx auth_request`
-  调试用，模拟接收授权请求。
-- `rx auth_response`
-  调试用，模拟接收授权响应。
-
-## 环境变量
+  璁剧疆 6 浣嶉厤瀵圭爜锛屽苟骞挎挱鍏跺搱甯屻€?- `code`
+  娓呯┖閰嶅鐮併€?- `allow <peer_id>`
+  鍏佽鎸囧畾璁惧銆?- `deny <peer_id>`
+  鎷掔粷鎸囧畾璁惧銆?- `discover <ip>`
+  鍚戞寚瀹?IP 鍙戦€佷竴娆″彂鐜板崟鎾€?- `peers`
+  杈撳嚭褰撳墠宸插彂鐜板拰宸叉巿鏉冭澶囥€?- `rx handshake`
+  璋冭瘯鐢紝妯℃嫙鎺ユ敹鎻℃墜娑堟伅銆?- `rx auth_request`
+  璋冭瘯鐢紝妯℃嫙鎺ユ敹鎺堟潈璇锋眰銆?- `rx auth_response`
+  璋冭瘯鐢紝妯℃嫙鎺ユ敹鎺堟潈鍝嶅簲銆?
+## 鐜鍙橀噺
 - `HYPERIO_PAIR_CODE`
-  启动时设置 6 位配对码。
-- `HYPERIO_CODEC`
-  消息编码格式，可选 `bincode` 或 `json`。
-- `HYPERIO_DEVICE_ID_PREFIX`
-  设备 ID 前缀，可用于调试或兼容标记。
-
-## 持久化文件
-- `data/config.json`
-  保存 `device_id`、`device_name`、`run_as_admin`、`launch_on_boot`、`silent_start` 等配置。
-- `data/trust.json`
-  保存受信任设备列表。
-- `data/console.log`
-  保存桌面端与核心库日志。
-
-## 前端本地存储
+  鍚姩鏃惰缃?6 浣嶉厤瀵圭爜銆?- `HYPERIO_CODEC`
+  娑堟伅缂栫爜鏍煎紡锛屽彲閫?`bincode` 鎴?`json`銆?- `HYPERIO_DEVICE_ID_PREFIX`
+  璁惧 ID 鍓嶇紑锛屽彲鐢ㄤ簬璋冭瘯鎴栧吋瀹规爣璁般€?
+## 鎸佷箙鍖栨枃浠?- `data/config.json`
+  淇濆瓨 `device_id`銆乣device_name`銆乣run_as_admin`銆乣launch_on_boot`銆乣silent_start` 绛夐厤缃€?- `data/trust.json`
+  淇濆瓨鍙椾俊浠昏澶囧垪琛ㄣ€?- `data/console.log`
+  淇濆瓨妗岄潰绔笌鏍稿績搴撴棩蹇椼€?
+## 鍓嶇鏈湴瀛樺偍
 - `hyperio.controller.positions.v1`
-  兼容旧版的控制端布局位置键。
-- `hyperio.controller.layout.v2`
-  当前使用的控制端布局键，保存虚拟显示器 `positions` 与 `snaps`。
+  鍏煎鏃х増鐨勬帶鍒剁甯冨眬浣嶇疆閿€?- `hyperio.controller.layout.v2`
+  褰撳墠浣跨敤鐨勬帶鍒剁甯冨眬閿紝淇濆瓨铏氭嫙鏄剧ず鍣?`positions` 涓?`snaps`銆?
+
+
+

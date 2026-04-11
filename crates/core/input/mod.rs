@@ -98,7 +98,7 @@ pub fn release_remote_cursor_lock() {
 }
 
 pub fn start_capture(_on_event: impl FnMut(InputPayload) + Send + 'static) {
-    // Raw input capture is implemented in apps/desktop on Windows.
+    // Raw input capture is implemented in src-tauri on Windows.
 }
 
 fn mouse_button_from_code(code: u32) -> Option<enigo::MouseButton> {

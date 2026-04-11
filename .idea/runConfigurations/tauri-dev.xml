@@ -2,7 +2,7 @@
   <configuration default="false" name="tauri-dev" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
     <option name="buildProfileId" value="dev" />
     <option name="command" value="run tauri" />
-    <option name="workingDirectory" value="file://$PROJECT_DIR$/apps/desktop" />
+    <option name="workingDirectory" value="file://$PROJECT_DIR$/src-tauri" />
     <envs />
     <option name="emulateTerminal" value="true" />
     <option name="channel" value="DEFAULT" />
