@@ -1225,6 +1225,21 @@ pub(crate) fn spawn_window_capture_monitor(
                         playback_state,
                     )
                     .unwrap_or(runtime);
+                    if let Some(snapshot) = worker_snapshot.as_ref() {
+                        let mut stats = runtime.transport_stats.clone();
+                        if let Some(latency_ms) = snapshot.last_encode_latency_ms {
+                            stats.encode_latency_ms = latency_ms;
+                        }
+                        if snapshot.encode_fps > 0.0 {
+                            stats.encode_fps = snapshot.encode_fps;
+                        }
+                        stats.dropped_frames = stats.dropped_frames.max(snapshot.dropped_old_frames);
+                        runtime = hyperio::stream::update_window_stream_transport_stats(
+                            &session_id,
+                            stats,
+                        )
+                        .unwrap_or(runtime);
+                    }
                     if let Some(session) = state.get_window_stream_session(&session_id) {
                         if session.host_peer_id.is_empty() {
                             let elapsed_ms = now_ms().saturating_sub(loop_started_at_ms);
@@ -1337,11 +1352,7 @@ pub(crate) fn spawn_window_capture_monitor(
                         }
 
                         if frame.meta.ts_ms.saturating_sub(last_stats_sent_at_ms) >= 1000 {
-                            let mut stats = runtime.transport_stats.clone();
-                            if let Some(snapshot) = worker_snapshot.as_ref() {
-                                stats.dropped_frames =
-                                    stats.dropped_frames.max(snapshot.dropped_old_frames);
-                            }
+                            let stats = runtime.transport_stats.clone();
                             let _ = hyperio::stream::update_window_stream_transport_stats(
                                 &session.session_id,
                                 stats.clone(),

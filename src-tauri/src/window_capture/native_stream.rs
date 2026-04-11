@@ -52,6 +52,8 @@ pub(crate) struct NativeStreamWorkerSnapshot {
     pub encoded_frames: u64,
     pub dropped_old_frames: u64,
     pub last_frame_ts_ms: Option<u64>,
+    pub last_encode_latency_ms: Option<f32>,
+    pub encode_fps: f32,
     pub latest_codec: hyperio::stream::StreamCodec,
 }
 
@@ -68,6 +70,8 @@ impl NativeStreamWorkerSnapshot {
             encoded_frames: 0,
             dropped_old_frames: 0,
             last_frame_ts_ms: None,
+            last_encode_latency_ms: None,
+            encode_fps: 0.0,
             latest_codec: hyperio::stream::StreamCodec::Unknown,
         }
     }
@@ -172,6 +176,8 @@ impl NativeStreamWorkerHandle {
                 encoded_frames: 0,
                 dropped_old_frames: 0,
                 last_frame_ts_ms: None,
+                last_encode_latency_ms: None,
+                encode_fps: 0.0,
                 latest_codec: hyperio::stream::StreamCodec::Unknown,
             })
     }
@@ -322,6 +328,7 @@ fn build_preview_packet(
 
 fn worker_loop(shared: Arc<SharedState>, config: NativeStreamWorkerConfig) {
     let mut encoder_session: Option<ImfHevcEncoderSession> = None;
+    let mut last_encode_completed_at_ms: Option<u64> = None;
 
     loop {
         let frame = {
@@ -345,6 +352,7 @@ fn worker_loop(shared: Arc<SharedState>, config: NativeStreamWorkerConfig) {
             continue;
         };
 
+        let encode_started_at_ms = now_ms();
         let mut encoder_status =
             ensure_native_encoder_session(&config, &frame, &mut encoder_session);
         let mut packet = build_preview_packet(&config, &frame);
@@ -381,6 +389,19 @@ fn worker_loop(shared: Arc<SharedState>, config: NativeStreamWorkerConfig) {
                 }
             }
         }
+        let encode_completed_at_ms = now_ms();
+        let encode_latency_ms = encode_completed_at_ms.saturating_sub(encode_started_at_ms) as f32;
+        let encode_fps = last_encode_completed_at_ms
+            .map(|previous| {
+                let delta_ms = encode_completed_at_ms.saturating_sub(previous);
+                if delta_ms == 0 {
+                    0.0
+                } else {
+                    1000.0 / delta_ms as f32
+                }
+            })
+            .unwrap_or(0.0);
+        last_encode_completed_at_ms = Some(encode_completed_at_ms);
 
         let Ok(mut state) = shared.mutex.lock() else {
             return;
@@ -389,6 +410,8 @@ fn worker_loop(shared: Arc<SharedState>, config: NativeStreamWorkerConfig) {
         state.snapshot.encoder_reason = encoder_status.reason;
         state.snapshot.encoded_frames = state.snapshot.encoded_frames.saturating_add(1);
         state.snapshot.last_frame_ts_ms = Some(packet.meta.source_ts_ms);
+        state.snapshot.last_encode_latency_ms = Some(encode_latency_ms);
+        state.snapshot.encode_fps = encode_fps;
         state.snapshot.latest_codec = packet.meta.codec;
         state.latest_packet = Some(packet);
     }

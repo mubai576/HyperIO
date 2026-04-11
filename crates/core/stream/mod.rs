@@ -420,8 +420,6 @@ pub fn apply_remote_window_stream_frame(frame: EncodedFrameMeta, bytes: &[u8]) {
         }
         surface.playback_state.active_path = if bytes.is_empty() {
             WindowStreamActivePath::Fallback
-        } else if frame.codec == StreamCodec::H265 {
-            WindowStreamActivePath::NativeStreaming
         } else {
             WindowStreamActivePath::WebviewPreview
         };
@@ -836,7 +834,6 @@ pub fn register_encoded_frame(
         runtime.playback_state.frame_height = frame.height;
         runtime.playback_state.negotiated_fps = runtime.transport_stats.send_fps.round() as u32;
         if frame.codec == StreamCodec::H265 {
-            runtime.playback_state.active_path = WindowStreamActivePath::NativeStreaming;
             runtime.playback_state.supports_native_streaming = true;
             runtime.playback_state.fallback_reason = None;
         } else if runtime.preview_available {
@@ -1035,9 +1032,11 @@ mod tests {
     use super::{
         apply_remote_window_stream_frame, apply_remote_window_stream_start,
         get_remote_window_frame_resource, list_remote_window_stream_surfaces,
-        remote_surface_visible_size,
+        get_window_stream_runtime, register_encoded_frame, remote_surface_visible_size,
+        start_window_stream, stop_window_stream, submit_captured_frame,
         remove_remote_window_stream_surface, EncodedFrameMeta, RemoteWindowStreamSurface,
-        StreamCodec, StreamQualityProfile, WindowStreamActivePath, WindowStreamPlaybackState,
+        StartWindowStreamRequest, StreamCodec, StreamQualityProfile, WindowStreamActivePath,
+        WindowStreamPlaybackState,
     };
 
     #[test]
@@ -1140,7 +1139,7 @@ mod tests {
     }
 
     #[test]
-    fn h265_frame_keeps_preview_surface_and_switches_path_to_native() {
+    fn h265_frame_keeps_preview_surface_and_stays_on_webview_path_until_native_renderer_exists() {
         let session_id = "remote-h265-keeps-preview";
         remove_remote_window_stream_surface(session_id);
         apply_remote_window_stream_start(
@@ -1195,12 +1194,75 @@ mod tests {
             .find(|surface| surface.session_id == session_id)
             .unwrap();
         assert!(surface.preview_data_url.unwrap().starts_with("data:image/png;base64,"));
-        assert_eq!(surface.playback_state.active_path, WindowStreamActivePath::NativeStreaming);
+        assert_eq!(surface.playback_state.active_path, WindowStreamActivePath::WebviewPreview);
         assert_eq!(surface.playback_state.negotiated_codec, StreamCodec::H265);
         assert_eq!(surface.latest_frame_resource_id, Some(h265_frame.frame_id.clone()));
 
         let resource = get_remote_window_frame_resource(&h265_frame.frame_id).unwrap();
         assert_eq!(resource.codec, StreamCodec::H265);
         assert!(resource.data_url.starts_with("data:video/h265;base64,"));
+    }
+
+    #[test]
+    fn sender_runtime_keeps_webview_path_until_native_renderer_is_available() {
+        let session_id = "sender-h265-stays-webview";
+        start_window_stream(StartWindowStreamRequest {
+            session_id: session_id.to_string(),
+            window_id: "window-1".to_string(),
+            capture_provider: super::CaptureProvider::WindowsGraphicsCapture,
+            preferred_codec: StreamCodec::H265,
+            preferred_quality_profile: StreamQualityProfile::Balanced,
+            preferred_target_fps: 60,
+        });
+
+        submit_captured_frame(
+            session_id,
+            super::CapturedFrame {
+                meta: super::CapturedFrameMeta {
+                    ts_ms: 100,
+                    width: 640,
+                    height: 360,
+                    source_x: 0,
+                    source_y: 0,
+                    minimized: false,
+                },
+                effective_capture_provider: super::CaptureProvider::WindowsGraphicsCapture,
+                capture_backend: super::CaptureBackend::WindowsGraphicsCapture,
+                pixel_format: "png_rgba8_wgc".to_string(),
+                bytes_len: 1024,
+                preview_available: true,
+                preview_updated_at_ms: Some(100),
+                fallback_reason: None,
+                capture_started_at_ms: Some(95),
+                capture_duration_ms: Some(5),
+                capture_error: None,
+            },
+        )
+        .unwrap();
+
+        register_encoded_frame(
+            session_id,
+            EncodedFrameMeta {
+                session_id: session_id.to_string(),
+                frame_id: format!("{session_id}:h265"),
+                codec: StreamCodec::H265,
+                ts_ms: 110,
+                source_ts_ms: 100,
+                width: 640,
+                height: 360,
+                bytes_len: 2048,
+                key_frame: true,
+                dropped_old_frames: 0,
+            },
+            Some(3.0),
+        )
+        .unwrap();
+
+        let runtime = get_window_stream_runtime(session_id).unwrap();
+        assert_eq!(runtime.playback_state.active_path, WindowStreamActivePath::WebviewPreview);
+        assert_eq!(runtime.playback_state.negotiated_codec, StreamCodec::H265);
+        assert!(runtime.playback_state.supports_native_streaming);
+
+        stop_window_stream(session_id);
     }
 }
